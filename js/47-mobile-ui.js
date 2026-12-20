@@ -1533,6 +1533,7 @@
             cdEl.textContent = (cdTicks / 10).toFixed(cdTicks >= 100 ? 0 : 1) + 's';
             cdEl.classList.remove('hidden');
           } else {
+            cdEl.textContent = '';
             cdEl.classList.add('hidden');
           }
         }

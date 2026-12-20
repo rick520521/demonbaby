@@ -767,6 +767,10 @@ body.ui-mobile .mob-qslot-cd {
   justify-content: center;
   pointer-events: none;
 }
+body.ui-mobile .mob-qslot-cd.hidden,
+body.ui-mobile .mob-qslot-badge.hidden {
+  display: none !important;
+}
 body.ui-mobile .mob-qslot-empty {
   flex: 1 1 auto;
   height: 44px;
