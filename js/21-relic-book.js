@@ -147,16 +147,16 @@ function renderRelicBook() {
         let isExcl = _relicBookIsExcl(id);
         let meta = (typeof RELIC_STONE_META !== 'undefined') ? RELIC_STONE_META[id] : null;
         let tm = (meta && typeof rsTierMeta === 'function') ? rsTierMeta(meta.tier) : null;
-        let tierPill = tm ? `<span class="absolute top-1 left-1 text-[9px] px-1 rounded font-bold bg-black/70" style="color:${tm.color};border:1px solid ${tm.border};">${tm.tag}</span>` : '';
+        let tierPill = tm ? `<span class="rb-tier-pill" style="color:${tm.color};border:1px solid ${tm.border};">${tm.tag}</span>` : '';
         let slotTopBadge = (d.relicStone && typeof rsSlotBadgeHtml === 'function') ? rsSlotBadgeHtml(id, 'is-book') : '';
         let badgeTxt = isExcl ? '專屬石' : (d.relicStone ? '遺物石' : '遺物');
         let bestHtml = (got && bestPct > 0) ? `<div class="text-[10px] font-bold ${bestPct >= 48 ? 'text-yellow-300' : 'text-cyan-300'}">最高 ${bestPct}%</div>` : '';
         let nameHtml = got
             ? `<div class="text-xs font-bold c-relic truncate" title="${d.n}">${d.n}</div>${bestHtml}`
             : `<div class="text-xs font-bold text-slate-500">${isExcl ? '⭐？？？' : '？？？'}</div>`;
-        return `<div class="relative bg-slate-800/70 border ${got ? (isExcl ? 'border-amber-500/80' : 'border-sky-700/70') : (isExcl ? 'border-amber-900/60' : 'border-slate-700/60')} rounded-lg p-2 flex flex-col items-center gap-1 w-[112px]${got ? ' tip-host cursor-help' : ''}"${got ? ` data-tip-id="${id}"` : ''}>
+        return `<div class="relative rb-card-head-pad bg-slate-800/70 border ${got ? (isExcl ? 'border-amber-500/80' : 'border-sky-700/70') : (isExcl ? 'border-amber-900/60' : 'border-slate-700/60')} rounded-lg p-2 flex flex-col items-center gap-1 w-[112px]${got ? ' tip-host cursor-help' : ''}"${got ? ` data-tip-id="${id}"` : ''}>
             ${tierPill}${slotTopBadge}
-            ${got ? `<span class="absolute top-1 right-1 text-[9px] px-1 rounded ${isExcl ? 'text-amber-300' : 'c-relic'} bg-black/60 font-bold">${badgeTxt}</span>` : (isExcl ? `<span class="absolute top-1 right-1 text-[9px] px-1 rounded text-amber-400 bg-black/60 font-bold">專屬</span>` : '')}
+            ${got ? `<span class="rb-type-pill ${isExcl ? 'text-amber-300' : 'c-relic'}">${badgeTxt}</span>` : (isExcl ? `<span class="rb-type-pill text-amber-400">專屬</span>` : '')}
             ${got ? '<span class="relic-glow-wrap">' : ''}<img src="${imgUrl}" alt="${d.n}" class="w-14 h-14 object-contain${got ? ' relic-glow' : ''}${silh}" onerror="this.onerror=null;this.src='https://placehold.co/56x56/1e293b/334155?text=%3F';">${got ? '</span>' : ''}
             <div class="text-center w-full">${nameHtml}</div>
         </div>`;

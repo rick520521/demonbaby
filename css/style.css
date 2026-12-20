@@ -4865,10 +4865,10 @@ button.classic-skill-cell { cursor:pointer; }
    💎 遺物石階級角標 & 品質外框（T1~T4 階級 + 普通/精良/稀有/史詩/完美/覺醒）
    ========================================================================= */
 .classic-icon-corner-tier {
-  position: absolute; z-index: 9; left: 1px; top: 1px;
+  position: absolute; z-index: 9; left: 1px; bottom: 1px; top: auto;
   padding: 0 3px; border-radius: 3px;
-  font: 800 9px/1.25 Arial, sans-serif; letter-spacing: -0.2px;
-  background: rgba(2, 6, 23, 0.86); border: 1px solid rgba(148, 163, 184, 0.65);
+  font: 800 9px/1.2 Arial, sans-serif; letter-spacing: -0.2px;
+  background: rgba(2, 6, 23, 0.88); border: 1px solid rgba(148, 163, 184, 0.65);
   text-shadow: 1px 1px 1px #000; pointer-events: none;
 }
 .rs-tier-badge {
@@ -4923,6 +4923,37 @@ button.classic-skill-cell { cursor:pointer; }
 .rs-slot-top-badge.is-mini { top: -4px; font-size: 8px; line-height: 1.05; padding: 0 2px; min-width: 11px; }
 .rs-slot-top-badge.is-modal { top: -5px; font-size: 9px; line-height: 1.1; padding: 0 3px; }
 .rs-slot-top-badge.is-book { top: 4px; font-size: 10px; line-height: 1.2; padding: 0 4px; }
+.rb-card-head-pad { padding-top: 22px !important; }
+.rb-tier-pill { position: absolute; top: 4px; left: 4px; z-index: 10; font-size: 9px; line-height: 1.25; padding: 0 4px; border-radius: 4px; font-weight: 800; background: rgba(0, 0, 0, 0.78); pointer-events: none; }
+.rb-type-pill { position: absolute; top: 4px; right: 4px; z-index: 10; font-size: 9px; line-height: 1.25; padding: 0 4px; border-radius: 4px; font-weight: 800; background: rgba(0, 0, 0, 0.68); pointer-events: none; }
+/* 🔧 v4.18u 集中補齊 css/tailwind-built.css 缺漏之定位／層級／尺寸／格線 utility（避免各視窗、橫幅、自選箱與圖鑑跑偏） */
+.left-1 { left: 0.25rem; }
+.right-3 { right: 0.75rem; }
+.bottom-12 { bottom: 3rem; }
+.inset-x-0 { left: 0; right: 0; }
+.top-20 { top: 5rem; }
+.z-\[70\] { z-index: 70; }
+.z-\[95\] { z-index: 95; }
+.z-\[96\] { z-index: 96; }
+.z-\[110\] { z-index: 110; }
+.w-11 { width: 2.75rem; }
+.h-11 { height: 2.75rem; }
+.w-3\.5 { width: 0.875rem; }
+.h-3\.5 { height: 0.875rem; }
+.h-2\.5 { height: 0.625rem; }
+.min-w-32 { min-width: 8rem; }
+.max-w-\[150px\] { max-width: 150px; }
+.max-w-2xl { max-width: 42rem; }
+.max-h-64 { max-height: 16rem; }
+.max-h-\[340px\] { max-height: 340px; }
+.max-h-\[360px\] { max-height: 360px; }
+.max-h-\[380px\] { max-height: 380px; }
+.max-h-\[470px\] { max-height: 470px; }
+.grid-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.col-span-full { grid-column: 1 / -1; }
+@media (min-width: 768px) {
+  .md\:grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 /* 🍎 v4.18q iOS 安裝與更新須知彈窗（登入畫面入口，不影響桌機與手機主視覺） */
 #ios-install-modal {
   position: fixed;

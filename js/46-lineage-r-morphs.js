@@ -1371,7 +1371,7 @@ function lrOpenVisualPolySelect(uid) {
         addDrop(n, 'item_morph_dragonslayer', 0.15);
         addDrop(n, 'scroll_poly_hero', 15);
     });
-    addDrop('炎魔', 'item_morph_balrog', 0.2);
+    addDrop('憤怒的炎魔', 'item_morph_balrog', 0.2);
     addDrop('炎魔・煉獄真身(最終)', 'item_morph_balrog', 1.5);
     addDrop('炎魔・煉獄真身(最終)', 'scroll_poly_hero', 25);
     addDrop('狂亂的光龍・奧拉奇里亞', 'item_morph_golddragon', 1.2);
