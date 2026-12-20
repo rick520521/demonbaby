@@ -19,6 +19,19 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="神話放置天堂">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <!-- Google tag (gtag.js) - 僅於正式線上網址啟用，排除本機預覽與 file:// 避免污染玩家數據 -->
+    <script>
+      if (/^https?:$/.test(location.protocol) && !/^(localhost|127\.0\.0\.1|0\.0\.0\.0)$/.test(location.hostname)) {
+        var gs = document.createElement('script');
+        gs.async = true;
+        gs.src = 'https://www.googletagmanager.com/gtag/js?id=G-DEELE9XYXE';
+        document.head.appendChild(gs);
+        window.dataLayer = window.dataLayer || [];
+        function gtag(){dataLayer.push(arguments);}
+        gtag('js', new Date());
+        gtag('config', 'G-DEELE9XYXE');
+      }
+    </script>
 
     <link rel="stylesheet" href="css/style.css?v=v4.18u-qa-ui-fixes">
     <link rel="stylesheet" href="css/floating-ui.css?v=v4.17b-audit-fixes">
