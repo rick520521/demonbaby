@@ -1812,15 +1812,17 @@ function pandoraBuyOrderAllowed(id) {
     if (/^item_pride_dom_/.test(String(id || '')) || String(d.n || '').includes('支配符')) return false;
     if (d.eff === 'card' && d.cardMob && d.cardTier >= 1 && d.cardTier <= 3) return true;
     if (d.type === 'skillbk') return true;
+    if (d.eff === 'r_skillbox' && d.boxGrade === '英雄') return true;   // 🏴‍☠️ 開放「英雄職業技能自選箱」黑市收購
     if (d.eff === 'panacea') return true;   // 💊 v3.5.67 萬能藥（六屬性）開放喊價收購：唯一獲准的消耗品例外
     return pandoraIsPlayerWearableEquip(id, d);
 }
 
 function pandoraBuyOrderPriceProfile(id) {
     let d = DB.items[id] || {};
+    let isHeroBox = d.eff === 'r_skillbox' && d.boxGrade === '英雄';
     let premium = d.type === 'skillbk' || (d.legend && pandoraIsPlayerWearableEquip(id, d));
-    let minMult = premium ? 100 : 10;
-    let maxMult = premium ? 2000 : 1000;
+    let minMult = isHeroBox ? 10 : (premium ? 100 : 10);
+    let maxMult = isHeroBox ? 200 : (premium ? 2000 : 1000);
     let base = Math.max(0, Number(d.p) || 0);
     if (base <= 0 && pandoraIsPlayerWearableEquip(id, d)) base = 100000;
     if (base <= 0) base = 1000;
@@ -1921,14 +1923,20 @@ function pandoraSuggestBuyItems(value) {
         }
     } catch (e) {}
     let seen = new Set();
+    let isHeroSearch = /^(英雄|英雄技能|英雄書)$/.test(q);
     let suggestions = Object.keys(DB.items).reduce((arr, id) => {
         let d = DB.items[id];
-        if (!d || !d.n || !pandoraBuyOrderAllowed(id) || !d.n.includes(q) || seen.has(d.n)) return arr;
+        if (!d || !d.n || !pandoraBuyOrderAllowed(id) || seen.has(d.n)) return arr;
+        let matchHero = isHeroSearch && ((d.lrBook && d.lrGrade === '英雄') || (d.eff === 'r_skillbox' && d.boxGrade === '英雄'));
+        if (!matchHero && !d.n.includes(q)) return arr;
         seen.add(d.n); arr.push({ id: id, n: d.n }); return arr;
     }, []).sort((a, b) => {
+        let ah = DB.items[a.id] && DB.items[a.id].eff === 'r_skillbox' ? 0 : 1;
+        let bh = DB.items[b.id] && DB.items[b.id].eff === 'r_skillbox' ? 0 : 1;
+        if (isHeroSearch && ah !== bh) return ah - bh;
         let ap = a.n.startsWith(q) ? 0 : 1, bp = b.n.startsWith(q) ? 0 : 1;
         return ap - bp || a.n.length - b.n.length || a.n.localeCompare(b.n, 'zh-Hant');
-    }).slice(0, 8);
+    }).slice(0, isHeroSearch ? 60 : 8);
     if (!suggestions.length) {
         box.innerHTML = '<div class="pandora-buy-suggestion-empty">沒有可指定收購的相符物品</div>';
     } else {
@@ -2331,7 +2339,7 @@ function pandoraRenderMarket(div) {
                 <button class="btn pandora-buy-submit font-bold" onclick="pandoraSetBuyOrder()">確認收購</button>
             </div>
             <div class="pandora-buy-status">
-                <span>${orderItem ? `<b class="text-amber-200">${_pandoraEsc(buyerName)}</b>：<b class="text-yellow-300">${order.price.toLocaleString()}</b> 金幣收 <b class="${getItemColor({ id: order.id })}">${_pandoraEsc(orderItem.n)}</b>，意者自行上架` : '目前沒有收購單；可指定魔法書、怪物卡片與耳環以外的穿著裝備，未指定仍依原黑市池上架。'}</span>
+                <span>${orderItem ? `<b class="text-amber-200">${_pandoraEsc(buyerName)}</b>：<b class="text-yellow-300">${order.price.toLocaleString()}</b> 金幣收 <b class="${getItemColor({ id: order.id })}">${_pandoraEsc(orderItem.n)}</b>，意者自行上架` : '目前沒有收購單；可指定技能書（輸入「英雄」可列英雄技能書與自選箱）、怪物卡片與耳環以外的穿著裝備，未指定仍依原黑市池上架。'}</span>
                 ${orderItem ? '<button class="pandora-buy-cancel" onclick="pandoraCancelBuyOrder()">取消收購</button>' : ''}
             </div>
         </div>

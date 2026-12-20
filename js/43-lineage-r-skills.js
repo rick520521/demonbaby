@@ -76,6 +76,8 @@ function registerLineageRSkill(cfg) {
   else if (sk.grade === '英雄' && !bk.c) bk.c = 'text-purple-400';
   else if (sk.grade === '傳說') { if (!bk.c) bk.c = 'text-amber-300'; bk.legend = true; }
   else if (sk.grade === '神話' || sk.grade === '唯一') { if (!bk.c) bk.c = 'c-mythic'; bk.mythic = true; }
+  // 🏴‍☠️ 開放全部「英雄」階級職業技能書進入潘朵拉黑市珍稀輪換池（權重 1：紫框＋公告）
+  if (sk.grade === '英雄') bk.gachaWeight = 1;
 
   DB.items[cfg.bookId] = bk;
   _lrSyncMiscBookItem(cfg.bookId);
@@ -103,7 +105,7 @@ function registerLineageRSkill(cfg) {
     item_r_skillbox_hero: {
       type: 'misc', eff: 'r_skillbox', boxGrade: '英雄',
       n: '【英雄】天堂R職業技能自選箱',
-      c: 'text-purple-400', p: 5000000, gachaWeight: 0,
+      c: 'text-purple-400', p: 5000000, gachaWeight: 1,
       img: 'assets/icons/items/侵蝕的裂痕箱.png',
       d: '【英雄・自選箱】使用後可從已實裝之《天堂R》英雄階級職業技能書中任選 1 本取得（由赫克托爾工坊以炎魔要塞稀有素材鍛造）。'
     },
