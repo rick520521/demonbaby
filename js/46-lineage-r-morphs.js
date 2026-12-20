@@ -809,8 +809,9 @@ function _lrInjectMorphUiCss() {
 #poly-modal #poly-modal-list {
   flex: 1 1 0; min-width: 0; min-height: 0;
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: max-content;
   gap: 7px; overflow-y: auto; align-content: start;
-  padding-right: 4px;
+  padding: 2px 4px 4px 2px;
 }
 #poly-modal #lr-poly-preview-pane {
   width: 272px; flex: 0 0 272px; min-height: 0;
@@ -826,10 +827,10 @@ function _lrInjectMorphUiCss() {
   #poly-modal #lr-poly-preview-pane { width: 100%; flex: 0 0 auto; max-height: 38vh; }
 }
 #poly-modal .lr-mcard {
-  position: relative; display: flex; flex-direction: column; align-items: center;
-  padding: 6px 5px 5px; border-radius: 9px; background: rgba(15,23,42,0.88);
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 2px;
+  padding: 6px 5px 6px; border-radius: 9px; background: rgba(15,23,42,0.88);
   border: 1.5px solid rgba(100,116,139,0.5); transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease;
-  cursor: pointer; text-align: center; min-height: 96px; box-sizing: border-box;
+  cursor: pointer; text-align: center; height: auto; min-height: 108px; overflow: hidden; box-sizing: border-box;
 }
 #poly-modal .lr-mcard:hover { transform: translateY(-1px); border-color: rgba(251,191,36,0.75); }
 #poly-modal .lr-mcard.lr-selected {
@@ -848,7 +849,7 @@ function _lrInjectMorphUiCss() {
 #poly-modal .lr-mcard.lr-locked img { filter: grayscale(0.85) brightness(0.65); }
 #poly-modal .lr-mthumb-box {
   width: 52px; height: 52px; border-radius: 7px; background: radial-gradient(circle at 50% 60%, rgba(51,65,85,0.72), rgba(2,6,23,0.94));
-  overflow: hidden; margin: 10px 0 4px; position: relative; flex-shrink: 0;
+  overflow: hidden; margin: 14px 0 2px; position: relative; flex-shrink: 0;
 }
 #poly-modal .lr-mthumb-box img.lr-thumb-portrait { width: 100%; height: 100%; object-fit: cover; border-radius: 6px; }
 #poly-modal .lr-mthumb-box img.lr-thumb-sprite { position: absolute; left: 50%; top: 50%; max-width: 155%; max-height: 155%; object-fit: contain; image-rendering: pixelated; transform: translate(-50%, -50%) scale(1.22); z-index: 1; }
@@ -864,8 +865,10 @@ function _lrInjectMorphUiCss() {
 #poly-modal .lr-stage img.lr-stage-morph { transform: translate(-50%, -50%) scale(1.25); }
 #poly-modal .lr-stage-actbtns { position: absolute; bottom: 6px; right: 6px; display: flex; gap: 4px; z-index: 10; }
 #poly-modal .lr-stage-lockbadge { position: absolute; top: 6px; left: 6px; z-index: 10; }
-#poly-modal .lr-mcard-fav { position: absolute; top: 2px; right: 4px; z-index: 4; }
-#poly-modal .lr-mthumb-badge { position: absolute; bottom: 2px; right: 2px; z-index: 10; }
+#poly-modal .lr-mcard-lv { position: absolute; top: 4px; left: 4px; z-index: 4; padding: 1px 4px; border-radius: 4px; font-size: 10px; line-height: 1.2; font-weight: 800; color: #e2e8f0; background: rgba(0,0,0,0.8); pointer-events: none; }
+#poly-modal .lr-mcard-fav { position: absolute; top: 4px; right: 5px; z-index: 4; font-size: 13px; line-height: 1; background: transparent; border: 0; padding: 0; cursor: pointer; }
+#poly-modal .lr-mcard-role { flex: 0 0 auto; font-size: 10px; line-height: 1.25; color: #94a3b8; white-space: nowrap; margin-top: 1px; }
+#poly-modal .lr-mthumb-badge { position: absolute; bottom: 2px; right: 2px; z-index: 10; font-size: 10px; line-height: 1.1; padding: 1px 2px; border-radius: 3px; pointer-events: none; }
 .lr-aura-gold   { filter: drop-shadow(0 0 6px rgba(250,204,21,0.65)); }
 .lr-aura-amber  { filter: drop-shadow(0 0 7px rgba(245,158,11,0.75)); }
 .lr-aura-hero   { filter: drop-shadow(0 0 8px rgba(192,132,252,0.8)); }
@@ -1222,16 +1225,16 @@ function _lrRenderPolyModalBody() {
                 let isPortrait = /\.jpg$/i.test(srcInfo.thumb || '');
                 return `
                   <div class="lr-mcard ${ti.cls} ${isSel ? 'lr-selected' : ''} ${lockedCls}" onclick="window._lrSelectPolyCard('${escN}')">
-                    <span class="absolute top-1 left-1 text-[10px] px-1 rounded bg-black/75 text-slate-200 font-bold">Lv${f.lv}</span>
+                    <span class="lr-mcard-lv">Lv${f.lv}</span>
                     <button type="button" title="釘選常用" onclick="window._lrTogglePolyFav('${escN}', event)"
-                      class="lr-mcard-fav text-xs leading-none ${isFav ? 'text-amber-300' : 'text-slate-500 hover:text-amber-200'}">${isFav ? '★' : '☆'}</button>
+                      class="lr-mcard-fav ${isFav ? 'text-amber-300' : 'text-slate-500 hover:text-amber-200'}">${isFav ? '★' : '☆'}</button>
                     <div class="lr-mthumb-box">
                       <img src="${srcInfo.thumb}" onerror="if(this.dataset.fb!=='1'){this.dataset.fb='1';this.src='${srcInfo.fallbackThumb || ''}';}else{this.style.display='none';}" class="${f.aura || ''} lr-thumb-sprite" alt="${f.n}" />
                       ${srcInfo.thumbW ? `<img src="${srcInfo.thumbW}" onerror="this.style.display='none';" class="lr-thumb-w" alt="" />` : ''}
                       ${(!chk.itemOk || !chk.lvOk) ? '<span class="lr-mthumb-badge text-xs bg-black/80 rounded px-0.5">🔒</span>' : (!chk.weaponOk ? '<span class="lr-mthumb-badge text-xs bg-amber-950/90 rounded px-0.5" title="武器不符">⚠️</span>' : '')}
                     </div>
-                    <div class="lr-mcard-name ${ti.textCls}" style="flex:0 0 auto;width:100%;margin-top:3px;font-size:11px;font-weight:800;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${f.n}</div>
-                    <div class="text-[10px] text-slate-400 mt-0.5">${wm.icon} ${wm.short}</div>
+                    <div class="lr-mcard-name ${ti.textCls}" style="flex:0 0 auto;width:100%;margin-top:2px;font-size:11px;font-weight:800;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${f.n}</div>
+                    <div class="lr-mcard-role">${wm.icon} ${wm.short}</div>
                   </div>`;
             }).join('');
         }
