@@ -4293,25 +4293,28 @@ function _origAuthorizedHost() {
   return _origAuthCache;
 }
 
-// 官方版指引橫幅（中性·無指控）：僅在非官方網域顯示；若被移除可安全重掛（見 gameLoop）
+// 官方版指引告示（中性·無指控）：改置於登入公告欄（#login-meta-layer）內呈現，不遮擋遊戲主畫面；保留原作者出處與官方連結。
 function _origEnforce() {
   try {
     if (_origAuthorizedHost()) return;
     if (!document.body || document.getElementById('_orig_pbar')) return;
     var url = 'https://shines871.github.io/idle-lineage-class/';
+    var host = document.getElementById('login-meta-layer');
     var bar = document.createElement('div');
     bar.id = '_orig_pbar';
-    bar.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:2147483647;'
-      + 'background:linear-gradient(90deg,#0d1f3a,#17408a,#0d1f3a);color:#eef4ff;'
-      + 'font:bold 15px/1.5 "Microsoft JhengHei","Segoe UI",Arial,sans-serif;'
-      + 'padding:11px 16px;text-align:center;letter-spacing:.3px;'
-      + 'box-shadow:0 2px 14px rgba(0,0,0,.45);border-bottom:2px solid #ffcf5a;';
-    // ⚠️中性措辭·勿加「盜版/未授權/廣告/惡意」等指控（授權允許非商業轉載→指控合法轉載者有毀謗風險）
-    bar.innerHTML = '📢 這是<span style="color:#ffcf5a">非官方轉載版本</span>，內容可能不是最新。'
-      + '本遊戲<span style="color:#ffcf5a">永久免費</span>，前往<span style="color:#ffcf5a">官方最新版</span>：'
-      + '<a href="' + url + '" style="color:#ffcf5a;font-weight:bold;text-decoration:underline">'
-      + 'shines871.github.io/idle-lineage-class</a>';
-    document.body.appendChild(bar);
+    if (host) {
+      bar.style.cssText = 'margin-top:6px;padding-top:6px;border-top:1px solid rgba(255,207,90,0.35);'
+        + 'color:#eee2c7;font:600 clamp(8px,0.6vw,10.5px)/1.45 "Microsoft JhengHei","Segoe UI",Arial,sans-serif;'
+        + 'text-align:center;text-shadow:0 1px 2px #000;word-break:break-word;';
+      bar.innerHTML = '📢 這是<span style="color:#ffcf5a">非官方轉載版本</span>，內容可能不是最新。<br>'
+        + '本遊戲<span style="color:#ffcf5a">永久免費</span>，前往<span style="color:#ffcf5a">官方最新版</span>：<br>'
+        + '<a href="' + url + '" target="_blank" rel="noopener noreferrer" style="color:#ffcf5a;font-weight:bold;text-decoration:underline">'
+        + 'shines871.github.io/idle-lineage-class</a>';
+      host.appendChild(bar);
+    } else {
+      bar.style.cssText = 'display:none;';
+      document.body.appendChild(bar);
+    }
   } catch (_) {}
 }
 
