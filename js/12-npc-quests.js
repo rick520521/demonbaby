@@ -579,7 +579,8 @@ function renderWarehouseNPC(div){
             let u = (typeof getIconUrl === 'function') ? getIconUrl(d) : '';
             if (u && rf) base = `<img src="${u}" onerror="this.style.display='none'" class="w-4 h-4 object-contain inline-block align-middle mr-1 ${rf} rs-stone-frame-inline">` + base;
             let ex = (meta && meta.exclusiveTargets) ? ' 專屬' : '';
-            base += ` <span style="color:${tm.color};font-size:11px;font-weight:bold;">[${tm.tag}]</span> <span style="color:${qm.color};font-size:11px;font-weight:bold;">[${qm.label ? qm.label + ' ' : ''}${pct}%${ex}]</span>`;
+            let slotTag = (meta && meta.slotLabel) ? ` <span style="color:${meta.exclusiveTargets ? '#fde047' : '#93c5fd'};font-size:11px;font-weight:bold;">[${meta.slotLabel}]</span>` : '';
+            base += ` <span style="color:${tm.color};font-size:11px;font-weight:bold;">[${tm.tag}]</span>${slotTag} <span style="color:${qm.color};font-size:11px;font-weight:bold;">[${qm.label ? qm.label + ' ' : ''}${pct}%${ex}]</span>`;
         } else if (typeof rsGetMaxSockets === 'function' && rsGetMaxSockets(it) > 0 && Array.isArray(it.relicStones) && it.relicStones.length > 0) {
             base += ` <span class="text-cyan-300 text-xs font-bold">[💎${it.relicStones.length}/${rsGetMaxSockets(it)}]</span>`;
         }
@@ -604,11 +605,12 @@ function renderWarehouseNPC(div){
             let glow = (d && typeof getGlowClass === 'function') ? getGlowClass(it, d) : '';
             let nameColor = (typeof getItemColor === 'function') ? getItemColor(it) : 'text-slate-100';
             let lbl = _whLabel(it);
+            let rsTopBadge = (d && d.relicStone && typeof rsSlotBadgeHtml === 'function') ? rsSlotBadgeHtml(it) : '';
             if (disabled) {
-                return `<div class="mob-wh-item is-disabled"><div class="mob-wh-ico">${icoUrl ? `<img src="${icoUrl}" onerror="this.style.display='none'" alt="">` : '📦'}</div><div class="mob-wh-info"><span class="${nameColor} font-bold">${lbl}</span> <span class="text-xs text-red-400">（不可存）</span></div></div>`;
+                return `<div class="mob-wh-item is-disabled"><div class="mob-wh-ico">${icoUrl ? `<img src="${icoUrl}" onerror="this.style.display='none'" alt="">` : '📦'}${rsTopBadge}</div><div class="mob-wh-info"><span class="${nameColor} font-bold">${lbl}</span> <span class="text-xs text-red-400">（不可存）</span></div></div>`;
             }
             let pill = (act === 'whDeposit') ? '<span class="mob-wh-pill is-in">存入 ▶</span>' : '<span class="mob-wh-pill is-out">◀ 取出</span>';
-            return `<button type="button" onclick="${act}('${it.uid}')" data-tip-uid="${it.uid}" data-tip-src="${act === 'whWithdraw' ? 'wh' : 'inv'}" class="tip-host mob-wh-item"><div class="mob-wh-ico">${icoUrl ? `<img src="${icoUrl}" class="${glow}" onerror="this.style.display='none'" alt="">` : '📦'}</div><div class="mob-wh-info"><span class="${nameColor} font-bold">${lbl}</span></div>${pill}</button>`;
+            return `<button type="button" onclick="${act}('${it.uid}')" data-tip-uid="${it.uid}" data-tip-src="${act === 'whWithdraw' ? 'wh' : 'inv'}" class="tip-host mob-wh-item"><div class="mob-wh-ico">${icoUrl ? `<img src="${icoUrl}" class="${glow}" onerror="this.style.display='none'" alt="">` : '📦'}${rsTopBadge}</div><div class="mob-wh-info"><span class="${nameColor} font-bold">${lbl}</span></div>${pill}</button>`;
         };
         let activeIsInv = (_whMobTab !== 'wh');
         let activeListHtml = activeIsInv

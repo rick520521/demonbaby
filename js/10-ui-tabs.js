@@ -725,10 +725,12 @@ player.inv.forEach(i => {
     let _dimStyle = dimIcon ? ' style="opacity:0.3;filter:grayscale(0.6);"' : '';   // 🔅 無法裝備→圖示黯淡＋去彩度
     let imgHtml = `<img src="${imgUrl}" onerror="this.style.opacity='0';" class="w-6 h-6 object-contain pointer-events-none ${glowClass}${_sbFrame ? ' ' + _sbFrame : ''}${_rsFrame ? ' ' + _rsFrame : ''}"${_dimStyle}>`;
     let _invCornerTier = '';
+    let _invTopSlot = '';
     if (d.relicStone && typeof RELIC_STONE_META !== 'undefined' && RELIC_STONE_META[i.id] && typeof rsTierMeta === 'function') {
         let _rsmT = RELIC_STONE_META[i.id];
         let _rtm = rsTierMeta(_rsmT.tier);
         _invCornerTier = `<span class="classic-icon-corner-tier" style="color:${_rtm.color};border-color:${_rtm.border};">${_rsmT.exclusiveTargets ? '✦' : ''}${_rtm.tag}</span>`;
+        if (typeof rsSlotBadgeHtml === 'function') _invTopSlot = rsSlotBadgeHtml(i);
     }
     let _invCornerValue = (Number(i.en) || 0) > 0
         ? `<span class="classic-icon-corner-value is-enhance">+${capEn(i.en, d)}</span>`
@@ -760,7 +762,7 @@ player.inv.forEach(i => {
     }
     
     // 內容組合 (加入了 statusTag)
-    let _rowInner = `<div class="classic-item-main"><div class="classic-icon-box">${imgHtml}${_invCornerTier}${_invCornerValue}</div><div class="classic-name-box"><span class="${getItemColor(i)} font-bold">${getItemFullName(i)}</span><span class="classic-item-flags">${statusTag}</span></div>${i.lock ? '<span class="classic-item-lock-badge" aria-hidden="true">🔒</span>' : ''}${(i.junk && !i.lock) ? '<span class="classic-item-junk-label">廢品</span>' : ''}</div>`;   // 方格狀態：上鎖右上角；廢品灰階＋底部紅字
+    let _rowInner = `<div class="classic-item-main"><div class="classic-icon-box">${imgHtml}${_invCornerTier}${_invTopSlot}${_invCornerValue}</div><div class="classic-name-box"><span class="${getItemColor(i)} font-bold">${getItemFullName(i)}</span><span class="classic-item-flags">${statusTag}</span></div>${i.lock ? '<span class="classic-item-lock-badge" aria-hidden="true">🔒</span>' : ''}${(i.junk && !i.lock) ? '<span class="classic-item-junk-label">廢品</span>' : ''}</div>`;   // 方格狀態：上鎖右上角；廢品灰階＋底部紅字
 
     // ⚡ 快速強化模式：對應分頁啟用且為可強化裝備（未鎖定）時，右側顯示勾選欄，點整列切換勾選
     let _qeType = (d.type === 'wpn' && !d.isArrow) ? 'wpn' : ((d.type === 'arm' || d.type === 'acc') ? 'arm' : null);
@@ -2010,7 +2012,10 @@ function openModal(item, isEq, slot) {
     let glowClass = getGlowClass(item, d);
     let _sbFrame = (d.type === 'skillbk' && typeof getSkillBookFrameClass === 'function') ? getSkillBookFrameClass(d) : '';
     let _rsFrame = (d.relicStone && typeof rsGetStoneFrameClass === 'function') ? rsGetStoneFrameClass(item) : '';
-    let iconHtml = `<img src="${imgUrl}" onerror="this.style.display='none';" class="w-8 h-8 mr-2 object-contain pointer-events-none ${glowClass}${_sbFrame ? ' ' + _sbFrame : ''}${_rsFrame ? ' ' + _rsFrame : ''}">`;
+    let _rsTopSlot = (d.relicStone && typeof rsSlotBadgeHtml === 'function') ? rsSlotBadgeHtml(item, 'is-modal') : '';
+    let iconHtml = _rsTopSlot
+        ? `<span class="rs-stone-ico-wrap mr-2"><img src="${imgUrl}" onerror="this.style.display='none';" class="w-8 h-8 object-contain pointer-events-none ${glowClass}${_sbFrame ? ' ' + _sbFrame : ''}${_rsFrame ? ' ' + _rsFrame : ''}">${_rsTopSlot}</span>`
+        : `<img src="${imgUrl}" onerror="this.style.display='none';" class="w-8 h-8 mr-2 object-contain pointer-events-none ${glowClass}${_sbFrame ? ' ' + _sbFrame : ''}${_rsFrame ? ' ' + _rsFrame : ''}">`;
     
     let _legendTag = (d && d.mythic)
         ? ` <span class="c-mythic text-sm font-bold border border-rose-500/80 rounded px-1.5 py-0.5 whitespace-nowrap shrink-0">神話</span>`

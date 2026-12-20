@@ -4890,6 +4890,40 @@ button.classic-skill-cell { cursor:pointer; }
 .rs-stone-frame-awaken  { border: 2px solid #fbbf24 !important; box-shadow: 0 0 10px rgba(251, 191, 36, 0.88); }
 .rs-stone-frame-mythic  { border: 2px solid #fb7185 !important; box-shadow: 0 0 10px rgba(251, 113, 133, 0.9); }
 .rs-stone-frame-inline  { padding: 1px !important; border-width: 1.5px !important; border-radius: 3px !important; }
+/* 🎯 v4.18p 遺物石上方正中間「可鑲嵌部位」小標註（通用＋專屬皆顯示，不影響 .equipment-visual-slot / .tip-host） */
+.rs-stone-ico-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: visible;
+}
+.rs-slot-top-badge {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  transform: translateX(-50%);
+  z-index: 10;
+  min-width: 12px;
+  padding: 0 2.5px;
+  border-radius: 3px;
+  font: 800 9px/1.18 "Microsoft JhengHei", Arial, sans-serif;
+  color: #f8fafc;
+  background: rgba(2, 6, 23, 0.92);
+  border: 1px solid rgba(148, 163, 184, 0.78);
+  text-shadow: 0 1px 1px #000;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.rs-slot-top-badge.is-wpn  { color: #fecaca; border-color: rgba(248, 113, 113, 0.9); background: rgba(69, 10, 10, 0.92); }
+.rs-slot-top-badge.is-arm  { color: #bae6fd; border-color: rgba(56, 189, 248, 0.9); background: rgba(8, 47, 73, 0.92); }
+.rs-slot-top-badge.is-acc  { color: #e9d5ff; border-color: rgba(192, 132, 252, 0.9); background: rgba(59, 7, 100, 0.92); }
+.rs-slot-top-badge.is-excl { color: #fef08a; border-color: rgba(250, 204, 21, 0.95); background: rgba(66, 32, 6, 0.95); box-shadow: 0 0 4px rgba(250, 204, 21, 0.55); }
+.rs-slot-top-badge.is-mini { top: -4px; font-size: 8px; line-height: 1.05; padding: 0 2px; min-width: 11px; }
+.rs-slot-top-badge.is-modal { top: -5px; font-size: 9px; line-height: 1.1; padding: 0 3px; }
+.rs-slot-top-badge.is-book { top: 4px; font-size: 10px; line-height: 1.2; padding: 0 4px; }
+.mob-wh-ico:has(.rs-slot-top-badge) { position: relative; }
 
 /* =========================================================================
    📜 v4.15 長線史詩主線劇情系統（追蹤條／古典捲軸對話框／8 章典籍／二階段橫幅）

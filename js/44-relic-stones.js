@@ -35,6 +35,11 @@ const RELIC_SLOT_LABELS = {
   gloves: '手套', boots: '長靴', shin: '脛甲', shield: '盾牌／臂甲',
   amulet: '項鍊', ear: '耳環', ring: '戒指', belt: '腰帶'
 };
+const RELIC_SLOT_SHORT = {
+  wpn: '武', helm: '頭', tshirt: '衣', armor: '甲', cloak: '披',
+  gloves: '手', boots: '靴', shin: '脛', shield: '盾',
+  amulet: '鍊', ear: '耳', ring: '戒', belt: '腰'
+};
 
 // 亞丁極限突破效能對照（已達 50% 滿值之遺物石可再突破）
 const RELIC_STONE_STAR_PCTS = [50, 55, 62, 70];
@@ -76,6 +81,22 @@ function rsGetStoneFrameClass(stoneInst) {
 function _rsTierBadgeHtml(tier, verbose) {
   let tm = rsTierMeta(tier);
   return `<span class="rs-tier-badge" style="color:${tm.color};border-color:${tm.border};background:${tm.bg};">${verbose ? tm.label : tm.tag}</span>`;
+}
+
+// 🎯 v4.18p 遺物石上方正中間「可鑲嵌部位」小標註（通用＋專屬皆顯示；依武器/防具/飾品/專屬區分色系）
+function rsSlotBadgeHtml(stoneOrId, extraCls) {
+  let id = (typeof stoneOrId === 'string') ? stoneOrId : (stoneOrId && stoneOrId.id);
+  let meta = id && RELIC_STONE_META[id];
+  if (!meta) return '';
+  let slot = meta.origSlot || 'armor';
+  let ch = RELIC_SLOT_SHORT[slot] || '裝';
+  let isExcl = !!(meta.exclusiveTargets && meta.exclusiveTargets.length > 0);
+  let catCls = isExcl ? 'is-excl' : (meta.origType === 'wpn' ? 'is-wpn' : (meta.origType === 'acc' ? 'is-acc' : 'is-arm'));
+  let tip = isExcl
+    ? `專屬限定：${(meta.exclusiveNames || []).join('／')}（${meta.slotLabel}）`
+    : `通用部位：限鑲嵌於【${meta.slotLabel}】`;
+  let cls = 'rs-slot-top-badge ' + catCls + (extraCls ? ' ' + extraCls : '');
+  return `<span class="${cls}" title="${_rsEscHtml(tip)}">${ch}</span>`;
 }
 
 // 專屬限定遺物石 ↔ 既有實體舊裝備配對表（鑲嵌觸發【古物昇華・神話共鳴】）
@@ -3037,7 +3058,7 @@ function _rsRenderArtisanSocketWorkspace(qLower, shards) {
       let canUnsocket = shards >= uc.shards && (player.gold || 0) >= uc.gold;
       slotsHtml += `<div class="flex flex-wrap items-center justify-between gap-2 p-2 rounded bg-slate-800 border ${isTarget ? 'rs-slot-card-target' : 'border-cyan-500/70'}">
         <div class="flex items-center gap-2 text-xs min-w-0">
-          ${ico ? `<img src="${ico}" class="rs-stone-ico ${rsGetStoneFrameClass(st)}" alt="">` : ''}
+          ${ico ? `<span class="rs-stone-ico-wrap"><img src="${ico}" class="rs-stone-ico ${rsGetStoneFrameClass(st)}" alt="">${rsSlotBadgeHtml(st, 'is-mini')}</span>` : ''}
           <div>
             <div>${_rsTierBadgeHtml(meta.tier, false)} <b style="color:${qm.color}">孔位 ${idx + 1}：${meta.stoneName} (${rsEffectivePowerPct(st)}%・${qm.label})</b> ${tagBadges}</div>
             ${asc ? `<div class="text-amber-300 text-[11px]">⭐ 古物昇華：${asc.summary}</div>` : ''}
@@ -3163,7 +3184,7 @@ function _rsRenderArtisanSocketWorkspace(qLower, shards) {
       return `<div onclick="window._rsSelectPreviewStone('${st.uid}')" class="p-2 rounded cursor-pointer ${isSel ? 'bg-slate-900 border-cyan-500' : (isExclMatch ? 'bg-amber-950/40 border-amber-500/60' : 'bg-slate-800 border-slate-700')} border text-xs">
         <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-1.5 min-w-0">
-            ${ico ? `<img src="${ico}" class="${rsGetStoneFrameClass(st)}" style="width:20px;height:20px;object-fit:contain;flex-shrink:0;" alt="">` : ''}
+            ${ico ? `<span class="rs-stone-ico-wrap"><img src="${ico}" class="${rsGetStoneFrameClass(st)}" style="width:20px;height:20px;object-fit:contain;flex-shrink:0;" alt="">${rsSlotBadgeHtml(st, 'is-mini')}</span>` : ''}
             <span style="color:${qm.color};font-weight:bold;">${_rsTierBadgeHtml(meta.tier, false)} ${isExclMatch ? '✦' : '💎'} ${meta.stoneName} (${rsEffectivePowerPct(st)}%・${qm.label}) ${rsFormatTagBadgesHtml(st)}${meta.exclusiveTargets ? (isExclMatch ? ' [⭐專屬契合]' : ' [專屬]') : ''}</span>
           </div>
           ${actBtn}
@@ -3217,7 +3238,7 @@ function _rsRenderArtisanForgeWorkspace(qLower, shards) {
       let curP = st.relicPowerPct || 10;
       let ico = _rsGetStoneIconUrl(st.id);
       return `<button onclick="window._rsSelectForgeStone('${st.uid}')" class="rs-stone-card ${act ? 'is-selected' : ''}">
-        ${ico ? `<img src="${ico}" class="rs-stone-ico ${rsGetStoneFrameClass(st)}" alt="">` : ''}
+        ${ico ? `<span class="rs-stone-ico-wrap"><img src="${ico}" class="rs-stone-ico ${rsGetStoneFrameClass(st)}" alt="">${rsSlotBadgeHtml(st, 'is-mini')}</span>` : ''}
         <div class="min-w-0 flex-1">
           <div class="flex items-center justify-between gap-1 text-xs">
             <span class="flex items-center gap-1 min-w-0">${_rsTierBadgeHtml(m.tier, false)}<b class="truncate" style="color:${qm.color}">${m.stoneName}</b></span>
@@ -3319,7 +3340,7 @@ function _rsRenderArtisanForgeWorkspace(qLower, shards) {
       <div class="p-3 rounded-lg bg-slate-900 border border-slate-700">
         <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800">
           <div class="flex items-center gap-2 min-w-0">
-            ${ico ? `<img src="${ico}" class="rs-stone-ico ${rsGetStoneFrameClass(st)}" alt="">` : ''}
+            ${ico ? `<span class="rs-stone-ico-wrap"><img src="${ico}" class="rs-stone-ico ${rsGetStoneFrameClass(st)}" alt="">${rsSlotBadgeHtml(st, 'is-mini')}</span>` : ''}
             <div>
               <div class="text-sm font-bold flex flex-wrap items-center gap-1.5" style="color:${qm.color}">${_rsTierBadgeHtml(meta.tier, true)}<span>${meta.stoneName} (${effP}%・${qm.label})</span> <span class="text-xs font-normal text-slate-400">${selEntry.tag}</span></div>
               <div class="mt-0.5">${rsFormatTagBadgesHtml(st)}</div>
@@ -3405,7 +3426,7 @@ function _rsRenderArtisanShardsWorkspace(qLower, autoTh) {
     let ico = _rsGetStoneIconUrl(st.id);
     return `<div class="flex flex-wrap items-center justify-between gap-2 p-2 rounded bg-slate-800 border border-slate-700 text-xs">
       <div class="flex items-center gap-1.5 min-w-0">
-        ${ico ? `<img src="${ico}" class="${rsGetStoneFrameClass(st)}" style="width:20px;height:20px;object-fit:contain;flex-shrink:0;" alt="">` : ''}
+        ${ico ? `<span class="rs-stone-ico-wrap"><img src="${ico}" class="${rsGetStoneFrameClass(st)}" style="width:20px;height:20px;object-fit:contain;flex-shrink:0;" alt="">${rsSlotBadgeHtml(st, 'is-mini')}</span>` : ''}
         <span style="color:${qm.color};font-weight:bold;">${_rsTierBadgeHtml(meta.tier, false)} 💎 ${meta.stoneName} (${rsEffectivePowerPct(st)}%・${qm.label})${meta.exclusiveTargets ? ' [專屬]' : ''}${st.lock ? ' 🔒上鎖中' : ''}</span>
       </div>
       <div class="flex gap-1.5 shrink-0">
