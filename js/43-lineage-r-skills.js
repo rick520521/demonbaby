@@ -104,24 +104,24 @@ function registerLineageRSkill(cfg) {
   const boxes = {
     item_r_skillbox_hero: {
       type: 'misc', eff: 'r_skillbox', boxGrade: '英雄',
-      n: '【英雄】天堂R職業技能自選箱',
+      n: '【英雄】職業技能自選箱',
       c: 'text-purple-400', p: 5000000, gachaWeight: 1,
       img: 'assets/icons/items/侵蝕的裂痕箱.png',
-      d: '【英雄・自選箱】使用後可從已實裝之《天堂R》英雄階級職業技能書中任選 1 本取得（由赫克托爾工坊以炎魔要塞稀有素材鍛造）。'
+      d: '【英雄・自選箱】使用後可從已實裝之英雄階級職業技能書中任選 1 本取得（由赫克托爾工坊以炎魔要塞稀有素材鍛造）。'
     },
     item_r_skillbox_legend: {
       type: 'misc', eff: 'r_skillbox', boxGrade: '傳說', legend: true,
-      n: '【傳說】天堂R職業技能自選箱',
+      n: '【傳說】職業技能自選箱',
       c: 'text-amber-300', p: 25000000, gachaWeight: 0,
       img: 'assets/icons/items/巨蟻女皇的黃金寶箱.png',
-      d: '【傳說・自選箱】使用後可從已實裝之《天堂R》傳說階級職業技能書中任選 1 本取得（由赫克托爾工坊以煉獄印記與覺醒殘渣等高階素材鍛造）。'
+      d: '【傳說・自選箱】使用後可從已實裝之傳說階級職業技能書中任選 1 本取得（由赫克托爾工坊以煉獄印記與覺醒殘渣等高階素材鍛造）。'
     },
     item_r_skillbox_mythic: {
       type: 'misc', eff: 'r_skillbox', boxGrade: '神話', mythic: true,
-      n: '【神話】天堂R職業技能自選箱',
+      n: '【神話】職業技能自選箱',
       c: 'c-mythic', p: 80000000, gachaWeight: 0,
       img: 'assets/icons/items/飛龍王的寶箱.png',
-      d: '【神話・自選箱】使用後可從已實裝之《天堂R》神話／唯一階級職業技能書中任選 1 本取得（由盧達工坊以吉爾塔斯的思念、死神氣息、亞丁聖徽與闇龍之心等終局素材鍛造）。'
+      d: '【神話・自選箱】使用後可從已實裝之神話／唯一階級職業技能書中任選 1 本取得（由盧達工坊以吉爾塔斯的思念、死神氣息、亞丁聖徽與闇龍之心等終局素材鍛造）。'
     }
   };
   for (let id in boxes) {
@@ -141,7 +141,7 @@ function registerLineageRSkill(cfg) {
           { id: 'sherine_crystal', cnt: 20 },
           { id: 'mat_blackmithril_plate', cnt: 10 }
         ],
-        desc: '【英雄・自選箱】集結炎魔要塞碎片、魔神憑證與英雄武器之魂打造！開啟後可自選 1 本《天堂R》英雄階級職業技能書。'
+        desc: '【英雄・自選箱】集結炎魔要塞碎片、魔神憑證與英雄武器之魂打造！開啟後可自選 1 本英雄階級職業技能書。'
       });
     }
     if (!HEKTOR_RECIPES.some(r => r && r.id === 'item_r_skillbox_legend')) {
@@ -154,7 +154,7 @@ function registerLineageRSkill(cfg) {
           { id: 'sherine_crystal_relic', cnt: 60 },
           { id: 'aden_holy_emblem', cnt: 10 }
         ],
-        desc: '【傳說・自選箱】匯聚煉獄印記、覺醒殘渣、死神氣息與亞丁聖徽鍛造！開啟後可自選 1 本《天堂R》傳說階級職業技能書。'
+        desc: '【傳說・自選箱】匯聚煉獄印記、覺醒殘渣、死神氣息與亞丁聖徽鍛造！開啟後可自選 1 本傳說階級職業技能書。'
       });
     }
   }
@@ -170,7 +170,7 @@ function registerLineageRSkill(cfg) {
           { id: 'aden_holy_emblem', cnt: 25 },
           { id: 'mat_halpas_heart', cnt: 3 }
         ],
-        desc: '【神話・終極自選箱】匯聚吉爾塔斯的思念、拉洞憑證、死神氣息、亞丁聖徽與闇龍之心鍛造！開啟後可自選 1 本《天堂R》神話階級職業技能書。'
+        desc: '【神話・終極自選箱】匯聚吉爾塔斯的思念、拉洞憑證、死神氣息、亞丁聖徽與闇龍之心鍛造！開啟後可自選 1 本神話階級職業技能書。'
       });
     }
   }
@@ -2423,7 +2423,7 @@ function registerLineageRSkill(cfg) {
       n: '立方：歐吉', grade: '一般', type: 'buff', label: '增益',
       reqI: 45, mp: 30, dur: 128, lrCubeAura: 'ogre',
       msg: '歐吉力量結晶立方展開，全隊近戰殺意沸騰！',
-      desc: '【天堂R 團隊立方光環・128 秒】（不與舊版立方衝突，自身與傭兵皆可共享維持）：全隊獲得 近距離傷害 +6、近距離命中 +6、攻擊速度 +4%！'
+      desc: '【團隊立方光環・128 秒】（不與舊版立方衝突，自身與傭兵皆可共享維持）：全隊獲得 近距離傷害 +6、近距離命中 +6、攻擊速度 +4%！'
     },
     book: {
       n: '記憶水晶(立方：歐吉)', p: 88000, gachaWeight: 0,
@@ -2438,7 +2438,7 @@ function registerLineageRSkill(cfg) {
       n: '立方：高崙', grade: '一般', type: 'buff', label: '增益',
       reqI: 55, mp: 40, dur: 128, lrCubeAura: 'golem',
       msg: '高崙守護結晶立方降臨，全隊展開岩鋼壁壘！',
-      desc: '【天堂R 團隊立方光環・128 秒】（不與舊版立方衝突）：全隊獲得 防禦 AC -10、物理傷害減免 DR +6、承受物理傷害 -6%！'
+      desc: '【團隊立方光環・128 秒】（不與舊版立方衝突）：全隊獲得 防禦 AC -10、物理傷害減免 DR +6、承受物理傷害 -6%！'
     },
     book: {
       n: '記憶水晶(立方：高崙)', p: 112000, gachaWeight: 0,
@@ -2453,7 +2453,7 @@ function registerLineageRSkill(cfg) {
       n: '立方：巫妖', grade: '一般', type: 'buff', label: '增益',
       reqI: 60, mp: 30, dur: 128, lrCubeAura: 'lich',
       msg: '巫妖魔導結晶立方浮現，全隊魔力泉湧！',
-      desc: '【天堂R 團隊立方光環・128 秒】（不與舊版立方衝突）：全隊獲得 魔法攻擊力 SP +4、魔法命中 +6、自然回魔 MP +4、全隊技能 MP 消耗 -6%！'
+      desc: '【團隊立方光環・128 秒】（不與舊版立方衝突）：全隊獲得 魔法攻擊力 SP +4、魔法命中 +6、自然回魔 MP +4、全隊技能 MP 消耗 -6%！'
     },
     book: {
       n: '記憶水晶(立方：巫妖)', p: 130000, gachaWeight: 0,
@@ -2468,7 +2468,7 @@ function registerLineageRSkill(cfg) {
       n: '立方：化身', grade: '一般', type: 'buff', label: '增益',
       reqI: 70, mp: 40, dur: 128, lrCubeAura: 'avatar',
       msg: '終極化身結晶立方共鳴，全隊戰力全面解放！',
-      desc: '【天堂R 團隊立方光環・128 秒】（不與舊版立方衝突）：全隊獲得 近／遠／魔全傷害 +14、全暴擊率 +5%、全最終輸出傷害 +6%！'
+      desc: '【團隊立方光環・128 秒】（不與舊版立方衝突）：全隊獲得 近／遠／魔全傷害 +14、全暴擊率 +5%、全最終輸出傷害 +6%！'
     },
     book: {
       n: '記憶水晶(立方：化身)', p: 175000, gachaWeight: 0,
@@ -4454,7 +4454,7 @@ function openLineageRSkillBox(item) {
       <div class="flex items-center justify-between px-5 py-3 border-b border-slate-700" style="background:${gm.bg};">
         <div>
           <div class="text-lg font-bold" style="color:${gm.color};">📦 ${boxDef.n}</div>
-          <div class="text-xs text-slate-200 mt-0.5">剩餘持有：${item.cnt || 1} 個 — 請點選欲領取的《天堂R》${grade === '神話' ? '神話／唯一' : grade}階技能書（每次消耗 1 箱）</div>
+          <div class="text-xs text-slate-200 mt-0.5">剩餘持有：${item.cnt || 1} 個 — 請點選欲領取的${grade === '神話' ? '神話／唯一' : grade}階技能書（每次消耗 1 箱）</div>
         </div>
         <button type="button" onclick="closeLineageRSkillBox()" class="btn px-3 py-1 bg-slate-800 hover:bg-slate-700 border-slate-600 text-slate-200 font-bold">✕ 關閉</button>
       </div>
@@ -4487,7 +4487,7 @@ function claimLineageRSkillBox(boxUid, bookId) {
     return false;
   }
   if (typeof runItemTransaction === 'function' && (typeof _itemTransaction === 'undefined' || !_itemTransaction)) {
-    return runItemTransaction('開啟天堂R自選技能箱', () => claimLineageRSkillBox(boxUid, bookId));
+    return runItemTransaction('開啟自選技能箱', () => claimLineageRSkillBox(boxUid, bookId));
   }
 
   boxItem.cnt = (boxItem.cnt || 1) - 1;

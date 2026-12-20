@@ -809,7 +809,7 @@ function _auditRenderSearchResults(qRaw) {
             if (mb.lrGrades && mb.lrGrades.size) {
                 let gOrder = ['一般','高級','稀有','英雄','傳說','神話','唯一'];
                 let gList = gOrder.filter(g => mb.lrGrades.has(g)).join('／');
-                lrHint = `<div style="font-size:11px;color:#d8b4fe;margin-top:4px;">📘 另含《天堂R》頭目直落技能書池：${_auditEscHtml(gList)}（可輸入書名反查）</div>`;
+                lrHint = `<div style="font-size:11px;color:#d8b4fe;margin-top:4px;">📘 另含頭目直落技能書池：${_auditEscHtml(gList)}（可輸入書名反查）</div>`;
             }
             out.push(`<div style="background:linear-gradient(180deg,#161918,#111312);border:1.5px solid ${mbBorder};border-left:4px solid ${mbBar};border-radius:8px;margin-bottom:12px;overflow:hidden;box-shadow:0 4px 12px rgba(0,0,0,0.45);">
                 <div style="display:flex;align-items:center;flex-wrap:wrap;gap:7px;padding:7px 11px;background:${mbBg};border-bottom:1px solid rgba(255,255,255,0.1);">
