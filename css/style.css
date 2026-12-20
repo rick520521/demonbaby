@@ -435,15 +435,21 @@
             0%, 100% { filter: drop-shadow(0 0 5px rgba(255,94,126,0.9)) drop-shadow(0 0 10px rgba(251,191,36,0.65)); }
             50%      { filter: drop-shadow(0 0 12px rgba(255,94,126,1)) drop-shadow(0 0 22px rgba(251,191,36,0.95)); }
         }
-        /* 🌟 v4.6 神話物品欄／裝備欄動態掃光框＋左下星輝（不遮擋 E / 🔒 / +N 徽章，且保留 equipment-visual-slot 絕對定位） */
-        .classic-icon-box:has(.mythic-glow) { position: relative; }
-        .classic-icon-box:has(.mythic-glow), .equipment-visual-slot:has(.mythic-glow) {
+        /* 🌟 v4.6 / v4.18l 神話物品欄／裝備欄／倉庫／黑市／工坊／圖鑑動態掃光框＋左下星輝（純 CSS 零改圖，不遮擋 E / 🔒 / +N 徽章） */
+        :is(.classic-icon-box, .mob-wh-ico, .pandora-card-icon-wrap, .mob-pan-iconbtn, .tip-host):has(> img.mythic-glow),
+        .classic-icon-box:has(.mythic-glow),
+        .mob-wh-ico:has(.mythic-glow),
+        .pandora-card-icon-wrap:has(.mythic-glow),
+        .mob-pan-iconbtn:has(.mythic-glow) { position: relative; }
+        :is(.classic-icon-box, .equipment-visual-slot, .mob-wh-ico, .pandora-card-icon-wrap, .mob-pan-iconbtn):has(.mythic-glow),
+        .tip-host:has(> img.mythic-glow) {
             overflow: hidden;
             border-radius: 4px;
             box-shadow: inset 0 0 0 1px rgba(251,191,36,0.72), inset 0 0 9px rgba(255,94,126,0.38), 0 0 8px rgba(251,191,36,0.32);
             animation: mythicSlotPulse 2.2s ease-in-out infinite;
         }
-        .classic-icon-box:has(.mythic-glow)::before, .equipment-visual-slot:has(.mythic-glow)::before {
+        :is(.classic-icon-box, .equipment-visual-slot, .mob-wh-ico, .pandora-card-icon-wrap, .mob-pan-iconbtn):has(.mythic-glow)::before,
+        .tip-host:has(> img.mythic-glow)::before {
             content: "";
             position: absolute;
             inset: -25%;
@@ -453,7 +459,8 @@
             z-index: 4;
             animation: mythicSlotSweep 3.2s ease-in-out infinite;
         }
-        .classic-icon-box:has(.mythic-glow)::after, .equipment-visual-slot:has(.mythic-glow)::after {
+        :is(.classic-icon-box, .equipment-visual-slot, .mob-wh-ico, .pandora-card-icon-wrap, .mob-pan-iconbtn):has(.mythic-glow)::after,
+        .tip-host:has(> img.mythic-glow)::after {
             content: "\2726";
             position: absolute;
             left: 2px;
@@ -465,6 +472,17 @@
             pointer-events: none;
             z-index: 6;
             animation: mythicStarTwinkle 1.7s ease-in-out infinite;
+        }
+        #modal-item-name img.mythic-glow {
+            padding: 2px;
+            border-radius: 5px;
+            background: radial-gradient(circle, rgba(255,94,126,0.22), rgba(251,191,36,0.08) 70%, transparent);
+            box-shadow: inset 0 0 0 1px rgba(251,191,36,0.75), 0 0 10px rgba(255,94,126,0.55);
+        }
+        body.mob-powersave :is(.classic-icon-box, .equipment-visual-slot, .mob-wh-ico, .pandora-card-icon-wrap, .mob-pan-iconbtn, .tip-host):has(.mythic-glow)::before,
+        body.mob-powersave :is(.classic-icon-box, .equipment-visual-slot, .mob-wh-ico, .pandora-card-icon-wrap, .mob-pan-iconbtn, .tip-host):has(.mythic-glow)::after {
+            animation: none !important;
+            opacity: 0;
         }
         @keyframes mythicSlotPulse {
             0%, 100% { box-shadow: inset 0 0 0 1px rgba(251,191,36,0.58), inset 0 0 7px rgba(255,94,126,0.30), 0 0 6px rgba(251,191,36,0.24); }
