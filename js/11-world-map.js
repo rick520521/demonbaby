@@ -1352,13 +1352,14 @@ function setBianTab(tab) {
     let _e = document.getElementById('interaction-content');
     if (_e) renderBianAttr(_e);
 }
+const _ANC_ALLOWED_ARM_SLOTS = new Set(['armor', 'boots', 'cloak', 'gloves', 'helm', 'shield', 'shin', 'tshirt']);
+const _ANC_ALLOWED_ACC_SLOTS = new Set(['amulet', 'belt', 'ear', 'ring']);
 function _bianAncCatOf(d) {
     if (!d || (typeof isRelic === 'function' && isRelic(d))) return null;   // 🔒 遺物裝備使用遺物石，嚴禁遠古銘刻
-    if (d.isArrow || d.slot === 'eye' || d.slot === 'doll' || d.slot === 'totem') return null;
+    if (d.remains || d.isArrow) return null;                                // 🔒 席琳遺骸／箭矢嚴禁遠古銘刻
     if (d.type === 'wpn') return 'wpn';
-    if (d.type === 'arm' || d.type === 'acc') {
-        return (d.slot === 'ring' || d.slot === 'amulet' || d.slot === 'belt' || d.slot === 'ear') ? 'acc' : 'arm';
-    }
+    if (d.type === 'arm' && _ANC_ALLOWED_ARM_SLOTS.has(d.slot)) return 'arm';
+    if (d.type === 'acc' && _ANC_ALLOWED_ACC_SLOTS.has(d.slot)) return 'acc';
     return null;
 }
 function doBianAncRoll(slotKey) {
@@ -1368,7 +1369,7 @@ function doBianAncRoll(slotKey) {
     let d = DB.items[item.id];
     let cat = _bianAncCatOf(d);
     if (!cat) {
-        logSys('<span class="text-red-400">此裝備無法進行遠古銘刻（遺物裝備使用遺物石系統，禁止銘刻）。</span>');
+        logSys('<span class="text-red-400">此裝備無法進行遠古銘刻（遺物裝備、席琳遺骸、魔眼、娃娃、圖騰與寵物裝備禁止銘刻）。</span>');
         return false;
     }
     let scId = _ANC_SCROLL_BY_CAT[cat];
@@ -1463,7 +1464,7 @@ function renderBianAttr(el) {
             <div class="text-slate-300 text-xs leading-relaxed">
                 碧恩：使用<b>遠古銘刻卷軸</b>可隨機銘刻 <b class="c-ancient">遠古</b>／<b class="c-eternal">永恆</b>／<b class="c-immortal">不朽</b>／<b class="c-primordial">太初</b>（各 25%）。
                 <b>不爆裝、不降強化、不洗掉祝福與屬性</b>；已有詞綴時可自行決定套用或保留。<br>
-                <span class="text-rose-300 font-bold">⚠️ 遺物裝備使用遺物石系統，禁止遠古銘刻（已自動排除）。</span>
+                <span class="text-rose-300 font-bold">⚠️ 遺物裝備、席琳遺骸、魔眼、娃娃、圖騰與寵物裝備禁止遠古銘刻（已自動排除）。</span>
             </div>
             <div class="text-xs text-slate-300 bg-slate-900/70 border border-slate-700 rounded p-2">
                 持有卷軸：武器 <b class="text-purple-300">${cnt('new_item_bless_wpn')}</b> ｜ 防具 <b class="text-purple-300">${cnt('new_item_bless_arm')}</b> ｜ 飾品 <b class="text-purple-300">${cnt('new_item_bless_acc')}</b>
