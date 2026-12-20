@@ -422,7 +422,11 @@ function _rsStonesMatchReqTags(stoneList, reqTags) {
   return backtrack(0, 0);
 }
 
+// v4.23a 暫時移除遺物工匠符文配對／符文之語系統（待往後重新設計，保留 RELIC_RUNEWORDS 供未來參考）
+const RS_RUNEWORDS_ENABLED = false;
+
 function rsEvalHostRunewords(hostItem) {
+  if (!RS_RUNEWORDS_ENABLED) return [];
   if (!hostItem || !hostItem.id || typeof DB === 'undefined' || !DB.items[hostItem.id]) return [];
   let hostDef = DB.items[hostItem.id];
   let stones = Array.isArray(hostItem.relicStones) ? hostItem.relicStones.filter(s => s && RELIC_STONE_META[s.id]) : [];
@@ -436,6 +440,7 @@ function rsEvalHostRunewords(hostItem) {
 }
 
 function rsPreviewNearRunewords(hostItem, candidateStone, replaceIdx = -1) {
+  if (!RS_RUNEWORDS_ENABLED) return { activated: [], newlyActivated: [], near: [] };
   if (!hostItem || !hostItem.id || typeof DB === 'undefined' || !DB.items[hostItem.id]) return { activated: [], near: [] };
   let hostDef = DB.items[hostItem.id];
   let cur = Array.isArray(hostItem.relicStones) ? hostItem.relicStones.filter(s => s && RELIC_STONE_META[s.id]) : [];
@@ -2468,7 +2473,7 @@ function rsBuildStoneDescHTML(stoneInst) {
   let html = `<div style="margin-top:4px;padding:6px 8px;border-radius:6px;border:1px solid ${qm.border};background:${qm.bg};">`;
   html += `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">${_rsTierBadgeHtml(meta.tier, true)}<span style="font-weight:bold;color:${qm.color};">💎 【${meta.slotLabel}遺物石】效能 ${effPct}%（${qm.label}）${starTxt}</span></div>`;
   if (tagBadges) {
-    html += `<div style="margin-top:3px;">${tagBadges}<span style="color:#94a3b8;font-size:10px;margin-left:2px;">（可組成單件裝備符文之語）</span></div>`;
+    html += `<div style="margin-top:3px;">${tagBadges}</div>`;
   }
   if (meta.exclusiveTargets) {
     html += `<div style="color:#fde047;font-size:12px;margin-top:2px;">⭐ <b>專屬限定：</b>僅可鑲嵌於【${meta.exclusiveNames.join('／')}】<br><span class="text-amber-200">（鑲嵌啟動【古物昇華・神話共鳴】，舊裝戰力貼近神話級！）</span></div>`;
@@ -2478,7 +2483,7 @@ function rsBuildStoneDescHTML(stoneInst) {
   if (lines.length) {
     html += `<div style="color:#e2e8f0;font-size:12px;margin-top:4px;line-height:1.5;">${lines.map(l => '・' + l).join('<br>')}</div>`;
   }
-  html += `<div style="color:#94a3b8;font-size:10px;margin-top:3px;">🔒 全身唯一法則：同遺物石／同符文之語全身限裝 1 個</div>`;
+  html += `<div style="color:#94a3b8;font-size:10px;margin-top:3px;">🔒 全身唯一法則：同遺物石全身限裝 1 個</div>`;
   html += `<div style="color:#67e8f9;font-size:11px;margin-top:3px;">♻️ 分解可得：遺物碎片 ×${rsShardYieldForStone(stoneInst)} ｜ 可於奇岩【遺物工匠 · 歐林】洗練、鑲嵌與分解</div>`;
   html += `</div>`;
   return html;
@@ -3080,47 +3085,8 @@ function _rsRenderArtisanSocketWorkspace(qLower, shards) {
     }
   }
 
-  let rwCandidates = RELIC_RUNEWORDS.filter(rw => rw.hostTypes.includes(hostDef.type));
-  let rwHelperRows = rwCandidates.map(rw => {
-    let active = activeRwIds.has(rw.id);
-    let canFit = rw.reqTags.length <= mx;
-    let curTagsFlat = cur.map(st => rsGetStoneTags(st));
-    let missingTags = [];
-    let usedIdx = new Set();
-    for (const reqT of rw.reqTags) {
-      let foundI = curTagsFlat.findIndex((tArr, ti) => !usedIdx.has(ti) && tArr.includes(reqT));
-      if (foundI >= 0) usedIdx.add(foundI);
-      else missingTags.push(reqT);
-    }
-    let reqHtml = rw.reqTags.map(t => {
-      let tg = RELIC_STONE_TAGS[t];
-      return tg ? `<span style="color:${tg.color}">${tg.icon}${tg.label}</span>` : t;
-    }).join('＋');
-    let statusBadge = active
-      ? `<span class="px-1.5 py-0.5 rounded bg-amber-950 border border-amber-500 text-amber-300 text-[10px] font-bold">✅ 已啟動</span>`
-      : (!canFit
-        ? `<span class="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-500 text-[10px]">需 ${rw.reqTags.length} 孔裝備</span>`
-        : (missingTags.length === 1 && RELIC_STONE_TAGS[missingTags[0]]
-          ? `<button onclick="window._rsSetArtTagFilter('${missingTags[0]}')" class="btn px-2 py-0.5 text-[10px] bg-cyan-900 hover:bg-cyan-700 text-cyan-100 border-cyan-500">⚡ 差1顆！篩選【${RELIC_STONE_TAGS[missingTags[0]].icon}${RELIC_STONE_TAGS[missingTags[0]].label}】石</button>`
-          : missingTags.map(mt => {
-            let tg = RELIC_STONE_TAGS[mt];
-            return tg ? `<button onclick="window._rsSetArtTagFilter('${mt}')" class="btn px-1.5 py-0.5 text-[10px] bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-600">🔍 缺${tg.icon}${tg.label}</button>` : '';
-          }).join(' ')));
-    return `<div class="p-1.5 rounded bg-slate-950 border ${active ? 'border-amber-500/80' : 'border-slate-800'} text-[11px] flex flex-wrap items-center justify-between gap-1.5">
-      <div><b style="color:${rw.color}">${rw.icon}${rw.name}</b> <span class="text-slate-400">[${reqHtml}]</span>：<span class="text-slate-200">${rw.desc}</span></div>
-      <div class="flex gap-1 shrink-0">${statusBadge}</div>
-    </div>`;
-  }).join('');
-
-  let rwSection = `<div class="mt-2 p-2 rounded bg-slate-950/70 border border-amber-500/40 text-xs">
-    ${activeRws.length
-      ? `<div class="mb-1.5">${activeRws.map(rw => `<div style="color:${rw.color};">🔮 <b>已啟動符文之語【${rw.icon}${rw.name}】</b>：<span class="text-amber-100">${rw.desc}</span></div>`).join('')}</div>`
-      : `<div class="text-[11px] text-amber-200 font-bold mb-1">🔮 本裝備可湊【符文之語】配方（點右側「缺／篩選」可直接過濾背包對應流派石頭）：</div>`}
-    <details class="rs-ref-details" ${activeRws.length ? '' : 'open'}>
-      <summary>📖 展開／收合本部位 ${rwCandidates.length} 組符文之語配方（${activeRws.length}/${rwCandidates.length} 已啟動）</summary>
-      <div class="flex flex-col gap-1 mt-1.5" style="max-height:145px;overflow-y:auto;">${rwHelperRows}</div>
-    </details>
-  </div>`;
+  // v4.23a 暫時移除遺物工匠符文配對／符文之語配方區塊（待重新設計）
+  let rwSection = '';
 
   let compatAll = (player.inv || []).filter(i => isRelicStoneItem(i) && (rsCanSocketStone(e, i, -1).ok || (cur.length > 0 && rsCanSocketStone(e, i, targetReplaceIdx).ok)));
   let compatFiltered = compatAll.filter(st => _rsMatchesStoneQuery(st, qLower, _rsArtFilter) && (!_rsArtTagFilter || rsGetStoneTags(st).includes(_rsArtTagFilter)));
@@ -3146,15 +3112,17 @@ function _rsRenderArtisanSocketWorkspace(qLower, shards) {
       ? `（將覆蓋銷毀孔 ${targetReplaceIdx + 1}「${RELIC_STONE_META[cur[targetReplaceIdx].id].stoneName}」）`
       : '';
     let rwHintHtml = '';
-    if (rwPrev.newlyActivated && rwPrev.newlyActivated.length) {
-      rwHintHtml += rwPrev.newlyActivated.map(rw => `<div class="mt-1" style="color:${rw.color};">✨ <b>鑲嵌後將觸發符文之語【${rw.icon}${rw.name}】</b>：${rw.desc}</div>`).join('');
-    }
-    if (rwPrev.near && rwPrev.near.length) {
-      let nearStr = rwPrev.near.map(x => {
-        let tg = RELIC_STONE_TAGS[x.missingTag];
-        return `【${x.rw.icon}${x.rw.name}】(缺 ${tg ? tg.icon + tg.label : x.missingTag})`;
-      }).join('、');
-      rwHintHtml += `<div class="mt-1 text-[11px] text-amber-200">💡 再嵌 1 顆可湊成：${nearStr}</div>`;
+    if (RS_RUNEWORDS_ENABLED) {
+      if (rwPrev.newlyActivated && rwPrev.newlyActivated.length) {
+        rwHintHtml += rwPrev.newlyActivated.map(rw => `<div class="mt-1" style="color:${rw.color};">✨ <b>鑲嵌後將觸發符文之語【${rw.icon}${rw.name}】</b>：${rw.desc}</div>`).join('');
+      }
+      if (rwPrev.near && rwPrev.near.length) {
+        let nearStr = rwPrev.near.map(x => {
+          let tg = RELIC_STONE_TAGS[x.missingTag];
+          return `【${x.rw.icon}${x.rw.name}】(缺 ${tg ? tg.icon + tg.label : x.missingTag})`;
+        }).join('、');
+        rwHintHtml += `<div class="mt-1 text-[11px] text-amber-200">💡 再嵌 1 顆可湊成：${nearStr}</div>`;
+      }
     }
     previewBoxHtml = `<div class="p-2 mt-2 rounded bg-slate-950 border border-cyan-500 text-xs">
       <div class="font-bold text-cyan-300">📊 鑲嵌前後數值預覽：${_rsTierBadgeHtml(prevMeta.tier, false)} <b>${prevMeta.stoneName} (${rsEffectivePowerPct(prevStone)}%)</b> ${rsFormatTagBadgesHtml(prevStone)}<span class="text-amber-300">${repNote}</span></div>
@@ -3301,15 +3269,9 @@ function _rsRenderArtisanForgeWorkspace(qLower, shards) {
     }
 
     let maxDoneBanner = curP >= 50 ? `<div class="p-2.5 rounded-lg bg-emerald-950/60 border border-emerald-500 text-xs flex flex-wrap items-center justify-between gap-2 mt-2">
-      <span class="text-emerald-200">🎉 <b>效能已達 50% 滿值！</b>可前往亞丁城突破至 ★55%～★★★70%，或直接鑲嵌湊齊符文之語。</span>
+      <span class="text-emerald-200">🎉 <b>效能已達 50% 滿值！</b>可前往亞丁城突破至 ★55%～★★★70%，或直接鑲嵌至裝備孔位。</span>
       <button onclick="window._rsSwitchArtisanTab('socket')" class="btn px-2.5 py-1 text-xs bg-cyan-700 hover:bg-cyan-600 text-white font-bold">💎 前往裝備鑲嵌 ➔</button>
     </div>` : '';
-
-    let rwCatalog = RELIC_RUNEWORDS.map(rw => {
-      let reqTxt = rw.reqTags.map(t => (RELIC_STONE_TAGS[t] ? RELIC_STONE_TAGS[t].icon + RELIC_STONE_TAGS[t].label : t)).join('+');
-      let hostTxt = rw.hostTypes.map(h => h === 'wpn' ? '武器' : (h === 'arm' ? '防具' : '飾品')).join('/');
-      return `<div class="p-1.5 rounded bg-slate-950 border border-slate-800 text-[11px]"><b style="color:${rw.color}">${rw.icon}${rw.name}</b> <span class="text-amber-300">[${hostTxt}｜${reqTxt}]</span>：${rw.desc}</div>`;
-    }).join('');
 
     let stageBodyHtml = `
       <div class="p-2.5 rounded-lg bg-slate-950 border border-slate-800">
@@ -3335,11 +3297,7 @@ function _rsRenderArtisanForgeWorkspace(qLower, shards) {
             ${reasonHint(cRoll)}
           </div>
         </div>
-      </div>
-      <details class="rs-ref-details mt-2">
-        <summary>📖 查看 12 組單件裝備符文之語配方</summary>
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-1 mt-2" style="max-height:165px;overflow-y:auto;">${rwCatalog}</div>
-      </details>`;
+      </div>`;
 
     rightPanelHtml = `<div class="flex flex-col gap-2">
       <div class="p-3 rounded-lg bg-slate-900 border border-slate-700">
@@ -3467,7 +3425,7 @@ function _rsRenderArtisanPresetsWorkspace() {
       let hName = (DB.items[e.hostId] && DB.items[e.hostId].n) || e.hostId;
       let sNames = e.stones.map(s => s.name).join('、');
       return `<div class="text-[11px] text-slate-300">・<b>${hName}</b>：${sNames}</div>`;
-    }).join('') : `<div class="text-xs text-slate-500">尚未儲存配置（請先於「③ 裝備鑲嵌＆符文之語」裝好遺物石後再點儲存）。</div>`;
+    }).join('') : `<div class="text-xs text-slate-500">尚未儲存配置（請先於「③ 裝備鑲嵌」裝好遺物石後再點儲存）。</div>`;
     return `<div class="p-3 rounded-lg bg-slate-900 border ${pr ? 'border-emerald-600/70' : 'border-slate-700'} text-xs">
       <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
         <div class="flex items-center gap-2 flex-wrap">
@@ -3532,7 +3490,7 @@ function renderRelicArtisanUI(targetContainer) {
     <div class="rs-guide-steps">
       <div class="rs-guide-step cursor-pointer" onclick="window._rsSwitchArtisanTab('dismantle')"><b class="text-cyan-300">① 備齊碎片（分頁 ①）</b><br>多餘低 % 石頭或材料先至「♻️ ① 碎片與分解」換成遺物碎片。</div>
       <div class="rs-guide-step cursor-pointer" onclick="window._rsSwitchArtisanTab('refine')"><b class="text-purple-300">② 效能洗練衝滿（分頁 ②）</b><br>至「⚒️ ② 遺物石洗練」重骰衝 <b>50% 完美</b>（滿 50% 可赴亞丁城突破覺醒至 70%）。</div>
-      <div class="rs-guide-step cursor-pointer" onclick="window._rsSwitchArtisanTab('socket')"><b class="text-amber-300">③ 鑲嵌湊符文之語（分頁 ③）</b><br>至「💎 ③ 裝備鑲嵌＆符文之語」嵌進裝備，湊齊同標籤觸發符文之語。</div>
+      <div class="rs-guide-step cursor-pointer" onclick="window._rsSwitchArtisanTab('socket')"><b class="text-amber-300">③ 鑲嵌至裝備（分頁 ③）</b><br>至「💎 ③ 裝備鑲嵌」挑孔位鑲嵌遺物石，可隨時預覽數值與安全拆石。</div>
       <div class="rs-guide-step cursor-pointer" onclick="window._rsSwitchArtisanTab('presets')"><b class="text-emerald-300">④ 存成配置方案（分頁 ④）</b><br>至「📋 ④ 配置方案」存成「掛機／打王／坦裝」3 組，免費一鍵切換。</div>
     </div>
   </details>`;
@@ -3547,7 +3505,7 @@ function renderRelicArtisanUI(targetContainer) {
     <div class="rs-header-bar">
       <div>
         <div class="text-lg font-bold text-cyan-300">💎 奇岩遺物工匠 · 歐林</div>
-        <div class="text-xs text-slate-400">效能洗練、鑲嵌符文之語、碎片精煉與方案切換（全身唯一）</div>
+        <div class="text-xs text-slate-400">效能洗練、裝備鑲嵌、碎片精煉與方案切換（全身唯一）</div>
       </div>
       <div class="rs-res-pill">
         <span>💎 遺物碎片：<b class="text-cyan-300 text-sm">${shards.toLocaleString()}</b></span>
@@ -3556,9 +3514,9 @@ function renderRelicArtisanUI(targetContainer) {
       </div>
     </div>
     <div class="rs-nav-tabs">
-      ${navTabBtn('dismantle', isShards,               '♻️ ① 碎片與分解',         '分解石頭・自動設定・換碎片')}
-      ${navTabBtn('refine',    isForge,                '⚒️ ② 遺物石洗練',         '賭運重骰・保底衝 50% 滿值')}
-      ${navTabBtn('socket',    _rsNpcTab === 'socket', '💎 ③ 裝備鑲嵌＆符文之語', '挑孔鑲嵌・安全拆石・湊套裝')}
+      ${navTabBtn('dismantle', isShards,               '♻️ ① 碎片與分解', '分解石頭・自動設定・換碎片')}
+      ${navTabBtn('refine',    isForge,                '⚒️ ② 遺物石洗練', '賭運重骰・保底衝 50% 滿值')}
+      ${navTabBtn('socket',    _rsNpcTab === 'socket', '💎 ③ 裝備鑲嵌',   '挑孔鑲嵌・安全拆石・屬性預覽')}
       ${navTabBtn('presets',   _rsNpcTab === 'presets','📋 ④ 配置方案',           '3 組免費無損流派一鍵快切')}
     </div>
     ${guideHtml}
