@@ -1046,29 +1046,33 @@ function onClassicPackMobKill(mob, slotIdx) {
 // 六之二、v4.8→v4.9 終章二階【吉爾塔斯・滅世真身】異界主場系統＋全戰場動態法術特效引擎
 //   1. 降臨開場即刻施放【最終・深淵血壁空間】（近／遠／魔反射 10 秒＋血壁結界光環，免等首次 CD）
 //   2. 異界主場 5 大領域洗牌輪替：火／水／風／地 四大屬性場地持續損血 ＋ 場地獻祭吸血補血
-//   3. 傷害鑑定詠唱系統（DPS Check）：
-//      - 詠唱時間 5～10 秒、持續時間 10～20 秒，隨吉爾塔斯剩餘血量減少動態演變
-//      - 門檻依神話時代隊伍戰力＋最大生命等比縮放，並於跨血線時即時觸發下一輪詠唱
+//   3. 傷害鑑定詠唱系統（DPS Check・v4.22）：
+//      - 詠唱檢定固定 30 秒（300 ticks）、未達標暴走領域固定 20 秒（200 ticks）
+//      - 門檻依神話時代隊伍戰力＋最大生命等比縮放（22% / 26% / 30% / 35%），並於跨血線時即時觸發下一輪詠唱
+//      - 五大領域各自具備獨立負面機制，且 20 秒暴走期間吉爾塔斯本體傷害 +20%、攻速 +15%
 //      - 詠唱期間播吉爾塔斯施法動作＋旋轉異界法陣＋聚能粒子＋頂部即時傷害鑑定條
 //      - 未達標展開瞬間播全屏閃光＋衝擊波＋大橫幅，展開期間每秒連發官方天堂 R 法術動畫特效
 // ============================================================
 const GILTAS_DOMAINS = [
   {
-    key: 'fire',  name: '煉獄焚天焦土',     ele: 'fire',  eleLabel: '火',       icon: '🔥', color: '#fb923c', colorB: '#dc2626', bgCls: 'giltas-dom-fire',  stageCls: 'gds-fire',  baseDmg: 720, isBloodSacrifice: false,
+    key: 'fire',  name: '煉獄焚天焦土',     ele: 'fire',  eleLabel: '火',       icon: '🔥', color: '#fb923c', colorB: '#dc2626', bgCls: 'giltas-dom-fire',  stageCls: 'gds-fire',  baseDmg: 1800, hpPct: 0.03, isBloodSacrifice: false,
+    fxDesc: '藥水與治療 -30% ＋ 每秒火傷 3% HP（機率灼燒）',
     fxList: [
       { dir: '流星雨', prefix: '762-0',  n: 20, fps: 16, blend: 'screen', scale: 1.50 },
       { dir: '火風暴', prefix: '1819-0', n: 14, fps: 14, blend: 'screen', scale: 1.30 }
     ]
   },
   {
-    key: 'water', name: '深淵極凍寒潮',     ele: 'water', eleLabel: '水',       icon: '❄️', color: '#38bdf8', colorB: '#1d4ed8', bgCls: 'giltas-dom-water', stageCls: 'gds-water', baseDmg: 720, isBloodSacrifice: false,
+    key: 'water', name: '深淵極凍寒潮',     ele: 'water', eleLabel: '水',       icon: '❄️', color: '#38bdf8', colorB: '#1d4ed8', bgCls: 'giltas-dom-water', stageCls: 'gds-water', baseDmg: 1800, hpPct: 0.03, isBloodSacrifice: false,
+    fxDesc: '我方攻速 -18% ＋ 每秒水傷 3% HP（機率短凍）',
     fxList: [
       { dir: '冰雪暴',   prefix: '757-0',  n: 23, fps: 16, blend: 'screen', scale: 1.40 },
       { dir: '冰雪颶風', prefix: '3933-0', n: 31, fps: 18, blend: 'screen', scale: 1.35 }
     ]
   },
   {
-    key: 'wind',  name: '滅世黑雷風暴',     ele: 'wind',  eleLabel: '風',       icon: '🌪️', color: '#a78bfa', colorB: '#6d28d9', bgCls: 'giltas-dom-wind',  stageCls: 'gds-wind',  baseDmg: 720, isBloodSacrifice: false,
+    key: 'wind',  name: '滅世黑雷風暴',     ele: 'wind',  eleLabel: '風',       icon: '🌪️', color: '#a78bfa', colorB: '#6d28d9', bgCls: 'giltas-dom-wind',  stageCls: 'gds-wind',  baseDmg: 1800, hpPct: 0.03, isBloodSacrifice: false,
+    fxDesc: '每秒抽乾 3% MP ＋ 風傷 3% HP（機率沉默）',
     fxList: [
       { dir: '審判落雷', prefix: 'jl',     n: 12, fps: 15, blend: 'screen', scale: 1.50 },
       { dir: '雷霆風暴', prefix: '3924-0', n: 13, fps: 15, blend: 'screen', scale: 1.30 },
@@ -1076,7 +1080,8 @@ const GILTAS_DOMAINS = [
     ]
   },
   {
-    key: 'earth', name: '異界崩裂岩陣',     ele: 'earth', eleLabel: '地',       icon: '⛰️', color: '#facc15', colorB: '#b45309', bgCls: 'giltas-dom-earth', stageCls: 'gds-earth', baseDmg: 720, isBloodSacrifice: false,
+    key: 'earth', name: '異界崩裂岩陣',     ele: 'earth', eleLabel: '地',       icon: '⛰️', color: '#facc15', colorB: '#b45309', bgCls: 'giltas-dom-earth', stageCls: 'gds-earth', baseDmg: 1800, hpPct: 0.03, isBloodSacrifice: false,
+    fxDesc: '我方 AC+15、DR-20% ＋ 王 DR+20 ＋ 地傷 3% HP',
     fxList: [
       { dir: '震裂術',   prefix: '1812-0', n: 16, fps: 15, blend: 'screen', scale: 1.35 },
       { dir: '大地崩裂', prefix: 'dk',     n: 9,  fps: 14, blend: 'screen', scale: 1.35 },
@@ -1084,13 +1089,66 @@ const GILTAS_DOMAINS = [
     ]
   },
   {
-    key: 'blood', name: '深淵血祭獻祭領域', ele: 'blood', eleLabel: '獻祭吸血', icon: '🩸', color: '#fb7185', colorB: '#9f1239', bgCls: 'giltas-dom-blood', stageCls: 'gds-blood', baseDmg: 660, isBloodSacrifice: true,
+    key: 'blood', name: '深淵血祭獻祭領域', ele: 'blood', eleLabel: '獻祭吸血', icon: '🩸', color: '#fb7185', colorB: '#9f1239', bgCls: 'giltas-dom-blood', stageCls: 'gds-blood', baseDmg: 1350, hpPct: 0.02, isBloodSacrifice: true,
+    fxDesc: '全團易傷 +15% ＋ 獻祭吸血（王每秒回 2% HP）',
     fxList: [
       { dir: '劍士血魂', prefix: 'fc',     n: 12, fps: 15, blend: 'screen', scale: 1.50 },
       { dir: '魔力奪取', prefix: '2171-0', n: 9,  fps: 14, blend: 'screen', scale: 1.25 }
     ]
   }
 ];
+
+// ---------- v4.22 吉爾塔斯 20 秒暴走領域共用狀態查詢（單一事實來源）----------
+function cpGetGiltasActiveDomain() {
+  if (typeof mapState === 'undefined' || !mapState || mapState.current !== 'rasta_giltas_throne') return null;
+  if (typeof state === 'undefined' || !state || !state._giltasDomain) return null;
+  let ds = state._giltasDomain;
+  return (ds.phase === 'active' && ds.domain) ? ds.domain : null;
+}
+function _cpIsThronePartyMember(ent) {
+  if (!ent || typeof player === 'undefined' || !player) return false;
+  if (ent === player) return true;
+  if (Array.isArray(player.allies) && player.allies.includes(ent)) return true;
+  if (ent._owner === player || (Array.isArray(player.pets) && player.pets.includes(ent))) return true;
+  return false;
+}
+function cpGiltasFireHealMult(target) {
+  let dom = cpGetGiltasActiveDomain();
+  if (!dom || dom.key !== 'fire') return 1;
+  return (!target || _cpIsThronePartyMember(target)) ? 0.70 : 1;
+}
+function cpGiltasWaterAtkSpdMult(ent) {
+  let dom = cpGetGiltasActiveDomain();
+  if (!dom || dom.key !== 'water') return 1;
+  return (!ent || _cpIsThronePartyMember(ent)) ? 0.82 : 1;
+}
+function cpGiltasEarthDebuffActive(ent) {
+  let dom = cpGetGiltasActiveDomain();
+  if (!dom || dom.key !== 'earth') return false;
+  return !ent || _cpIsThronePartyMember(ent);
+}
+function cpGiltasBloodVulnMult(ent) {
+  let dom = cpGetGiltasActiveDomain();
+  if (!dom || dom.key !== 'blood') return 1;
+  return (!ent || _cpIsThronePartyMember(ent)) ? 1.15 : 1;
+}
+function cpGiltasDomainBossDmgMult(mob) {
+  if (!mob || !mob.giltasFinal) return 1;
+  return cpGetGiltasActiveDomain() ? 1.20 : 1;
+}
+function cpGiltasDomainBossAtkSpdMult(mob) {
+  if (!mob || !mob.giltasFinal) return 1;
+  return cpGetGiltasActiveDomain() ? 1.15 : 1;
+}
+function _cpClearGiltasEarthDrBonus() {
+  if (typeof mapState === 'undefined' || !mapState || !Array.isArray(mapState.mobs)) return;
+  for (let m of mapState.mobs) {
+    if (m && m._giltasEarthDrBonus) {
+      m.dr = Math.max(0, (Number(m.dr) || 0) - m._giltasEarthDrBonus);
+      m._giltasEarthDrBonus = 0;
+    }
+  }
+}
 const GILTAS_DOMAIN_BG_CLASSES = GILTAS_DOMAINS.map(d => d.bgCls);
 const _cpDomainVfxCleanups = new Set();
 
@@ -1557,12 +1615,12 @@ function cpVfxDomainActivePulse(mob, dom, pDmg, allyHits, healAmt, pulseCount) {
   } catch (e) {}
 }
 
-// 依吉爾塔斯二階當前血量比例＋隊伍規模計算「傷害鑑定詠唱參數」：
-//   ・詠唱時間嚴格落於 5.0～10.0 秒（隨血量減少縮短）
-//   ・未達標時領域持續時間嚴格落於 10～20 秒（隨血量減少延長）
-//   ・傷害門檻依 mob.hp × 隊伍規模縮放（單人 1.0×，每多 1 名存活傭兵 +0.35×；相容席琳×3／瘋狂席琳×5）
+// v4.22 依吉爾塔斯二階當前血量比例＋隊伍規模計算「傷害鑑定詠唱參數」：
+//   ・詠唱檢定時間固定 30.0 秒（300 ticks）
+//   ・未達標時暴走領域持續時間固定 20.0 秒（200 ticks）
+//   ・傷害門檻依 mob.hp × 隊伍規模縮放（22% / 26% / 30% / 35% × partyScale）
 function cpGiltasDomainProfile(mob) {
-  let maxHp = Math.max(1, (mob && mob.hp) || 1950000);
+  let maxHp = Math.max(1, (mob && mob.hp) || 2600000);
   let curHp = Math.max(0, (mob && mob.curHp != null) ? mob.curHp : maxHp);
   let hpRatio = Math.min(1, curHp / maxHp);
   let allyCnt = (typeof player !== 'undefined' && player && Array.isArray(player.allies))
@@ -1570,20 +1628,23 @@ function cpGiltasDomainProfile(mob) {
     : 0;
   let partyScale = 1 + 0.35 * allyCnt;
   if (hpRatio >= 0.70) {
-    return { tier: 1, castTicks: 100, durTicks: 100, idleCd: 50, reqDmg: Math.round(maxHp * 0.12 * partyScale) };
+    return { tier: 1, castTicks: 300, durTicks: 200, idleCd: 50, reqDmg: Math.round(maxHp * 0.22 * partyScale) };
   }
   if (hpRatio >= 0.45) {
-    return { tier: 2, castTicks: 80,  durTicks: 130, idleCd: 45, reqDmg: Math.round(maxHp * 0.14 * partyScale) };
+    return { tier: 2, castTicks: 300, durTicks: 200, idleCd: 45, reqDmg: Math.round(maxHp * 0.26 * partyScale) };
   }
   if (hpRatio >= 0.25) {
-    return { tier: 3, castTicks: 65,  durTicks: 160, idleCd: 40, reqDmg: Math.round(maxHp * 0.16 * partyScale) };
+    return { tier: 3, castTicks: 300, durTicks: 200, idleCd: 40, reqDmg: Math.round(maxHp * 0.30 * partyScale) };
   }
-  return   { tier: 4, castTicks: 50,  durTicks: 200, idleCd: 35, reqDmg: Math.round(maxHp * 0.18 * partyScale) };
+  return   { tier: 4, castTicks: 300, durTicks: 200, idleCd: 35, reqDmg: Math.round(maxHp * 0.35 * partyScale) };
 }
 
 function cpClearGiltasDomain(keepDeathSpeech) {
+  let wasActive = !!(typeof state !== 'undefined' && state && state._giltasDomain && state._giltasDomain.phase === 'active');
   if (typeof state !== 'undefined' && state) state._giltasDomain = null;
+  _cpClearGiltasEarthDrBonus();
   _cpClearDomainVfxNodes();
+  if (wasActive && typeof recomputeStats === 'function') { try { recomputeStats(); } catch (e) {} }
   if (!keepDeathSpeech) cpClearGiltasSpeech();
   cpUpdateReflectWallHud();
   cpUpdateGiltasDomainHud();
@@ -1656,17 +1717,19 @@ function cpCalcDomainTickDmg(target, dom, mob, isMainPlayer) {
   else                          rawRes = ((d.resFire || 0) + (d.resWater || 0) + (d.resWind || 0) + (d.resEarth || 0)) / 4;
 
   let effRes = (typeof effResistPct === 'function') ? effResistPct(rawRes) : Math.max(0, Math.min(85, rawRes));
-  let resFactor = Math.max(0.15, Math.min(1, 1 - effRes / 100));   // 異界主場穿透底線 15%
+  let resFactor = Math.max(0.25, Math.min(1, 1 - effRes / 100));   // v4.22 異界主場穿透底線 25%
   let mrVal = (d.mr || 0) + (isMainPlayer && typeof stoneEssenceMr === 'function' ? stoneEssenceMr() : 0);
   let mrFactor = (typeof mrMult === 'function') ? mrMult(mrVal) : Math.max(0.25, 1 - mrVal / 500);
+  let tMhp = Math.max(0, Number(target.mhp) || 0);
+  let hpBleed = Math.floor(tMhp * (dom.hpPct || (dom.isBloodSacrifice ? 0.02 : 0.03)));
 
-  let dmg = Math.floor(dom.baseDmg * resFactor * mrFactor) - Math.floor((d.dr || 0) * 0.4);
+  let dmg = Math.floor((dom.baseDmg + hpBleed) * resFactor * mrFactor) - Math.floor((d.dr || 0) * 0.4);
   if (mob && mob._sherine) dmg = Math.floor(dmg * (mob._sherineMad ? 2.2 : 1.6));
   if (target.buffs && target.buffs.sk_holy_barrier > 0) dmg = Math.floor(dmg * 0.7);
   if (isMainPlayer && typeof bossRelicDmgTakenMult === 'function') dmg = Math.floor(dmg * bossRelicDmgTakenMult(target));
   if (typeof raceDrMult === 'function' && mob) dmg = Math.floor(dmg * raceDrMult(target, mob));
   if (typeof mobRageDmgMult === 'function' && mob) dmg = Math.floor(dmg * mobRageDmgMult(mob));
-  let floorDmg = Math.max(45, Math.round(45 * ((mob && mob._sherine) ? (mob._sherineMad ? 1.8 : 1.4) : 1)));
+  let floorDmg = Math.max(180, Math.round(180 * ((mob && mob._sherine) ? (mob._sherineMad ? 1.8 : 1.4) : 1)));
   return Math.max(floorDmg, dmg);
 }
 
@@ -1685,6 +1748,22 @@ function cpApplyGiltasDomainPulse(ds, mob) {
       player.hp -= pDmg;
       totalDrained += actual;
     }
+    // v4.22 五大領域專屬負面效果（絕對屏障內免疫）
+    if (!(player.buffs && player.buffs.sk_abs_barrier > 0)) {
+      let pst = player.statuses || (player.statuses = {});
+      let pd = player.d || {};
+      if (dom.key === 'fire' && !pd.immBurn && Math.random() < 0.35) {
+        pst.burn = Math.max(pst.burn || 0, 30);
+        pst.burnDmg = Math.max(pst.burnDmg || 0, 350);
+        pst.burnTick = pst.burnTick || 10;
+      } else if (dom.key === 'water' && !pd.immFreeze && Math.random() < 0.20) {
+        pst.freeze = Math.max(pst.freeze || 0, 10);
+      } else if (dom.key === 'wind') {
+        let mpDrain = Math.floor((player.mmp || 0) * 0.03);
+        if (mpDrain > 0) player.mp = Math.max(0, (player.mp || 0) - mpDrain);
+        if (!pd.immSilence && Math.random() < 0.18) pst.silence = Math.max(pst.silence || 0, 20);
+      }
+    }
   }
 
   let allies = (player && Array.isArray(player.allies)) ? player.allies : [];
@@ -1698,6 +1777,19 @@ function cpApplyGiltasDomainPulse(ds, mob) {
       a.curHp -= aDmg;
       totalDrained += actual;
       allyHits++;
+      if (!(a.buffs && a.buffs.sk_abs_barrier > 0) && a.curHp > 0) {
+        let ast = a.statuses || (a.statuses = {});
+        let ad = a.d || {};
+        if (dom.key === 'fire' && !ad.immBurn && Math.random() < 0.35) {
+          ast.burn = Math.max(ast.burn || 0, 30);
+          ast.burnDmg = Math.max(ast.burnDmg || 0, 350);
+          ast.burnTick = ast.burnTick || 10;
+        } else if (dom.key === 'water' && !ad.immFreeze && Math.random() < 0.20) {
+          ast.freeze = Math.max(ast.freeze || 0, 10);
+        } else if (dom.key === 'wind' && !ad.immSilence && Math.random() < 0.18) {
+          ast.silence = Math.max(ast.silence || 0, 20);
+        }
+      }
       if (a.curHp <= 0) {
         a.curHp = 0;
         a._downed = true;
@@ -1858,17 +1950,23 @@ function cpGiltasDomainTick() {
         if (!state.ff) cpVfxDomainCastPulse(mob, ds.domain, false);
       }
       if (ds.castLeft <= 0) {
-        // 💀 詠唱結束未達標 → 正式展開 10～20 秒全場持續魔法！
+        // 💀 詠唱結束未達標 → 正式展開 20 秒暴走全場持續領域！
         let dom = ds.domain;
         let durSec = Math.round(ds.durTotal / 10);
         ds.phase = 'active';
         ds.durLeft = ds.durTotal;
         ds.pulseTick = 1;
         ds.pulseCount = 0;
+        _cpClearGiltasEarthDrBonus();
+        if (dom.key === 'earth') {
+          mob._giltasEarthDrBonus = 20;
+          mob.dr = (Number(mob.dr) || 0) + 20;
+        }
+        if (typeof recomputeStats === 'function') { try { recomputeStats(); } catch (e) {} }
         cpGiltasSpeak(mob, 'domain_unleash', dom);
         if (!state.ff) {
           cpVfxDomainUnleash(mob, dom);
-          logCombat(`<span class="font-bold" style="color:${dom.color};text-shadow:0 0 8px ${dom.color};">${dom.icon}【傷害鑑定未達標・異界領域展開】</span>輸出不足（${Math.round(ds.dealtDmg).toLocaleString()} / ${ds.reqDmg.toLocaleString()}）！<b>${dom.name}（${dom.eleLabel}）</b>全面展開，持續 <b>${durSec} 秒</b>${dom.isBloodSacrifice ? '（每秒獻祭全隊生命並為吉爾塔斯回復 2% 最大生命！）' : `（每秒全場${dom.eleLabel}屬性持續損血！）`}！`, 'enemy');
+          logCombat(`<span class="font-bold" style="color:${dom.color};text-shadow:0 0 8px ${dom.color};">${dom.icon}【傷害鑑定未達標・暴走領域展開】</span>輸出不足（${Math.round(ds.dealtDmg).toLocaleString()} / ${ds.reqDmg.toLocaleString()}）！<b>${dom.name}（${dom.eleLabel}）</b>全面展開，持續 <b>${durSec} 秒</b>（王傷害 +20%・攻速 +15%｜${dom.fxDesc || ''}）！`, 'enemy');
         }
       }
     }
@@ -1887,8 +1985,10 @@ function cpGiltasDomainTick() {
       ds.cooldown = prof.idleCd;
       ds.lastTier = prof.tier;
       ds.domain = null;
+      _cpClearGiltasEarthDrBonus();
+      if (typeof recomputeStats === 'function') { try { recomputeStats(); } catch (e) {} }
       if (!state.ff && dom) {
-        logCombat(`<span class="text-slate-300">🌑【異界領域消散】${dom.icon} ${dom.name} 的場地魔力暫時退散了。</span>`, 'sys');
+        logCombat(`<span class="text-slate-300">🌑【暴走領域消散】${dom.icon} ${dom.name} 的場地魔力暫時退散了。</span>`, 'sys');
       }
     }
   }
@@ -2051,11 +2151,11 @@ function cpUpdateGiltasDomainHud() {
     el.className = `giltas-domain-hud is-active ${dom.bgCls}`;
     el.innerHTML = `
       <div class="gdh-head">
-        <span style="color:${dom.color};">${dom.icon} 異界領域展開中：${dom.name}（${dom.eleLabel}）</span>
+        <span style="color:${dom.color};">${dom.icon} 暴走領域展開中：${dom.name}（${dom.eleLabel}）</span>
         <span class="gdh-timer">⏱ ${leftSec}s</span>
       </div>
       <div class="gdh-bar-wrap"><div class="gdh-bar-fill" style="width:${pct}%;background:${dom.color};"></div></div>
-      <div class="gdh-sub">${dom.isBloodSacrifice ? '🩸 每秒獻祭全隊生命並回復吉爾塔斯 2% 最大 HP！' : `⚠️ 每秒對玩家與全體傭兵造成${dom.eleLabel}屬性場地持續傷害！`}</div>
+      <div class="gdh-sub">🔥 <b>王傷害+20%・攻速+15%</b> ｜ ${dom.fxDesc || `每秒造成${dom.eleLabel}屬性場地傷害`}</div>
     `;
   } else if (showBreak) {
     el.className = 'giltas-domain-hud is-break';

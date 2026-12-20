@@ -880,6 +880,7 @@ function useItem(u, silent = false) {
             if (player.hp < player.mhp * 0.2) { let _lhx = (typeof rsHasFlag === 'function' && rsHasFlag(player, 'lowHpPotionX2')); if (!_lhx) { try { for (let _k in player.eq) { let _e = player.eq[_k]; if (_e && DB.items[_e.id] && DB.items[_e.id].lowHpPotionX2) { _lhx = true; break; } } } catch (e) {} } if (_lhx) h = h * 2; }   // 🏺 v3.2.17 聖伯納的急救酒桶：HP<20% 時治癒藥水恢復量 ×2
             if (player.statuses && player.statuses.potionFrost > 0) h = Math.max(1, Math.floor(h * 0.5));   // 🌅 藥水霜化（巨大骷髏·枯竭詛咒）：治癒藥水恢復量 −50%
             if (player.statuses && player.statuses.foulWater > 0) h = Math.max(1, Math.floor(h * 0.5));   // 🌊 v3.6.20 汙濁之水（玩家NPC二模板）：治癒藥水也減半
+            if (typeof cpGiltasFireHealMult === 'function') h = Math.max(1, Math.floor(h * cpGiltasFireHealMult(player)));   // 🔥 v4.22 煉獄焚天焦土：藥水 -30%
             if (typeof utIsCurseActive === 'function' && utIsCurseActive(player)) h = Math.max(1, Math.floor(h * 0.8));   // ☠️ v4.1 傲慢地下神殿詛咒：未免疫時藥水回復量 −20%
             player.hp = Math.min(player.mhp, player.hp + h);
             player.cds.pot = 1;

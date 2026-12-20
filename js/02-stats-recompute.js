@@ -1319,6 +1319,14 @@ d.mr += (baseMr + bonusMr);
         if (_beautyWpn && !_beautyWpn.isBow && !_beautyWpn.ranged) { spdMult *= (1 / 1.25); d.meleeCritDmg += 15; }   // 麗人 5/5：近距離武器攻速 +25%、物理爆擊傷害額外 +15%
     }
     d.aspd = d.aspd * spdMult;   // 攻速倍率（加速/勇敢/餅乾/精通/裝備等）套入攻擊間隔；施法改由 castIntervalTicks 只讀職業／變身 cast
+    if (typeof cpGiltasWaterAtkSpdMult === 'function') {
+        let _gwm = cpGiltasWaterAtkSpdMult(p);
+        if (_gwm > 0 && _gwm < 1) d.aspd = d.aspd / _gwm;   // ❄️ v4.22 深淵極凍寒潮：我方攻速 -18%
+    }
+    if (typeof cpGiltasEarthDebuffActive === 'function' && cpGiltasEarthDebuffActive(p)) {
+        d.ac = (d.ac || 0) + 15;                            // ⛰️ v4.22 異界崩裂岩陣：AC 弱化 +15
+        d.dr = Math.max(0, Math.floor((d.dr || 0) * 0.80)); // ⛰️ v4.22 異界崩裂岩陣：減傷 -20%
+    }
     if (typeof rsSyncRecomputeFinal === 'function') rsSyncRecomputeFinal(p, d);   // 💎 v7.5 遺物石銘文終段結算（爆溢增傷／魔防轉穿）
 
     // 🐾 馴獸師的飼料袋（allLures）：裝備時視為持有全部誘捕狀態；petCaptureOnKill 讀 player._allLures（不消耗、卸下即失效）
@@ -1478,6 +1486,7 @@ function bossRelicDmgTakenMult(p) {
         // 💰 v4.4 黑市重鑄「神聖壁壘」最終承受傷害減免（全身重鑄總計上限 45%）
         if (p && p.d && p.d.reforgeDrPct > 0) m *= (1 - Math.min(45, p.d.reforgeDrPct) / 100);
     }
+    if (typeof cpGiltasBloodVulnMult === 'function') m *= cpGiltasBloodVulnMult(p);   // 🩸 v4.22 深淵血祭獻祭領域：全團易傷 +15%
     return m;
 }
 function _mobHasAnyDebuff(m) {

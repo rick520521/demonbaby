@@ -80,7 +80,9 @@ function healingSpellCasterMult(sk, caster) {
 function foulWaterHealMult(target) {
     if (!target) return 1;
     let st = (typeof player !== 'undefined' && target === player) ? player.statuses : (target.statuses || target._statuses);
-    return (st && (st.foulWater || 0) > 0) ? 0.5 : 1;
+    let mul = (st && (st.foulWater || 0) > 0) ? 0.5 : 1;
+    if (typeof cpGiltasFireHealMult === 'function') mul *= cpGiltasFireHealMult(target);   // 🔥 v4.22 煉獄焚天焦土：治療 -30%
+    return mul;
 }
 function rollHealingSpell(sk, dStats, caster, target) {
     if (!sk) return 0;
@@ -902,7 +904,8 @@ function tick() {
         let slowAdd = ((m.st && m.st.slow > 0) ? 10 : 0) + ((typeof lrMobSlowAddTicks === 'function') ? lrMobSlowAddTicks(m) : 0) + ((typeof lrP9MobSlowAddTicks === 'function') ? lrP9MobSlowAddTicks(m) : 0) + ((typeof lrP10MobSlowAddTicks === 'function') ? lrP10MobSlowAddTicks(m) : 0); // 緩速／天堂R 攻速壓制（暴君／衝擊之襲／冰霜彗星／冰之地裂術／暗黑盲咒／拘束移動）
         if(m._atkCd <= 0) {
             _dpsReactWrap(() => enemyAttackChooseVictim(m, i));   // 🤝 Phase 3：一般物理攻擊可能改打非倒地傭兵（加權隨機）；魔法/狀態仍只打玩家；🎯 DPS：受擊反應(反擊/居合/反射/荊棘/爆彈/受傷施法)歸玩家，傭兵反應由 _allyDamageMob/_dpsAllyReact 扣除
-            m._atkCd = Math.max(1, Math.floor(m.atkSpd * 10)) + slowAdd;
+            let _gSpdMul = (typeof cpGiltasDomainBossAtkSpdMult === 'function') ? cpGiltasDomainBossAtkSpdMult(m) : 1;
+            m._atkCd = Math.max(1, Math.floor((m.atkSpd * 10) / _gSpdMul)) + slowAdd;
             m._bluntDelayed = false;   // 攻擊後重置鈍擊延遲標記，下一週期可再被延遲一次
         }
 

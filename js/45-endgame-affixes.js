@@ -177,6 +177,7 @@ function egMobOutgoingDmgMult(mob) {
   if (mob._lordFrenzyStacks > 0 && egMobHasAffix(mob, 'lord_frenzy')) {
     mul *= (1 + mob._lordFrenzyStacks * 0.10);
   }
+  if (typeof cpGiltasDomainBossDmgMult === 'function') mul *= cpGiltasDomainBossDmgMult(mob);   // 🔥 v4.22 20秒暴走領域期間王傷害 +20%
   return mul;
 }
 
