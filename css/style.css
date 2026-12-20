@@ -435,8 +435,8 @@
             0%, 100% { filter: drop-shadow(0 0 5px rgba(255,94,126,0.9)) drop-shadow(0 0 10px rgba(251,191,36,0.65)); }
             50%      { filter: drop-shadow(0 0 12px rgba(255,94,126,1)) drop-shadow(0 0 22px rgba(251,191,36,0.95)); }
         }
-        /* 🌟 v4.6 / v4.18l 神話物品欄／裝備欄／倉庫／黑市／工坊／圖鑑動態掃光框＋左下星輝（純 CSS 零改圖，不遮擋 E / 🔒 / +N 徽章） */
-        :is(.classic-icon-box, .mob-wh-ico, .pandora-card-icon-wrap, .mob-pan-iconbtn, .tip-host):has(> img.mythic-glow),
+        /* 🌟 v4.6 / v4.18o 神話物品欄／裝備欄／倉庫／黑市／工坊／圖鑑動態掃光框＋左下星輝（純 CSS 零改圖，不遮擋 E / 🔒 / +N 徽章，並保留 .equipment-visual-slot 絕對定位） */
+        :is(.classic-icon-box, .mob-wh-ico, .pandora-card-icon-wrap, .mob-pan-iconbtn, .tip-host:not(.equipment-visual-slot)):has(> img.mythic-glow),
         .classic-icon-box:has(.mythic-glow),
         .mob-wh-ico:has(.mythic-glow),
         .pandora-card-icon-wrap:has(.mythic-glow),
