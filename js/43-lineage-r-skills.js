@@ -4322,7 +4322,7 @@ function _lrBossEligibleGrades(mapId, mob) {
   if (lv >= 50) grades.push('一般');
   if (lv >= 70) grades.push('高級');
   if (lv >= 75 || /^rasta_/.test(mapId)) grades.push('稀有');
-  if (lv >= 82 || ['dom_f1','dom_f2','dom_f3','dom_f4','dom_f5','dom_f6','dom_f7','dom_f8','dom_f9','dom_f10','aden_ken_raid','aq_raid_lair'].includes(mapId)) grades.push('英雄');
+  if (lv >= 82 || ['dom_f1','dom_f2','dom_f3','dom_f4','dom_f5','dom_f6','dom_f7','dom_f8','dom_f9','dom_f10','aden_ken_stage_4','aq_raid_lair'].includes(mapId)) grades.push('英雄');
   if (lv >= 88 || /^dom_f(6|7|8|9|10|top)$/.test(mapId) || /^ut_/.test(mapId) || /^rasta_/.test(mapId)) grades.push('傳說');
   if (lv >= 95 || mapId === 'dom_top' || mapId === 'ut_throne' || mapId === 'rasta_giltas_throne') grades.push('神話');
   if (lv >= 98 || mapId === 'dom_top' || mapId === 'ut_throne' || mapId === 'rasta_giltas_throne') grades.push('唯一');

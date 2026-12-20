@@ -535,20 +535,42 @@ function _auditGetMobDropRateMap(mobName, mobObj) {
 }
 function _auditEnsureDropIndex() {
     if (_auditDropIndex) return _auditDropIndex;
-    let mobInfo = new Map();     // mobName -> { mobName, mobLv, boss, mobObj, maps: Map<mapKey, title>, drops: Map }
-    let itemToMobs = new Map();  // itemId -> Array<{ mobName, mobLv, boss, rate, specialLbl, maps }>
+    let mobInfo = new Map();     // mobName -> { mobName, mobLv, boss, mobObj, maps: Map<mapKey, title>, drops: Map, lrGrades: Set }
+    let itemToMobs = new Map();  // itemId -> Array<{ mobName, mobLv, boss, rate, specialLbl, maps, specialNote? }>
+    let lrPairMap = new Map();   // `${itemId}||${mobName}` -> merged entry for LR boss skill drops
 
     let registerMobOnMap = (mob, mk) => {
         if (!mob || !mob.n || mob.race === '建築') return;
         let info = mobInfo.get(mob.n);
         if (!info) {
-            info = { mobName: mob.n, mobLv: Number(mob.lv) || 1, boss: !!mob.boss, mobObj: mob, maps: new Map(), drops: null };
+            info = { mobName: mob.n, mobLv: Number(mob.lv) || 1, boss: !!mob.boss, mobObj: mob, maps: new Map(), drops: null, lrGrades: new Set() };
             mobInfo.set(mob.n, info);
         } else {
             if ((Number(mob.lv) || 1) < info.mobLv) info.mobLv = Number(mob.lv) || 1;
             if (mob.boss) info.boss = true;
         }
         if (mk && !info.maps.has(mk)) info.maps.set(mk, _auditMapTitle(mk));
+        // 索引《天堂R》頭目直落技能書（依該地圖與頭目等級計算品階，rate 轉為百分比供約略分級）
+        if (mob.boss && mk && typeof lrGetMapBossSkillDrops === 'function' && typeof DB !== 'undefined' && DB.items) {
+            let lrDrops = lrGetMapBossSkillDrops(mk, mob) || [];
+            let mapTitle = _auditMapTitle(mk);
+            let mobLv = Number(mob.lv) || 1;
+            lrDrops.forEach(ld => {
+                if (!ld || !ld.id || !DB.items[ld.id]) return;
+                if (ld.grade) info.lrGrades.add(ld.grade);
+                let ratePct = (Number(ld.rate) || 0) * 100;
+                let pk = ld.id + '||' + mob.n;
+                let ent = lrPairMap.get(pk);
+                if (!ent) {
+                    ent = { itemId: ld.id, mobName: mob.n, mobLv, boss: true, rate: ratePct, specialLbl: '', maps: new Map() };
+                    lrPairMap.set(pk, ent);
+                } else {
+                    if (mobLv < ent.mobLv) ent.mobLv = mobLv;
+                    if (ratePct > ent.rate) ent.rate = ratePct;
+                }
+                if (!ent.maps.has(mk)) ent.maps.set(mk, mapTitle);
+            });
+        }
     };
 
     _auditAllSearchableMaps().forEach(mk => {
@@ -621,6 +643,38 @@ function _auditEnsureDropIndex() {
     if (DB.items && DB.items['item_ken_raid_box']) pushItemMob('item_ken_raid_box', { mobName: '反王的逆襲・通關必得', mobLv: 99, boss: true, rate: 100, specialLbl: '必得', maps: [{ key: 'aden_ken_stage_4', title: _auditMapTitle('aden_ken_stage_4') }] });
     if (DB.items && DB.items['item_antqueen_box']) pushItemMob('item_antqueen_box', { mobName: '覺醒蟻后副本・通關必得', mobLv: 95, boss: true, rate: 100, specialLbl: '必得', maps: [{ key: 'aq_raid_lair', title: _auditMapTitle('aq_raid_lair') }] });
 
+    // 補入《天堂R》頭目直落技能書反向索引（依 itemId+mobName 合併多張出沒地圖）
+    lrPairMap.forEach(ent => {
+        let mapArr = [];
+        ent.maps.forEach((title, key) => mapArr.push({ key, title }));
+        pushItemMob(ent.itemId, { mobName: ent.mobName, mobLv: ent.mobLv, boss: true, rate: ent.rate, specialLbl: ent.specialLbl, maps: mapArr });
+    });
+
+    // 補入三大《天堂R》職業技能自選箱（非怪物掉落，標明工坊製作與黑市管道）
+    if (typeof DB !== 'undefined' && DB.items) {
+        if (DB.items['item_r_skillbox_hero']) {
+            pushItemMob('item_r_skillbox_hero', {
+                mobName: '赫克托爾工坊製作（＋黑市輪換／收購）', mobLv: 0, boss: false, rate: 0,
+                specialLbl: '製作／黑市', maps: [],
+                specialNote: '非怪物掉落：集齊炎魔要塞碎片×60、魔神憑證×15、英雄武器之魂×8、席琳水晶×20、黑米板×10＋4,000 萬金幣鍛造'
+            });
+        }
+        if (DB.items['item_r_skillbox_legend']) {
+            pushItemMob('item_r_skillbox_legend', {
+                mobName: '赫克托爾工坊製作（非怪物掉落）', mobLv: 0, boss: false, rate: 0,
+                specialLbl: '製作限定', maps: [],
+                specialNote: '非怪物掉落：集齊煉獄印記×15、覺醒殘渣×50、死神氣息×20、席琳遺物水晶×60、亞丁聖徽×10＋1.8 億金幣鍛造'
+            });
+        }
+        if (DB.items['item_r_skillbox_mythic']) {
+            pushItemMob('item_r_skillbox_mythic', {
+                mobName: '盧達工坊製作（非怪物掉落）', mobLv: 0, boss: false, rate: 0,
+                specialLbl: '製作限定', maps: [],
+                specialNote: '非怪物掉落：集齊吉爾塔斯的思念×25、拉洞憑證×180、死神氣息×45、席琳遺物水晶×120、亞丁聖徽×25、闇龍之心×3＋5 億金幣鍛造'
+            });
+        }
+    }
+
     // 依怪物等級由低到高排序（4.B）
     itemToMobs.forEach(arr => {
         arr.sort((a, b) => (a.mobLv - b.mobLv) || a.mobName.localeCompare(b.mobName, 'zh-Hant'));
@@ -675,7 +729,7 @@ function _auditRenderSearchResults(qRaw) {
     let q = String(qRaw || '').trim().toLowerCase();
     let idx = _auditEnsureDropIndex();
     let itemHits = idx.itemsArr.filter(x => x.itemName.toLowerCase().includes(q) && !trialDropBlocked(x.itemId));
-    let mobHits = idx.mobsArr.filter(m => m.mobName.toLowerCase().includes(q) && m.drops.length > 0);
+    let mobHits = idx.mobsArr.filter(m => m.mobName.toLowerCase().includes(q) && (m.drops.length > 0 || (m.lrGrades && m.lrGrades.size > 0)));
     let out = [];
     if (!itemHits.length && !mobHits.length) {
         return `<div class="bg-slate-800/60 border border-slate-700/80 rounded p-3 text-xs text-slate-400">找不到符合「<b class="text-slate-200">${_auditEscHtml(qRaw)}</b>」的道具或怪物。</div>`;
@@ -695,7 +749,7 @@ function _auditRenderSearchResults(qRaw) {
                         ${lvTxt}
                         <span class="text-[10px] px-1 py-0 rounded border ${g.cls}">${g.lbl}</span>
                     </div>
-                    <div class="flex items-center flex-wrap gap-1">${_auditRenderMapPills(mb.maps)}</div>
+                    <div class="flex items-center flex-wrap gap-1">${mb.specialNote ? `<span class="text-[10px] text-amber-200/90">${_auditEscHtml(mb.specialNote)}</span>` : _auditRenderMapPills(mb.maps)}</div>
                 </div>`;
             }).join('');
             let moreMob = it.mobs.length > 18 ? `<div class="text-[10px] text-slate-400 mt-1">另有 ${it.mobs.length - 18} 種怪物掉落，請輸入更精確關鍵字。</div>` : '';
@@ -717,10 +771,16 @@ function _auditRenderSearchResults(qRaw) {
                 let icCls = (typeof getItemColor === 'function') ? getItemColor({ id: d.itemId }) : 'text-slate-200';
                 return `<span class="inline-flex items-center gap-0.5 mr-1.5 mb-0.5"><span class="${icCls}">${_auditEscHtml(d.itemName)}</span><span class="text-[9px] px-1 rounded border ${g.cls}">${g.lbl}</span></span>`;
             }).join('');
+            let lrHint = '';
+            if (mb.lrGrades && mb.lrGrades.size) {
+                let gOrder = ['一般','高級','稀有','英雄','傳說','神話','唯一'];
+                let gList = gOrder.filter(g => mb.lrGrades.has(g)).join('／');
+                lrHint = `<div class="text-[10px] text-purple-300/90">📘 另含《天堂R》頭目直落技能書池：${_auditEscHtml(gList)}（可輸入書名反查）</div>`;
+            }
             out.push(`<div class="bg-slate-800/70 border border-slate-700/80 rounded p-2 space-y-1">
                 <div class="font-bold text-xs ${nmCls}">${mb.boss ? '👑 ' : ''}${_auditEscHtml(mb.mobName)} <span class="text-slate-400 font-normal text-[10px]">Lv.${mb.mobLv}</span></div>
                 <div class="flex items-center flex-wrap gap-1">${_auditRenderMapPills(mapArr)}</div>
-                <div class="text-[11px] leading-relaxed">${dropTags || '<span class="text-slate-500">（無可顯示掉落）</span>'}</div>
+                <div class="text-[11px] leading-relaxed">${dropTags || '<span class="text-slate-500">（無可顯示掉落）</span>'}</div>${lrHint}
             </div>`);
         });
     }
