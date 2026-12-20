@@ -2367,14 +2367,25 @@ function buyPandoraItem(i) {
         if (d.eff === 'card' && d.cardMob && d.cardTier && typeof acquireCard === 'function') {
             acquireCard(d.cardMob, d.cardTier, 1);
             gi = { id: s.id };
+        } else if (d.relicStone) {
+            // 💎 v4.18s 黑市購買遺物石一律 forceNormal=true，避免被「掛機自動分解」靜默拆成碎片
+            gi = gainItem(s.id, 1, true, true);
         } else {
             gi = gainItem(s.id, 1, true, false, false, false, { bless: s.bless === true });
         }
     } finally { _tradLootCtx = false; }   // try/finally 防旗標殘留洩漏
-    let inst = gi || { id: s.id };
+    if (!gi) {
+        player.gold += s.price;
+        logSys(`<span class="text-red-400">潘朵拉黑市購買 ${DB.items[s.id].n} 失敗（可能已達持有上限），已退回 ${s.price.toLocaleString()} 金幣。</span>`);
+        updateUI();
+        let eFail = msgEl(); if (eFail) eFail.innerHTML = '<span class="text-red-400">購買失敗（已達持有上限），金幣已退回。</span>';
+        return;
+    }
+    let inst = gi;
     logSys(`在潘朵拉黑市花費 <span class="text-yellow-300">${s.price.toLocaleString()}</span> 金幣購買了 <span class="${getItemColor(inst)} font-bold">${getItemFullName(inst)}</span>。`);
     s.sold = true;
     if (player.pandoraAnnounce === s.id && !!player.pandoraAnnounceBless === (s.bless === true)) { player.pandoraAnnounce = null; player.pandoraAnnounceBless = false; try { renderPandoraBanner(); } catch (e) {} }
+    if (typeof renderTabs === 'function') renderTabs(true);
     updateUI(); saveGame();
     pandoraTipHide();
     pandoraRenderMarket(_pandoraDiv);

@@ -2595,7 +2595,12 @@ function rsExchangeCurrencyForShards(currencyId, qty = 1) {
   }
 
   let gainShards = count * offer.shardsPerUnit;
-  if (typeof gainItem === 'function') gainItem(RELIC_SHARD_ID, gainShards, true, true);
+  let _gi = (typeof gainItem === 'function') ? gainItem(RELIC_SHARD_ID, gainShards, true, true) : null;
+  if (!_gi) {
+    if (offer.goldCost) player.gold += count * offer.goldCost;
+    else if (typeof gainItem === 'function') gainItem(offer.id, count, true, true);
+    return { ok: false, reason: '遺物碎片發放失敗（已退回消耗）' };
+  }
   if (typeof logSys === 'function') {
     let usedDesc = offer.goldCost ? `${(count * offer.goldCost).toLocaleString()} 金幣` : `${offer.name} ×${count}`;
     logSys(`<span class="text-cyan-300 font-bold">✨【遺物工坊】消耗 ${usedDesc} ➔ 獲得【遺物碎片】×${gainShards}</span>`);

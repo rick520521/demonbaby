@@ -1399,6 +1399,7 @@ function consume(item) {
 }
 
 function buyItem(id, qty) {
+    if (!id || typeof DB === 'undefined' || !DB.items || !DB.items[id]) { logSys('<span class="text-red-400">找不到此商品資料，無法購買。</span>'); return; }
     qty = Math.max(1, Math.floor(Number(qty) || 1));   // 數量正規化，至少 1
 
     // 箭 / 銀箭：一「份」= 1000，單價固定，qty 代表份數（🚫 v3.2.17 肉已隨舊項圈系統移除）
@@ -1409,9 +1410,17 @@ function buyItem(id, qty) {
         let cost = shopPrice(bundle.unit) * qty;
         if (player.gold < cost) { logSys(`金幣不足。`); return; }
         player.gold -= cost;
-        gainItem(id, bundle.amount * qty, true, true);
+        let _gi = gainItem(id, bundle.amount * qty, true, true);
+        if (!_gi) {
+            player.gold += cost;
+            logSys(`<span class="text-red-400">購買 ${bundle.n} 失敗（已達持有上限或發放失敗），已退回 ${cost.toLocaleString()} 金幣。</span>`);
+            updateUI();
+            return;
+        }
         logSys(`購買了 ${bundle.n} (${(bundle.amount * qty).toLocaleString()}${bundle.suffix})。`);
+        if (typeof renderTabs === 'function') renderTabs(true);
         updateUI();
+        if (typeof saveGame === 'function') saveGame();
         return;
     }
 
@@ -1420,9 +1429,17 @@ function buyItem(id, qty) {
     let cost = p * qty;
     if (player.gold < cost) { logSys(`金幣不足。`); return; }
     player.gold -= cost;
-    gainItem(id, qty, true, true);
+    let _gi = gainItem(id, qty, true, true);
+    if (!_gi) {
+        player.gold += cost;
+        logSys(`<span class="text-red-400">購買 ${DB.items[id].n} 失敗（已達持有上限或發放失敗），已退回 ${cost.toLocaleString()} 金幣。</span>`);
+        updateUI();
+        return;
+    }
     logSys(`購買了 ${DB.items[id].n}${qty > 1 ? ` ×${qty}` : ''}。`);
+    if (typeof renderTabs === 'function') renderTabs(true);
     updateUI();
+    if (typeof saveGame === 'function') saveGame();
 }
 
 let activeScroll = null;

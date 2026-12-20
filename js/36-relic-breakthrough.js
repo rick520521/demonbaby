@@ -164,10 +164,16 @@ function buyRelicProtectTalisman(qty) {
     return false;
   }
   player.gold -= total;
-  if (typeof gainItem === 'function') gainItem(RELIC_PROTECT_ITEM_ID, qty, false, true);
+  let _gi = (typeof gainItem === 'function') ? gainItem(RELIC_PROTECT_ITEM_ID, qty, false, true) : null;
+  if (!_gi) {
+    player.gold += total;
+    if (typeof alertSysMsg === 'function') alertSysMsg(`購買失敗（可能已達持有上限），已退回 ${total.toLocaleString()} 金幣。`);
+    if (typeof updateUI === 'function') updateUI();
+    return false;
+  }
   if (typeof logSys === 'function') logSys(`<span class="text-sky-300">🛡️ 花費 ${total.toLocaleString()} 金幣購買了【亞丁王室護符】×${qty}。</span>`);
   if (typeof saveGame === 'function') saveGame();
-  if (typeof renderTabs === 'function') renderTabs();
+  if (typeof renderTabs === 'function') renderTabs(true);
   if (typeof updateUI === 'function') updateUI();
   renderRelicBreakthroughUI();
   return true;

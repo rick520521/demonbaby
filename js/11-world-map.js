@@ -1382,9 +1382,16 @@ function ismaelBuyAcc() {
     if (!ismaelAccAvailable()) { alert(`購買冷卻中，尚餘 ${ismaelAccCooldownText()}。`); return; }
     if (player.gold < 1000000) { alert(`金幣不足（需 1,000,000，目前 ${player.gold.toLocaleString()}）。`); return; }
     player.gold -= 1000000;
-    gainItem('scroll_acc', 1, true, true);
+    let _gi = gainItem('scroll_acc', 1, true, true);
+    if (!_gi) {
+        player.gold += 1000000;
+        logSys('<span class="text-red-400">購買對飾品施法的卷軸失敗（可能已達持有上限），已退回 1,000,000 金幣。</span>');
+        updateUI();
+        return;
+    }
     if (!player.siege || typeof player.siege !== 'object') player.siege = {};
     player.siege.accCdUntil = Date.now() + 24 * 3600 * 1000;
+    if (typeof renderTabs === 'function') renderTabs(true);
     saveGame();   // 高價購買立即存檔
     logSys('花費 1,000,000 金幣購買了 1 張 <span class="text-sky-300 font-bold">對飾品施法的卷軸</span>。（24 小時後可再次購買）');
     updateUI();
