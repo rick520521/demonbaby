@@ -694,6 +694,9 @@ const SELF_FX = {
     '立方：高崙':         { dir: 'lr_立方高崙',   prefix: 'lr', n: 27, fps: 16, blend: 'screen', h: 0.58, overHead: true },
     '立方：巫妖':         { dir: 'lr_立方巫妖',   prefix: 'lr', n: 19, fps: 16, blend: 'screen', h: 0.60, overHead: true },
     '立方：化身':         { dir: 'lr_立方化身',   prefix: 'lr', n: 21, fps: 16, blend: 'screen', h: 0.58, overHead: true },
+    // 🌑✨ v4.18y 黑龍／光龍／絕對的魔眼 觸發特效（共用現成高清影格＋無損 CSS 濾鏡）
+    '闇龍庇護':           { dir: 'lr_哈爾巴斯反擊', prefix: 'lr', n: 15, fps: 16, blend: 'screen', h: 0.72, filter: 'hue-rotate(22deg) saturate(1.35) brightness(1.08) drop-shadow(0 0 10px rgba(167,139,250,0.85))' },
+    '聖光裁決':           { dir: 'lr_恩典庇護',     prefix: 'lr', n: 21, fps: 16, blend: 'screen', h: 0.72, overHead: true, filter: 'sepia(0.38) saturate(1.75) brightness(1.22) drop-shadow(0 0 10px rgba(253,224,71,0.90))' },
 };
 let _selfFxActive = {};   // 「技能名|錨點識別」 → cleanup：同技能同錨點同時只保留一個
 function playSelfFx(skn, anchorRect) {   // 🩹 v3.0.95 第2參 anchorRect（選用）：顯式錨點 rect（傭兵治癒疊在被治癒者 sprite 身上）·未傳→原邏輯（玩家 sprite→戰鬥區中央）
@@ -737,6 +740,7 @@ function playSelfFx(skn, anchorRect) {   // 🩹 v3.0.95 第2參 anchorRect（�
         el.src = first.src;
         el.style.width = fxW + 'px'; el.style.height = fxH + 'px'; el.style.left = left; el.style.top = top;
         if (cfg.blend) el.style.mixBlendMode = cfg.blend;
+        if (cfg.filter) el.style.filter = cfg.filter;
         layer.appendChild(el);
         let i = 0, iv = null;
         cleanup = _vfxTrackCleanup(() => {

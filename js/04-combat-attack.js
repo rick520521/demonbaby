@@ -265,6 +265,7 @@ function _bossRelicArmorOnAttack(target, dmg, isMagic, isMeleeBasic) {
             player.statuses.burnDmg = 0; player.statuses.scaldDmg = 0;
         }
         calcStats();
+        if (typeof playSelfFx === 'function') { try { playSelfFx('聖光裁決'); } catch (e) {} }
         logCombat(`<span class="font-bold" style="color:#fde68a;text-shadow:0 0 6px #ca8a04;">✨【${_drEye.n}・聖光裁決】</span>聖輝淨化全身負面狀態！3 秒內最終傷害 +18% 且免疫控制與異常！`, 'player-special');
     }
     // 🌑 v3.9.5 哈爾巴斯的霸氣【掠影】：攻擊 25% 獲得 4 秒攻速 +20%、近/遠必爆與 ER +10（CD 5 秒，與受擊共用）
@@ -538,6 +539,7 @@ function _bossRelicArmorOnHurt(mob, dmg, isPhysical) {
         player._eyeBlackCdUntil = state.ticks + 120;
         player._eyeBlackWardUntil = state.ticks + 50;
         calcStats();
+        if (typeof playSelfFx === 'function') { try { playSelfFx('闇龍庇護'); } catch (e) {} }
         logCombat(`<span class="font-bold" style="color:#a78bfa;text-shadow:0 0 6px #4c1d95;">🌑【${_drEyeH.n}・闇龍庇護】</span>闇龍之翼護體！5 秒內承受傷害 -12%、MR +15、減傷 +4！`, 'player-special');
     }
     // 🌑 v3.9.5 哈爾巴斯三甲受擊特效（力量霸體／霸氣掠影／魅惑深淵·CD 5 秒）
