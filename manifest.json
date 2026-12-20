@@ -1,7 +1,7 @@
 {
-  "name": "放置天堂 - 神話開端 (手機/電腦雙版)",
-  "short_name": "放置天堂",
-  "description": "放置天堂 - 神話開端（支援手機版單手操作與電腦版雙 UI 共存）",
+  "name": "神話放置天堂",
+  "short_name": "神話放置天堂",
+  "description": "神話放置天堂 — 經典奇幻放置 RPG（支援手機與電腦雙介面）",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
@@ -10,10 +10,22 @@
   "theme_color": "#0b1120",
   "icons": [
     {
-      "src": "assets/favicon.png",
+      "src": "assets/app-icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "assets/app-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/app-icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
