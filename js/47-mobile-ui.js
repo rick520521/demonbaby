@@ -77,10 +77,145 @@
     try { return localStorage.getItem(POWERSAVE_KEY) === '1'; } catch (e) { return false; }
   }
 
+  const AFK_DIM_MS = 60 * 1000;
+  let _psLastTouchAt = Date.now();
+  let _psTimer = null;
+  let _psTick = 0;
+
+  function _psInGame() {
+    const gs = document.getElementById('game-screen');
+    return !!(gs && !gs.classList.contains('hidden') && typeof player !== 'undefined' && player && player.cls);
+  }
+
+  function _psTouch() {
+    _psLastTouchAt = Date.now();
+  }
+
+  function _psUpdateDimInfo() {
+    const box = document.getElementById('mob-afk-dim');
+    if (!box || box.classList.contains('hidden')) return;
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, '0');
+    const mm = String(now.getMinutes()).padStart(2, '0');
+    const tEl = document.getElementById('mob-afk-time');
+    if (tEl) tEl.textContent = `${hh}:${mm}`;
+    const sEl = document.getElementById('mob-afk-stat');
+    if (sEl && typeof player !== 'undefined' && player) {
+      const mhp = Math.max(1, Math.floor(player.mhp || 1));
+      const mmp = Math.max(1, Math.floor(player.mmp || 1));
+      const hpPct = Math.round(Math.max(0, player.hp || 0) / mhp * 100);
+      const mpPct = Math.round(Math.max(0, player.mp || 0) / mmp * 100);
+      const g = Math.floor(Number(player.gold) || 0);
+      const gTxt = g >= 1e8 ? (g / 1e8).toFixed(2) + '億' : (g >= 1e4 ? Math.floor(g / 1e4) + '萬' : g.toLocaleString());
+      sEl.textContent = `Lv.${player.lv || 1} ｜ HP ${hpPct}% ｜ MP ${mpPct}% ｜ 💰 ${gTxt}`;
+    }
+    const mEl = document.getElementById('mob-afk-map');
+    if (mEl) {
+      const mk = (typeof mapState !== 'undefined' && mapState && mapState.current) ? mapState.current : '';
+      const mn = (typeof DB !== 'undefined' && DB.maps && DB.maps[mk] && DB.maps[mk].n)
+        || (typeof DB !== 'undefined' && DB.towns && DB.towns[mk] && DB.towns[mk].n)
+        || document.getElementById('mob-stage-mapname')?.textContent
+        || '亞丁大陸';
+      mEl.textContent = `📍 ${mn}（背景掛機運作中）`;
+    }
+    // 防 OLED 烙印：每 30 秒輕微平移數像素
+    _psTick++;
+    const inner = document.getElementById('mob-afk-inner');
+    if (inner && _psTick % 30 === 0) {
+      const ox = Math.floor((Math.random() - 0.5) * 18);
+      const oy = Math.floor((Math.random() - 0.5) * 28);
+      inner.style.transform = `translate(${ox}px, ${oy}px)`;
+    }
+  }
+
+  function _ensureAfkDimOverlay() {
+    if (document.getElementById('mob-afk-dim')) return;
+    const ov = document.createElement('div');
+    ov.id = 'mob-afk-dim';
+    ov.className = 'hidden';
+    ov.setAttribute('aria-label', '黑屏省電掛機模式');
+    ov.innerHTML = `
+      <div id="mob-afk-inner" class="mob-afk-inner">
+        <div class="mob-afk-tag">🌙 黑屏省電掛機中</div>
+        <div id="mob-afk-time" class="mob-afk-time">--:--</div>
+        <div id="mob-afk-stat" class="mob-afk-stat">Lv.1 ｜ HP 100% ｜ MP 100%</div>
+        <div id="mob-afk-map" class="mob-afk-map">📍 亞丁大陸</div>
+        <div class="mob-afk-tip">戰鬥、喝水、拾取與自動販賣皆照常運作</div>
+        <div class="mob-afk-unlock-wrap">
+          <input id="mob-afk-slider" type="range" min="0" max="100" value="0" aria-label="滑動解鎖" />
+          <div class="mob-afk-slider-txt">⟶ 向右滑動解鎖畫面</div>
+        </div>
+        <button type="button" class="mob-afk-dblbtn" ondblclick="mobExitAfkDim()">或連點兩下此鈕解鎖</button>
+      </div>
+    `;
+    document.body.appendChild(ov);
+    const slider = ov.querySelector('#mob-afk-slider');
+    if (slider) {
+      const onSlide = () => {
+        if (Number(slider.value) >= 85) { slider.value = '0'; mobExitAfkDim(); }
+      };
+      const onEnd = () => { if (Number(slider.value) < 85) slider.value = '0'; };
+      slider.addEventListener('input', onSlide);
+      slider.addEventListener('change', onEnd);
+      slider.addEventListener('touchend', onEnd, { passive: true });
+      slider.addEventListener('pointerup', onEnd, { passive: true });
+    }
+  }
+
+  function mobEnterAfkDim() {
+    if (!document.body || !document.body.classList.contains('ui-mobile') || !_psInGame()) return;
+    _ensureAfkDimOverlay();
+    const ov = document.getElementById('mob-afk-dim');
+    if (!ov) return;
+    ov.classList.remove('hidden');
+    document.body.classList.add('mob-ps-dimmed');
+    try { if (typeof _vfxClearAll === 'function') _vfxClearAll(); } catch (e) {}
+    _psUpdateDimInfo();
+  }
+
+  function mobExitAfkDim() {
+    const ov = document.getElementById('mob-afk-dim');
+    if (ov) ov.classList.add('hidden');
+    if (document.body) document.body.classList.remove('mob-ps-dimmed');
+    _psTouch();
+  }
+
+  function _startAfkDimWatcher() {
+    if (_psTimer) return;
+    ['touchstart', 'pointerdown', 'keydown', 'scroll'].forEach(ev => {
+      document.addEventListener(ev, () => {
+        if (!document.body || !document.body.classList.contains('mob-ps-dimmed')) _psTouch();
+      }, { passive: true, capture: true });
+    });
+    _psTimer = setInterval(() => {
+      if (!document.body || !document.body.classList.contains('ui-mobile')) {
+        if (document.body && document.body.classList.contains('mob-ps-dimmed')) mobExitAfkDim();
+        return;
+      }
+      if (!mobIsPowerSave() || !_psInGame()) {
+        if (document.body.classList.contains('mob-ps-dimmed')) mobExitAfkDim();
+        return;
+      }
+      if (document.body.classList.contains('mob-ps-dimmed')) {
+        _psUpdateDimInfo();
+      } else if (Date.now() - _psLastTouchAt >= AFK_DIM_MS) {
+        mobEnterAfkDim();
+      }
+    }, 1000);
+  }
+
   function mobTogglePowerSave() {
     const next = !mobIsPowerSave();
     try { localStorage.setItem(POWERSAVE_KEY, next ? '1' : '0'); } catch (e) {}
     if (document.body) document.body.classList.toggle('mob-powersave', next);
+    _psTouch();
+    if (!next) mobExitAfkDim();
+    else {
+      _startAfkDimWatcher();
+      if (typeof logSys === 'function') {
+        logSys('<span class="text-emerald-300 font-bold">🔋 省電模式已開啟：</span>已停用粒子／光暈／神話掃光／毛玻璃；閒置 <b>60 秒</b>無操作將自動進入黑屏省電掛機（戰鬥與掉落照常運作），向右滑動即可解鎖。');
+      }
+    }
     _refreshModeButtons();
   }
 
@@ -134,7 +269,10 @@
       if (b) b.textContent = lbl;
     });
     const psBtn = document.getElementById('btn-mob-powersave');
-    if (psBtn) psBtn.textContent = mobIsPowerSave() ? '🔋 省電：開' : '🔋 省電：關';
+    const psOn = mobIsPowerSave();
+    if (psBtn) psBtn.textContent = psOn ? '🔋 省電：開' : '🔋 省電：關';
+    const psNote = document.getElementById('mob-powersave-note');
+    if (psNote) psNote.classList.toggle('hidden', !psOn);
   }
 
   // ---------- 1. 建構手機版殼層 DOM（不破壞任何既有節點 ID） ----------
@@ -272,6 +410,10 @@
       <button type="button" class="mob-more-btn" onclick="mobOpenMorphPreview()">🦋 變身預覽</button>
       <button type="button" class="mob-more-btn" id="btn-mob-powersave" onclick="mobTogglePowerSave()">🔋 省電：關</button>
       <button type="button" class="mob-more-btn" onclick="mobToggleUiMode()">🖥️ 電腦版UI</button>
+      <div id="mob-powersave-note" class="mob-powersave-note hidden">
+        <span>🔋 <b>省電模式開啟中</b>：已停用粒子／光暈／神話掃光與毛玻璃；閒置 <b>60 秒</b>未觸碰螢幕將自動進入<b>黑屏省電掛機</b>（戰鬥、喝水、掉落照常運作），黑屏時向右滑動即可解鎖。</span>
+        <button type="button" class="mob-ps-dimnow" onclick="mobEnterAfkDim()">🌙 立即黑屏</button>
+      </div>
     `;
     colRight.insertBefore(morePanel, colRight.firstChild);
 
@@ -1477,6 +1619,9 @@
   window.mobToggleUiMode = mobToggleUiMode;
   window.mobApplyUiMode = mobApplyUiMode;
   window.mobTogglePowerSave = mobTogglePowerSave;
+  window.mobEnterAfkDim = mobEnterAfkDim;
+  window.mobExitAfkDim = mobExitAfkDim;
+  _startAfkDimWatcher();
   window.mobToggleBagView = mobToggleBagView;
   window.mobToggleStage = mobToggleStage;
   window.mobToggleLogFilters = mobToggleLogFilters;

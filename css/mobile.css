@@ -2576,9 +2576,118 @@ body.ui-mobile #mobile-tip-sheet {
 }
 body.ui-mobile #mobile-tip-sheet.hidden { display: none !important; }
 
-/* 省電模式：降低高頻裝飾粒子負荷 */
+/* 省電模式：降低高頻裝飾粒子、毛玻璃負荷＋60秒自動黑屏掛機遮罩 */
 body.mob-powersave .vfx-particle,
 body.mob-powersave .lr-stage-aura { display: none !important; }
+body.mob-powersave *,
+body.mob-powersave *::before,
+body.mob-powersave *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+body.ui-mobile .mob-powersave-note {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 2px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(16, 185, 129, 0.5);
+  background: rgba(6, 78, 59, 0.28);
+  color: #a7f3d0;
+  font-size: 11px;
+  line-height: 1.4;
+}
+body.ui-mobile .mob-powersave-note.hidden { display: none !important; }
+body.ui-mobile .mob-ps-dimnow {
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.6);
+  background: #020617;
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+#mob-afk-dim {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: env(safe-area-inset-top, 16px) 20px env(safe-area-inset-bottom, 20px);
+  background: #000000;
+  color: #94a3b8;
+  user-select: none;
+  touch-action: none;
+}
+#mob-afk-dim.hidden { display: none !important; }
+.mob-afk-inner {
+  width: min(92vw, 320px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  transition: transform 0.6s ease;
+}
+.mob-afk-tag { font-size: 12px; font-weight: 700; color: #64748b; letter-spacing: 0.08em; }
+.mob-afk-time { font-size: 48px; font-weight: 300; line-height: 1; color: #cbd5e1; font-variant-numeric: tabular-nums; }
+.mob-afk-stat { font-size: 13px; color: #94a3b8; font-weight: 600; }
+.mob-afk-map { font-size: 12px; color: #64748b; }
+.mob-afk-tip { font-size: 11px; color: #475569; margin-bottom: 12px; }
+.mob-afk-unlock-wrap {
+  position: relative;
+  width: 100%;
+  height: 44px;
+  border-radius: 999px;
+  border: 1px solid rgba(71, 85, 105, 0.7);
+  background: rgba(15, 23, 42, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.mob-afk-slider-txt {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: #94a3b8;
+  pointer-events: none;
+}
+#mob-afk-slider {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  background: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+  touch-action: pan-x;
+}
+#mob-afk-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 42px;
+  height: 36px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.35);
+  border: 1px solid rgba(203, 213, 225, 0.6);
+}
+.mob-afk-dblbtn {
+  margin-top: 4px;
+  padding: 5px 12px;
+  border: 0;
+  background: transparent;
+  color: #475569;
+  font-size: 11px;
+  cursor: pointer;
+}
 
 /* 創角大廳手機直排適配（v4.18q：修正 iPhone 15 / iOS WebKit 無法滑動、靈動島遮擋與欄位重疊） */
 body.ui-mobile #creation-panel:not(.hidden) {

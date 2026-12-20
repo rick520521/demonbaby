@@ -296,7 +296,7 @@ function _preloadDeathFx(name, n) {
 // 🌙 v3.6.03 掛網記憶體：分頁隱藏(document.hidden)也視同靜音——背景分頁 CSS 動畫不推進(animationend 不觸發)、
 //    WAAPI onfinish 暫停、保險 setTimeout 被 Chrome 節流到每分鐘 1 次 → 特效元素「只進不出」越積越多。
 //    隱藏時本來就看不見，跳過生成對特效表現零影響；配合檔尾 visibilitychange→_vfxClearAll() 立即釋放已存在的。
-function _vfxMute() { return !!(window.__vfxOff || (typeof document !== 'undefined' && document.hidden) || (typeof state !== 'undefined' && state.ff)); }
+function _vfxMute() { return !!(window.__vfxOff || (typeof document !== 'undefined' && (document.hidden || (document.body && document.body.classList.contains('mob-ps-dimmed')))) || (typeof state !== 'undefined' && state.ff)); }
 function playSpellFx(skn, mob, caster) {
     let cleanup = null;
     try {
