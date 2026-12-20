@@ -979,6 +979,10 @@ function useItem(u, silent = false) {
             if(!silent) logSys(`使用了 ${d.n}，${STAT_CN[st]} 永久 +1！（萬能藥已使用 ${player.panaceaUsed}/60）`);
             // 落到下方 consume(item) + calcStats()，由 useItem 結尾 updateUI 刷新
         } else if (d.eff === 'reset') {
+            if (!silent && typeof closeModal === 'function') {
+                let _im = document.getElementById('item-modal');
+                if (_im && !_im.classList.contains('hidden')) closeModal();
+            }
             startRespec(); return;   // 🕯️ 回憶蠟燭：改為「資訊面板配點重置」流程（確認時才消耗蠟燭，故此處不 consume）
         } else {
             player.buffs[d.eff] = d.dur;

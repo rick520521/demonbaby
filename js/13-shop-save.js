@@ -2582,13 +2582,35 @@ function adjBonusStat(s) {
 let _respec = null;   // { draft:{str..cha}, pts:N }；null=非重置中
 function _respecSpent() { let d = _respec.draft; return d.str + d.dex + d.con + d.int + d.wis + d.cha; }
 function respecPtsLeft() { return _respec ? (_respec.pts - _respecSpent()) : 0; }
+function _respecFocusStatsTab() {
+    try {
+        if (typeof closeModal === 'function') {
+            let _im = document.getElementById('item-modal');
+            if (_im && !_im.classList.contains('hidden')) closeModal();
+        }
+    } catch (e) {}
+    let _sb = document.querySelector('[onclick*="switchTab(\'stats\'"]');
+    if (_sb && typeof switchTab === 'function') switchTab('stats', _sb);   // 切到能力分頁讓玩家配點
+    // 📱 手機版同步切到「角色 → 能力」，避免停在背包看不到配點介面
+    try {
+        if (typeof document !== 'undefined' && document.body && document.body.classList.contains('ui-mobile')) {
+            if (typeof mobSetNav === 'function') mobSetNav('char');
+            if (typeof mobSetCharSub === 'function') mobSetCharSub('stats');
+        }
+    } catch (e) {}
+}
 function startRespec() {
-    if (_respec) return;   // 已在重置中
+    if (_respec) {
+        _respecFocusStatsTab();
+        updateUI();
+        logSys('🕯️ 已在回憶蠟燭配點重置中，請直接於「能力」分頁按 ＋／− 分配後點「確認」或「取消」。');
+        return;
+    }
     let c = player.inv.find(i => i.id === 'candle');
     if (!c) { logSys('你沒有回憶蠟燭。'); return; }
     let b = createBase[player.cls];
     _respec = { draft: { str:0, dex:0, con:0, int:0, wis:0, cha:0 }, pts: b.pts + Math.max(0, (player.lv || 1) - 49) };   // 可重配＝創角點數＋(等級-49)升級點數
-    { let _sb = document.querySelector('[onclick*="switchTab(\'stats\'"]'); if (_sb) switchTab('stats', _sb); }   // 切到能力分頁讓玩家配點
+    _respecFocusStatsTab();
     updateUI();
     logSys('🕯️ 回憶蠟燭：六大屬性已暫時回到 Lv1，請以 +／- 重新分配後按「確認」生效（「取消」則不消耗蠟燭）。');
 }
