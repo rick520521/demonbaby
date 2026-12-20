@@ -650,27 +650,27 @@ function _auditEnsureDropIndex() {
         pushItemMob(ent.itemId, { mobName: ent.mobName, mobLv: ent.mobLv, boss: true, rate: ent.rate, specialLbl: ent.specialLbl, maps: mapArr });
     });
 
-    // 補入三大《天堂R》職業技能自選箱（非怪物掉落，標明工坊製作與黑市管道）
+    // 補入三大職業技能自選箱（非怪物掉落，標明工坊所在村莊／地圖與黑市管道）
     if (typeof DB !== 'undefined' && DB.items) {
         if (DB.items['item_r_skillbox_hero']) {
             pushItemMob('item_r_skillbox_hero', {
-                mobName: '赫克托爾工坊製作（＋黑市輪換／收購）', mobLv: 0, boss: false, rate: 0,
+                mobName: '【傲慢之塔入口】赫克托爾工坊製作（＋黑市輪換／收購）', mobLv: 0, boss: false, rate: 0,
                 specialLbl: '製作／黑市', maps: [],
-                specialNote: '非怪物掉落：集齊炎魔要塞碎片×60、魔神憑證×15、英雄武器之魂×8、席琳水晶×20、黑米板×10＋4,000 萬金幣鍛造'
+                specialNote: '非怪物掉落：前往安全區【傲慢之塔入口】找「赫克托爾」，集齊炎魔要塞碎片×60、魔神憑證×15、英雄武器之魂×8、席琳水晶×20、黑米板×10＋4,000 萬金幣鍛造'
             });
         }
         if (DB.items['item_r_skillbox_legend']) {
             pushItemMob('item_r_skillbox_legend', {
-                mobName: '赫克托爾工坊製作（非怪物掉落）', mobLv: 0, boss: false, rate: 0,
+                mobName: '【傲慢之塔入口】赫克托爾工坊製作（非怪物掉落）', mobLv: 0, boss: false, rate: 0,
                 specialLbl: '製作限定', maps: [],
-                specialNote: '非怪物掉落：集齊煉獄印記×15、覺醒殘渣×50、死神氣息×20、席琳遺物水晶×60、亞丁聖徽×10＋1.8 億金幣鍛造'
+                specialNote: '非怪物掉落：前往安全區【傲慢之塔入口】找「赫克托爾」，集齊煉獄印記×15、覺醒殘渣×50、死神氣息×20、席琳遺物水晶×60、亞丁聖徽×10＋1.8 億金幣鍛造'
             });
         }
         if (DB.items['item_r_skillbox_mythic']) {
             pushItemMob('item_r_skillbox_mythic', {
-                mobName: '盧達工坊製作（非怪物掉落）', mobLv: 0, boss: false, rate: 0,
+                mobName: '【長老會議廳】盧達工坊製作（非怪物掉落）', mobLv: 0, boss: false, rate: 0,
                 specialLbl: '製作限定', maps: [],
-                specialNote: '非怪物掉落：集齊吉爾塔斯的思念×25、拉洞憑證×180、死神氣息×45、席琳遺物水晶×120、亞丁聖徽×25、闇龍之心×3＋5 億金幣鍛造'
+                specialNote: '非怪物掉落：前往安全區【長老會議廳】找「盧達」，集齊吉爾塔斯的思念×25、拉洞憑證×180、死神氣息×45、席琳遺物水晶×120、亞丁聖徽×25、闇龍之心×3＋5 億金幣鍛造'
             });
         }
     }

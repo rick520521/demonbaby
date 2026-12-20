@@ -107,21 +107,21 @@ function registerLineageRSkill(cfg) {
       n: '【英雄】職業技能自選箱',
       c: 'text-purple-400', p: 5000000, gachaWeight: 1,
       img: 'assets/icons/items/侵蝕的裂痕箱.png',
-      d: '【英雄・自選箱】使用後可從已實裝之英雄階級職業技能書中任選 1 本取得（由赫克托爾工坊以炎魔要塞稀有素材鍛造）。'
+      d: '【英雄・自選箱】使用後可從已實裝之英雄階級職業技能書中任選 1 本取得（由【傲慢之塔入口】赫克托爾工坊以炎魔要塞稀有素材鍛造）。'
     },
     item_r_skillbox_legend: {
       type: 'misc', eff: 'r_skillbox', boxGrade: '傳說', legend: true,
       n: '【傳說】職業技能自選箱',
       c: 'text-amber-300', p: 25000000, gachaWeight: 0,
       img: 'assets/icons/items/巨蟻女皇的黃金寶箱.png',
-      d: '【傳說・自選箱】使用後可從已實裝之傳說階級職業技能書中任選 1 本取得（由赫克托爾工坊以煉獄印記與覺醒殘渣等高階素材鍛造）。'
+      d: '【傳說・自選箱】使用後可從已實裝之傳說階級職業技能書中任選 1 本取得（由【傲慢之塔入口】赫克托爾工坊以煉獄印記與覺醒殘渣等高階素材鍛造）。'
     },
     item_r_skillbox_mythic: {
       type: 'misc', eff: 'r_skillbox', boxGrade: '神話', mythic: true,
       n: '【神話】職業技能自選箱',
       c: 'c-mythic', p: 80000000, gachaWeight: 0,
       img: 'assets/icons/items/飛龍王的寶箱.png',
-      d: '【神話・自選箱】使用後可從已實裝之神話／唯一階級職業技能書中任選 1 本取得（由盧達工坊以吉爾塔斯的思念、死神氣息、亞丁聖徽與闇龍之心等終局素材鍛造）。'
+      d: '【神話・自選箱】使用後可從已實裝之神話／唯一階級職業技能書中任選 1 本取得（由【長老會議廳】盧達工坊以吉爾塔斯的思念、死神氣息、亞丁聖徽與闇龍之心等終局素材鍛造）。'
     }
   };
   for (let id in boxes) {
