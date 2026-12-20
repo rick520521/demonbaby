@@ -1,6 +1,8 @@
 let _audit = { start: Date.now(), gold0: 0, exp: 0, kills: 0, scrollWpn: 0, scrollArm: 0, watch: [], watchCnt: {} };
 let _auditView = 'stats';   // 'stats' = 本圖效率統計；'drops' = 本圖掉落物品
 let _auditDropPreviewMap = '';   // 空字串＝自動跟隨目前地圖；可手動切換預覽任意地圖／隱藏區／副本掉落
+let _auditDropSearch = '';       // v4.23 掉落表雙向搜尋關鍵字（道具名／怪物名）
+let _auditDropIndex = null;      // v4.23 延遲建立之掉落反查快取索引
 let _lastAuditDropsSig = '';     // 防 2 秒定時重繪閃爍與捲動重置簽章
 const AUDIT_WATCH_KEY = 'lineage_idle_audit_watch';
 function saveAuditWatch() { try { localStorage.setItem(AUDIT_WATCH_KEY, JSON.stringify(_audit.watch)); } catch(e) {} }
@@ -457,13 +459,282 @@ function _auditBuildPreviewSelectHtml(curMap, viewMap) {
         ${_auditDropPreviewMap ? `<button type="button" onclick="setAuditDropPreviewMap('')" class="btn px-2 py-1 text-xs bg-slate-700 hover:bg-slate-600 border-slate-500 text-slate-200 shrink-0">回本圖</button>` : ''}
     </div>`;
 }
+// ========== v4.23 掉落表雙向反查搜尋系統（道具 ⇄ 怪物／出沒地圖；約略機率分級）==========
+function _auditEscHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function _auditRateGrade(rate, specialLbl) {
+    if (specialLbl) return { lbl: specialLbl, cls: 'text-yellow-200 border-yellow-500/60 bg-yellow-950/45' };
+    let r = Number(rate) || 0;
+    if (r >= 20) return { lbl: '高', cls: 'text-emerald-300 border-emerald-500/50 bg-emerald-950/40' };
+    if (r >= 5)  return { lbl: '中', cls: 'text-sky-300 border-sky-500/50 bg-sky-950/40' };
+    if (r >= 1)  return { lbl: '低', cls: 'text-amber-300 border-amber-500/50 bg-amber-950/40' };
+    return { lbl: '極低', cls: 'text-rose-300 border-rose-500/50 bg-rose-950/40' };
+}
+function _auditAllSearchableMaps() {
+    let list = [], seen = new Set();
+    let push = (mk) => {
+        if (!mk || seen.has(mk) || String(mk).startsWith('town_')) return;
+        seen.add(mk);
+        list.push(mk);
+        if (typeof HIDDEN_AREA_PARENT !== 'undefined' && HIDDEN_AREA_PARENT[mk]) push(HIDDEN_AREA_PARENT[mk]);
+    };
+    if (typeof MAP_REGIONS !== 'undefined') {
+        MAP_REGIONS.forEach(reg => (reg.maps || []).forEach(m => { if (m && m.v) push(m.v); }));
+    }
+    push('windwood_dungeon');
+    if (typeof MAP_CATEGORIES !== 'undefined') {
+        if (Array.isArray(MAP_CATEGORIES.dominance)) MAP_CATEGORIES.dominance.forEach(m => { if (m && m.v) push(m.v); });
+        if (Array.isArray(MAP_CATEGORIES.underground)) MAP_CATEGORIES.underground.forEach(m => { if (m && m.v) push(m.v); });
+    }
+    ['dark_elf_sanctuary', 'cursed_dark_elf_sanctuary', 'collapsed_elder_council_hall', 'rasta_silent_hall', 'rasta_giltas_throne', 'oblivion_island'].forEach(push);
+    if (typeof DRAGON_RAIDS !== 'undefined') {
+        Object.keys(DRAGON_RAIDS).forEach(rk => {
+            let r = DRAGON_RAIDS[rk];
+            if (r && Array.isArray(r.areas)) r.areas.forEach(push);
+        });
+    }
+    return list;
+}
+function _auditGetMobDropRateMap(mobName, mobObj) {
+    let map = new Map();
+    let add = (id, rate, specialLbl) => {
+        if (!id || typeof DB === 'undefined' || !DB.items || !DB.items[id]) return;
+        let r = Number(rate);
+        if (!Number.isFinite(r)) r = 0;
+        let prev = map.get(id);
+        if (!prev || r > prev.rate || (specialLbl && !prev.specialLbl)) {
+            map.set(id, { rate: Math.max(prev ? prev.rate : 0, r), specialLbl: specialLbl || (prev ? prev.specialLbl : '') });
+        }
+    };
+    let pushTbl = (tbl) => {
+        if (!tbl || !tbl[mobName]) return;
+        tbl[mobName].forEach(e => {
+            if (Array.isArray(e)) add(e[0], e[1]);
+            else add(e, 1);
+        });
+    };
+    if (typeof MOB_DROPS !== 'undefined') pushTbl(MOB_DROPS);
+    if (typeof DARK_WEAPON_DROPS !== 'undefined') pushTbl(DARK_WEAPON_DROPS);
+    if (typeof DARK_CRYSTAL_DROPS !== 'undefined') pushTbl(DARK_CRYSTAL_DROPS);
+    if (typeof DRAGON_DROPS !== 'undefined') pushTbl(DRAGON_DROPS);
+    if (typeof WARRIOR_DROPS !== 'undefined') pushTbl(WARRIOR_DROPS);
+    if (typeof FENCER_DROPS !== 'undefined') pushTbl(FENCER_DROPS);
+    if (typeof MEM_DROPS !== 'undefined') pushTbl(MEM_DROPS);
+    if (mobName === '安塔瑞斯' || mobName === '法利昂' || mobName === '巴拉卡斯' || mobName === '林德拜爾') {
+        add('item_dragon_egg', 10);
+        add('item_dragon_egg2', 10);
+    }
+    if (_AUDIT_SILVERORE_MOBS.has(mobName)) add('mat_silverore', 20, '固定');
+    if (mobObj && mobObj.domBoss) {
+        add('mat_faded_awaken_remnant', 100, '必得');
+        if (mobObj.domAwakened) add('item_dom_rift_box', 100, '必得');
+        if (mobObj.domFloor === 11) add('mat_reaper_breath', 100, '必得');
+    }
+    return map;
+}
+function _auditEnsureDropIndex() {
+    if (_auditDropIndex) return _auditDropIndex;
+    let mobInfo = new Map();     // mobName -> { mobName, mobLv, boss, mobObj, maps: Map<mapKey, title>, drops: Map }
+    let itemToMobs = new Map();  // itemId -> Array<{ mobName, mobLv, boss, rate, specialLbl, maps }>
+
+    let registerMobOnMap = (mob, mk) => {
+        if (!mob || !mob.n || mob.race === '建築') return;
+        let info = mobInfo.get(mob.n);
+        if (!info) {
+            info = { mobName: mob.n, mobLv: Number(mob.lv) || 1, boss: !!mob.boss, mobObj: mob, maps: new Map(), drops: null };
+            mobInfo.set(mob.n, info);
+        } else {
+            if ((Number(mob.lv) || 1) < info.mobLv) info.mobLv = Number(mob.lv) || 1;
+            if (mob.boss) info.boss = true;
+        }
+        if (mk && !info.maps.has(mk)) info.maps.set(mk, _auditMapTitle(mk));
+    };
+
+    _auditAllSearchableMaps().forEach(mk => {
+        let entries = _auditCollectMapEntries(mk);
+        entries.forEach(e => {
+            registerMobOnMap(e.mob, mk);
+            // 變身鏈後續形態一併掛上同一地圖
+            let seen = { [e.mid]: 1 }, t = e.mob.transformTo;
+            while (t && typeof DB !== 'undefined' && DB.mobs && DB.mobs[t] && !seen[t]) {
+                seen[t] = 1;
+                registerMobOnMap(DB.mobs[t], mk);
+                t = DB.mobs[t].transformTo;
+            }
+        });
+    });
+
+    // 補齊任何在 MOB_DROPS 內但未直接列入地圖清單的怪（例如活動／特殊怪）
+    let allTbls = [
+        typeof MOB_DROPS !== 'undefined' ? MOB_DROPS : null,
+        typeof DARK_WEAPON_DROPS !== 'undefined' ? DARK_WEAPON_DROPS : null,
+        typeof DARK_CRYSTAL_DROPS !== 'undefined' ? DARK_CRYSTAL_DROPS : null,
+        typeof DRAGON_DROPS !== 'undefined' ? DRAGON_DROPS : null,
+        typeof WARRIOR_DROPS !== 'undefined' ? WARRIOR_DROPS : null,
+        typeof FENCER_DROPS !== 'undefined' ? FENCER_DROPS : null,
+        typeof MEM_DROPS !== 'undefined' ? MEM_DROPS : null
+    ];
+    let mobByName = new Map();
+    if (typeof DB !== 'undefined' && DB.mobs) {
+        Object.keys(DB.mobs).forEach(k => {
+            let m = DB.mobs[k];
+            if (m && m.n && !mobByName.has(m.n)) mobByName.set(m.n, m);
+        });
+    }
+    allTbls.forEach(tbl => {
+        if (!tbl) return;
+        Object.keys(tbl).forEach(mn => {
+            if (!mobInfo.has(mn) && mobByName.has(mn)) registerMobOnMap(mobByName.get(mn), '');
+        });
+    });
+
+    let pushItemMob = (itemId, entry) => {
+        let arr = itemToMobs.get(itemId);
+        if (!arr) { arr = []; itemToMobs.set(itemId, arr); }
+        arr.push(entry);
+    };
+
+    mobInfo.forEach(info => {
+        let rateMap = _auditGetMobDropRateMap(info.mobName, info.mobObj);
+        info.drops = [];
+        let mapArr = [];
+        info.maps.forEach((title, key) => mapArr.push({ key, title }));
+        rateMap.forEach((meta, itemId) => {
+            let it = DB.items[itemId];
+            if (!it) return;
+            info.drops.push({ itemId, itemName: it.n, rate: meta.rate, specialLbl: meta.specialLbl });
+            pushItemMob(itemId, { mobName: info.mobName, mobLv: info.mobLv, boss: info.boss, rate: meta.rate, specialLbl: meta.specialLbl, maps: mapArr });
+        });
+        info.drops.sort((a, b) => (b.rate || 0) - (a.rate || 0));
+    });
+
+    // 補入區域共通／副本通關獎勵項目
+    if (typeof AREA_BONUS_MAPS !== 'undefined' && typeof AREA_BONUS_ITEMS !== 'undefined') {
+        let bonusMaps = AREA_BONUS_MAPS.map(mk => ({ key: mk, title: _auditMapTitle(mk) }));
+        AREA_BONUS_ITEMS.forEach(id => {
+            if (DB.items && DB.items[id]) pushItemMob(id, { mobName: '區域共通額外掉落（全怪）', mobLv: 0, boss: false, rate: 5, specialLbl: '共通', maps: bonusMaps });
+        });
+    }
+    if (DB.items && DB.items['mat_blackstone2']) pushItemMob('mat_blackstone2', { mobName: '沉默洞穴周邊共通（全怪）', mobLv: 0, boss: false, rate: 5, specialLbl: '共通', maps: [{ key: 'silent_outer', title: _auditMapTitle('silent_outer') }] });
+    if (DB.items && DB.items['mat_blackstone3']) pushItemMob('mat_blackstone3', { mobName: '沉默洞穴周邊共通（全怪）', mobLv: 0, boss: false, rate: 5, specialLbl: '共通', maps: [{ key: 'silent_outer', title: _auditMapTitle('silent_outer') }] });
+    if (DB.items && DB.items['item_ken_raid_box']) pushItemMob('item_ken_raid_box', { mobName: '反王的逆襲・通關必得', mobLv: 99, boss: true, rate: 100, specialLbl: '必得', maps: [{ key: 'aden_ken_stage_4', title: _auditMapTitle('aden_ken_stage_4') }] });
+    if (DB.items && DB.items['item_antqueen_box']) pushItemMob('item_antqueen_box', { mobName: '覺醒蟻后副本・通關必得', mobLv: 95, boss: true, rate: 100, specialLbl: '必得', maps: [{ key: 'aq_raid_lair', title: _auditMapTitle('aq_raid_lair') }] });
+
+    // 依怪物等級由低到高排序（4.B）
+    itemToMobs.forEach(arr => {
+        arr.sort((a, b) => (a.mobLv - b.mobLv) || a.mobName.localeCompare(b.mobName, 'zh-Hant'));
+    });
+
+    let mobsArr = Array.from(mobInfo.values()).sort((a, b) => (a.mobLv - b.mobLv) || a.mobName.localeCompare(b.mobName, 'zh-Hant'));
+    let itemsArr = [];
+    itemToMobs.forEach((mobs, itemId) => {
+        let it = DB.items[itemId];
+        if (it) itemsArr.push({ itemId, itemName: it.n, mobs });
+    });
+    itemsArr.sort((a, b) => a.itemName.localeCompare(b.itemName, 'zh-Hant'));
+
+    _auditDropIndex = { itemsArr, mobsArr };
+    return _auditDropIndex;
+}
+function setAuditDropSearch(val) {
+    _auditDropSearch = String(val == null ? '' : val).trim();
+    _lastAuditDropsSig = '';
+    try {
+        let el = document.getElementById('tab-audit');
+        if (el && _auditView === 'drops') renderAuditDrops(el, true);
+    } catch (e) {}
+}
+function clearAuditDropSearch() {
+    _auditDropSearch = '';
+    let inp = (typeof document !== 'undefined') ? document.getElementById('audit-drop-search-input') : null;
+    if (inp) inp.value = '';
+    _lastAuditDropsSig = '';
+    try {
+        let el = document.getElementById('tab-audit');
+        if (el && _auditView === 'drops') renderAuditDrops(el, true);
+    } catch (e) {}
+}
+function auditJumpToDropMap(mapKey) {
+    _auditDropPreviewMap = mapKey || '';
+    _auditDropSearch = '';
+    let inp = (typeof document !== 'undefined') ? document.getElementById('audit-drop-search-input') : null;
+    if (inp) inp.value = '';
+    _lastAuditDropsSig = '';
+    try {
+        let el = document.getElementById('tab-audit');
+        if (el && _auditView === 'drops') renderAuditDrops(el, true);
+    } catch (e) {}
+}
+function _auditRenderMapPills(maps) {
+    if (!maps || !maps.length) return '<span class="text-[10px] text-slate-500">特殊／非一般常駐地圖</span>';
+    return maps.slice(0, 6).map(mp => `<button type="button" onclick="auditJumpToDropMap('${_auditEscHtml(mp.key)}')" class="px-1.5 py-0.5 rounded text-[10px] border border-sky-500/45 bg-sky-950/50 text-sky-200 hover:bg-sky-800/60" title="點擊切換預覽【${_auditEscHtml(mp.title)}】完整掉落表">${_auditEscHtml(mp.title)}</button>`).join(' ')
+        + (maps.length > 6 ? ` <span class="text-[10px] text-slate-400">等 ${maps.length} 張地圖</span>` : '');
+}
+function _auditRenderSearchResults(qRaw) {
+    let q = String(qRaw || '').trim().toLowerCase();
+    let idx = _auditEnsureDropIndex();
+    let itemHits = idx.itemsArr.filter(x => x.itemName.toLowerCase().includes(q) && !trialDropBlocked(x.itemId));
+    let mobHits = idx.mobsArr.filter(m => m.mobName.toLowerCase().includes(q) && m.drops.length > 0);
+    let out = [];
+    if (!itemHits.length && !mobHits.length) {
+        return `<div class="bg-slate-800/60 border border-slate-700/80 rounded p-3 text-xs text-slate-400">找不到符合「<b class="text-slate-200">${_auditEscHtml(qRaw)}</b>」的道具或怪物。</div>`;
+    }
+    if (itemHits.length) {
+        let showItems = itemHits.slice(0, 30);
+        out.push(`<div class="text-[11px] font-bold text-amber-300">📦 道具掉落反查（命中 ${itemHits.length} 件${itemHits.length > 30 ? '，顯示前 30 件' : ''}）</div>`);
+        showItems.forEach(it => {
+            let icCls = (typeof getItemColor === 'function') ? getItemColor({ id: it.itemId }) : 'text-slate-200';
+            let mobRows = it.mobs.slice(0, 18).map(mb => {
+                let g = _auditRateGrade(mb.rate, mb.specialLbl);
+                let lvTxt = mb.mobLv > 0 ? `<span class="text-slate-400 text-[10px]">Lv.${mb.mobLv}</span>` : '';
+                let nmCls = mb.boss ? 'text-orange-300' : (mb.mobLv > 0 && typeof getMobColor === 'function' ? getMobColor(mb.mobLv) : 'text-emerald-300');
+                return `<div class="border-t border-slate-700/60 pt-1 mt-1 space-y-1">
+                    <div class="flex items-center flex-wrap gap-1 text-xs">
+                        <span class="font-bold ${nmCls}">${mb.boss ? '👑 ' : ''}${_auditEscHtml(mb.mobName)}</span>
+                        ${lvTxt}
+                        <span class="text-[10px] px-1 py-0 rounded border ${g.cls}">${g.lbl}</span>
+                    </div>
+                    <div class="flex items-center flex-wrap gap-1">${_auditRenderMapPills(mb.maps)}</div>
+                </div>`;
+            }).join('');
+            let moreMob = it.mobs.length > 18 ? `<div class="text-[10px] text-slate-400 mt-1">另有 ${it.mobs.length - 18} 種怪物掉落，請輸入更精確關鍵字。</div>` : '';
+            out.push(`<div class="bg-slate-800/70 border border-slate-700/80 rounded p-2">
+                <div class="font-bold text-xs ${icCls}">${_auditEscHtml(it.itemName)} <span class="text-[10px] text-slate-400 font-normal">（${it.mobs.length} 種來源）</span></div>
+                ${mobRows}${moreMob}
+            </div>`);
+        });
+    }
+    if (mobHits.length) {
+        let showMobs = mobHits.slice(0, 15);
+        out.push(`<div class="text-[11px] font-bold text-emerald-300 mt-1">👾 怪物名稱搜尋（命中 ${mobHits.length} 隻${mobHits.length > 15 ? '，顯示前 15 隻' : ''}）</div>`);
+        showMobs.forEach(mb => {
+            let mapArr = [];
+            mb.maps.forEach((title, key) => mapArr.push({ key, title }));
+            let nmCls = mb.boss ? 'text-orange-300' : (typeof getMobColor === 'function' ? getMobColor(mb.mobLv) : 'text-slate-200');
+            let dropTags = mb.drops.filter(d => !trialDropBlocked(d.itemId)).map(d => {
+                let g = _auditRateGrade(d.rate, d.specialLbl);
+                let icCls = (typeof getItemColor === 'function') ? getItemColor({ id: d.itemId }) : 'text-slate-200';
+                return `<span class="inline-flex items-center gap-0.5 mr-1.5 mb-0.5"><span class="${icCls}">${_auditEscHtml(d.itemName)}</span><span class="text-[9px] px-1 rounded border ${g.cls}">${g.lbl}</span></span>`;
+            }).join('');
+            out.push(`<div class="bg-slate-800/70 border border-slate-700/80 rounded p-2 space-y-1">
+                <div class="font-bold text-xs ${nmCls}">${mb.boss ? '👑 ' : ''}${_auditEscHtml(mb.mobName)} <span class="text-slate-400 font-normal text-[10px]">Lv.${mb.mobLv}</span></div>
+                <div class="flex items-center flex-wrap gap-1">${_auditRenderMapPills(mapArr)}</div>
+                <div class="text-[11px] leading-relaxed">${dropTags || '<span class="text-slate-500">（無可顯示掉落）</span>'}</div>
+            </div>`);
+        });
+    }
+    return out.join('');
+}
+
 function renderAuditDrops(el, force) {
     let curMap = (typeof mapState !== 'undefined' && mapState) ? (mapState.current || '') : '';
     let viewMap = _auditDropPreviewMap || curMap;
     let _shOn = (typeof sherineWorldActive === 'function') ? !!sherineWorldActive() : false;
     let _shMad = (typeof sherineMadActive === 'function') ? !!sherineMadActive() : false;
-    let _sig = [curMap, viewMap, _shOn ? 1 : 0, _shMad ? 1 : 0, player ? player.cls : '', player ? (player.trialStage || 0) : 0, (player && player.inv && player.inv.some(i => i.id === 'item_dk_insignia')) ? 1 : 0].join('|');
-    if (!force && _lastAuditDropsSig === _sig && el.innerHTML && el.innerHTML.indexOf('本圖掉落物品') >= 0) return;
+    let _q = _auditDropSearch || '';
+    let _sig = [curMap, viewMap, _q, _shOn ? 1 : 0, _shMad ? 1 : 0, player ? player.cls : '', player ? (player.trialStage || 0) : 0, (player && player.inv && player.inv.some(i => i.id === 'item_dk_insignia')) ? 1 : 0].join('|');
+    if (!force && _lastAuditDropsSig === _sig && el.querySelector && el.querySelector('#audit-drop-body')) return;
     _lastAuditDropsSig = _sig;
 
     let bodyParts = [];
@@ -473,8 +744,9 @@ function renderAuditDrops(el, force) {
     let isRift = viewMap === 'rift_battle';
     let isArena = viewMap === 'arena_pvp';
 
-    // 1. 特殊非一般狩獵地圖（安全區／競技場／時空裂痕／城戰 V2）
-    if (isTown) {
+    if (_q) {
+        bodyParts.push(_auditRenderSearchResults(_q));
+    } else if (isTown) {
         bodyParts.push(`<div class="bg-slate-800/60 border border-slate-700/80 rounded p-2.5 text-xs text-slate-300 leading-relaxed">🏘️ 目前位於安全區城鎮 <b class="text-amber-300">${_auditMapTitle(viewMap)}</b>，不會遭遇怪物。<br><span class="text-slate-400">可透過上方選單直接預覽任意狩獵區、隱藏區域或副本的完整掉落資料。</span></div>`);
     } else if (isArena) {
         bodyParts.push(`<div class="bg-slate-800/60 border border-amber-600/40 rounded p-2.5 text-xs text-slate-300 leading-relaxed">⚔️ <b class="text-amber-300">決鬥競技場</b> 為玩家 PVP 對戰場地，無一般怪物掉落；獲勝可累積競技場積分與排行榜獎勵。</div>`);
@@ -596,14 +868,33 @@ function renderAuditDrops(el, force) {
     }
 
     let previewBar = _auditBuildPreviewSelectHtml(curMap, viewMap);
+    let subDesc = _q
+        ? `正在全遊戲搜尋「<b class="text-amber-200">${_auditEscHtml(_q)}</b>」（依怪物等級由低到高・機率採約略分級：高／中／低／極低；點地圖膠囊切換預覽）。`
+        : (_auditDropPreviewMap ? `正在預覽【${_auditMapTitle(viewMap)}】出沒怪物與掉落（不含機率）。` : '目前地圖出沒的怪物與其掉落物品（不含機率）。');
+    let existingBody = el.querySelector ? el.querySelector('#audit-drop-body') : null;
+    let existingSel = el.querySelector ? el.querySelector('#audit-drop-preview-wrap') : null;
+    let existingSub = el.querySelector ? el.querySelector('#audit-drop-sub') : null;
+    let existingClr = el.querySelector ? el.querySelector('#audit-drop-search-clear') : null;
+    // 保留 #audit-drop-search-input 焦點與游標，避免打字或 2 秒自動刷新時中斷輸入
+    if (existingBody && existingSel && existingSub) {
+        existingSel.innerHTML = previewBar;
+        existingSub.innerHTML = subDesc;
+        if (existingClr) existingClr.classList.toggle('hidden', !_q);
+        existingBody.innerHTML = bodyParts.join('');
+        return;
+    }
     el.innerHTML = `<div class="flex flex-col gap-2.5 text-sm">
         <div class="flex items-center justify-between">
             <span class="text-purple-300 font-bold text-base">本圖掉落物品</span>
             <button onclick="toggleAuditView()" class="btn px-3 py-1 text-xs bg-indigo-900 border-indigo-600 text-indigo-200 font-bold">統計表</button>
         </div>
-        ${previewBar}
-        <div class="text-slate-400 text-xs">${_auditDropPreviewMap ? `正在預覽【${_auditMapTitle(viewMap)}】出沒怪物與掉落（不含機率）。` : '目前地圖出沒的怪物與其掉落物品（不含機率）。'}</div>
-        ${bodyParts.join('')}
+        <div id="audit-drop-preview-wrap">${previewBar}</div>
+        <div class="flex items-center gap-1.5">
+            <input id="audit-drop-search-input" type="search" value="${_auditEscHtml(_q)}" oninput="setAuditDropSearch(this.value)" onkeydown="if(event.key==='Escape')clearAuditDropSearch();" placeholder="🔎 搜尋道具或怪物名稱（反查掉落怪／出沒地圖）" class="flex-1 min-w-0 bg-slate-900 border border-slate-600 focus:border-amber-400 text-slate-100 placeholder-slate-500 rounded px-2 py-1 text-xs outline-none">
+            <button id="audit-drop-search-clear" type="button" onclick="clearAuditDropSearch()" class="btn px-2 py-1 text-xs bg-slate-700 hover:bg-slate-600 border-slate-500 text-slate-200 shrink-0 ${_q ? '' : 'hidden'}">清除</button>
+        </div>
+        <div id="audit-drop-sub" class="text-slate-400 text-xs">${subDesc}</div>
+        <div id="audit-drop-body" class="flex flex-col gap-2.5">${bodyParts.join('')}</div>
     </div>`;
 }
 setInterval(() => { try { renderAuditTab(); } catch(e) {} }, 2000);   // 開著統計分頁時每 2 秒刷新即時數字
