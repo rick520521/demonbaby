@@ -2701,16 +2701,19 @@ button.classic-skill-cell { cursor:pointer; }
 
     /* Character select: two portrait rows, readable details, then compact actions. */
     #load-select-panel:not(.hidden) {
-        position: absolute;
+        position: fixed;
         inset: 0;
         height: auto;
         min-height: 100dvh;
         display: block;
-        overflow: auto;
+        overflow-y: auto;
+        overflow-x: hidden;
+        -webkit-overflow-scrolling: touch;
+        padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
     }
     #load-art-stage {
         width: 100%;
-        height: 1040px;
+        height: calc(1180px + env(safe-area-inset-bottom, 0px));
         max-height: none;
         aspect-ratio: auto;
         overflow: hidden;
