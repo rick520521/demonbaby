@@ -2536,9 +2536,10 @@ let _rsSelFuseMainUid = null;
 let _rsSelFuseSacUid = null;
 let _rsSelCorruptUid = null;
 let _rsArtSearch = '';
-let _rsArtFilter = 'all'; // 'all' | 'excl' | 'under50' | 'wpn' | 'arm' | 'acc'
-let _rsArtTagFilter = null; // 依流派標籤快篩背包遺物石（符文之語配方助手用）
-let _rsArtSort = 'pct_desc'; // 'pct_desc' | 'pct_asc' | 'star_desc'
+let _rsArtFilter = 'all';     // 'all' | 'excl' | 'common' | 'full50' | 'under50' | 'starred' | 'wpn' | 'arm' | 'acc'
+let _rsArtTierFilter = 0;     // v4.24 階級篩選：0=全部 | 1..4=T1..T4
+let _rsArtTagFilter = null;   // 單選流派標籤快篩
+let _rsArtSort = 'tier_desc'; // v4.24 預設階級高→低：'tier_desc' | 'pct_desc' | 'pct_asc' | 'star_desc'
 let _rsArtBanner = null; // { tone: 'ok'|'warn'|'err', title, detail }
 let _rsPendingConfirm = null; // { type: 'overwrite'|'fuse'|'corrupt', ... }
 let _rsArtGuideOpen = false;
@@ -2619,15 +2620,28 @@ function rsExchangeCurrencyForShards(currencyId, qty = 1) {
 function _rsMatchesStoneQuery(st, qLower, filterKey) {
   let meta = RELIC_STONE_META[st && st.id];
   if (!meta) return false;
+  if (_rsArtTierFilter > 0 && (Number(meta.tier) || 1) !== _rsArtTierFilter) return false;
   if (filterKey === 'excl' && !meta.exclusiveTargets) return false;
+  if (filterKey === 'common' && meta.exclusiveTargets) return false;
+  if (filterKey === 'full50' && (Number(st.relicPowerPct) || 10) < 50) return false;
   if (filterKey === 'under50' && (Number(st.relicPowerPct) || 10) >= 50) return false;
+  if (filterKey === 'starred' && (Number(st.relicStar) || 0) <= 0) return false;
   if (filterKey === 'wpn' && meta.slot !== 'wpn') return false;
   if (filterKey === 'arm' && !_RS_ARM_SLOTS.has(meta.slot)) return false;
   if (filterKey === 'acc' && !_RS_ACC_SLOTS.has(meta.slot)) return false;
   if (!qLower) return true;
   let dbN = (typeof DB !== 'undefined' && DB.items && DB.items[st.id] && DB.items[st.id].n) || '';
   let exclN = Array.isArray(meta.exclusiveNames) ? meta.exclusiveNames.join(' ') : '';
-  let hay = `${meta.stoneName} ${meta.slotLabel || ''} ${dbN} ${exclN}`.toLowerCase();
+  let tagN = (typeof rsGetStoneTags === 'function' && typeof RELIC_STONE_TAGS !== 'undefined')
+    ? rsGetStoneTags(st).map(t => (RELIC_STONE_TAGS[t] && RELIC_STONE_TAGS[t].label) || '').join(' ')
+    : '';
+  let effN = '';
+  try {
+    if (typeof rsComputeScaledStone === 'function' && typeof rsFormatStoneBriefEffects === 'function') {
+      effN = rsFormatStoneBriefEffects(rsComputeScaledStone(st)).join(' ');
+    }
+  } catch (e) {}
+  let hay = `${meta.stoneName} T${meta.tier || 1} ${meta.slotLabel || ''} ${dbN} ${exclN} ${tagN} ${effN}`.toLowerCase();
   return hay.includes(qLower);
 }
 
@@ -2635,21 +2649,28 @@ function _rsSortStoneList(list, sortMode) {
   return list.slice().sort((a, b) => {
     let sa = a.st ? a.st : a;
     let sb = b.st ? b.st : b;
+    let ta = (RELIC_STONE_META[sa.id] && RELIC_STONE_META[sa.id].tier) || 1;
+    let tb = (RELIC_STONE_META[sb.id] && RELIC_STONE_META[sb.id].tier) || 1;
     let starA = Number(sa.relicStar) || 0, starB = Number(sb.relicStar) || 0;
     let pctA = rsEffectivePowerPct(sa), pctB = rsEffectivePowerPct(sb);
     if (sortMode === 'pct_asc') {
       if (pctA !== pctB) return pctA - pctB;
       if (starA !== starB) return starA - starB;
+      return tb - ta;
     } else if (sortMode === 'star_desc') {
       if (starB !== starA) return starB - starA;
       if (pctB !== pctA) return pctB - pctA;
-    } else {
+      return tb - ta;
+    } else if (sortMode === 'pct_desc') {
       if (pctB !== pctA) return pctB - pctA;
       if (starB !== starA) return starB - starA;
+      return tb - ta;
+    } else {
+      // v4.24 預設 tier_desc：階級 高→低（T4→T1），同階比效能高→低、再比星級
+      if (tb !== ta) return tb - ta;
+      if (pctB !== pctA) return pctB - pctA;
+      return starB - starA;
     }
-    let ta = (RELIC_STONE_META[sa.id] && RELIC_STONE_META[sa.id].tier) || 1;
-    let tb = (RELIC_STONE_META[sb.id] && RELIC_STONE_META[sb.id].tier) || 1;
-    return tb - ta;
   });
 }
 
@@ -2968,23 +2989,46 @@ function _rsSyncForgeSelection(uid) {
   _rsPendingConfirm = null;
 }
 
-function _rsRenderFilterToolbar(showTagPill = false) {
-  const fBtn = (fk, fl) => `<button onclick="window._rsSetArtFilter('${fk}')" class="btn px-2 py-0.5 text-[11px] ${_rsArtFilter === fk ? 'bg-cyan-800 text-cyan-100 border-cyan-500 font-bold' : 'bg-slate-800 text-slate-300 border-slate-700'}">${fl}</button>`;
+function _rsRenderFilterToolbar(opts = false) {
+  let cfg = (opts && typeof opts === 'object') ? opts : { showTags: !!opts, hideSlotBtns: false, tagCounts: null };
+  let showTags = !!cfg.showTags;
+  let hideSlotBtns = !!cfg.hideSlotBtns;
+  let tagCounts = cfg.tagCounts || null;
+  const fBtn = (fk, fl) => `<button type="button" onclick="window._rsSetArtFilter('${fk}')" class="btn px-2 py-0.5 text-[11px] ${_rsArtFilter === fk ? 'bg-cyan-800 text-cyan-100 border-cyan-500 font-bold' : 'bg-slate-800 text-slate-300 border-slate-700'}">${fl}</button>`;
+  const tBtn = (tk, tl) => `<button type="button" onclick="window._rsSetArtTierFilter(${tk})" class="btn px-1.5 py-0.5 text-[11px] ${_rsArtTierFilter === tk ? 'bg-amber-700 text-white border-amber-400 font-bold' : 'bg-slate-800 text-slate-300 border-slate-700'}">${tl}</button>`;
   const sOpt = (sk, sl) => `<option value="${sk}" ${_rsArtSort === sk ? 'selected' : ''}>${sl}</option>`;
-  let tagBadge = '';
-  if (showTagPill && _rsArtTagFilter && RELIC_STONE_TAGS[_rsArtTagFilter]) {
-    let tg = RELIC_STONE_TAGS[_rsArtTagFilter];
-    tagBadge = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold" style="color:${tg.color};background:${tg.bg};border:1px solid ${tg.border};">🏷️ 標籤：${tg.icon}${tg.label} <button type="button" onclick="window._rsSetArtTagFilter(null)" class="text-white hover:text-amber-300 ml-1">✕</button></span>`;
+  let hasActive = !!(_rsArtSearch || _rsArtFilter !== 'all' || _rsArtTierFilter > 0 || _rsArtTagFilter);
+  let tagRow = '';
+  if (showTags && typeof RELIC_STONE_TAGS !== 'undefined') {
+    let allActive = !_rsArtTagFilter;
+    let pills = [`<button type="button" onclick="window._rsSetArtTagFilter(null)" class="btn px-1.5 py-0.5 text-[10px] ${allActive ? 'bg-cyan-800 text-cyan-100 border-cyan-500 font-bold' : 'bg-slate-800 text-slate-300 border-slate-700'}">全部流派</button>`];
+    Object.keys(RELIC_STONE_TAGS).forEach(tk => {
+      let tg = RELIC_STONE_TAGS[tk];
+      let active = _rsArtTagFilter === tk;
+      let cnt = tagCounts ? (tagCounts[tk] || 0) : null;
+      let dimCls = (cnt === 0 && !active) ? 'opacity-40' : '';
+      let cntTxt = (cnt != null) ? `(${cnt})` : '';
+      pills.push(`<button type="button" onclick="window._rsSetArtTagFilter('${tk}')" class="btn px-1.5 py-0.5 text-[10px] ${dimCls}" style="color:${active ? '#fff' : tg.color};background:${active ? tg.border : tg.bg};border:1px solid ${tg.border};${active ? 'font-weight:900;' : ''}">${tg.icon}${tg.label}${cntTxt}</button>`);
+    });
+    tagRow = `<div class="flex flex-wrap items-center gap-1 pt-1 border-t border-slate-800">${pills.join('')}</div>`;
   }
-  return `<div class="flex flex-wrap items-center gap-1.5 p-2 rounded bg-slate-900 border border-slate-700 text-xs">
-    <input id="rs-art-search" type="text" value="${_rsEscHtml(_rsArtSearch)}" oninput="window._rsSetArtSearch(this.value)" placeholder="🔍 搜尋石名／部位／專屬裝..." class="bg-slate-950 text-slate-100 border border-slate-600 rounded px-2 py-1 text-xs outline-none" style="width:176px;">
-    <div class="flex flex-wrap gap-1">${fBtn('all','全部')}${fBtn('excl','⭐專屬')}${fBtn('under50','<50%')}${fBtn('wpn','武器')}${fBtn('arm','防具')}${fBtn('acc','飾品')}</div>
-    ${tagBadge}
-    <select onchange="window._rsSetArtSort(this.value)" class="bg-slate-800 text-slate-200 border border-slate-600 rounded px-1.5 py-0.5 text-[11px] ml-auto">
-      ${sOpt('pct_desc','效能 高→低')}
-      ${sOpt('pct_asc','效能 低→高')}
-      ${sOpt('star_desc','突破星級優先')}
-    </select>
+  return `<div class="flex flex-col gap-1.5 p-2 rounded bg-slate-900 border border-slate-700 text-xs">
+    <div class="flex flex-wrap items-center gap-1.5">
+      <input id="rs-art-search" type="text" value="${_rsEscHtml(_rsArtSearch)}" oninput="window._rsSetArtSearch(this.value)" onkeydown="if(event.key==='Escape')window._rsResetArtFilters();" placeholder="🔍 搜石名／能力（如破硬皮、爆擊、吸血）" class="flex-1 min-w-0 bg-slate-950 text-slate-100 border border-slate-600 focus:border-cyan-400 rounded px-2 py-1 text-xs outline-none" style="min-width:150px;">
+      <select onchange="window._rsSetArtSort(this.value)" class="bg-slate-800 text-slate-200 border border-slate-600 rounded px-1.5 py-1 text-[11px] shrink-0">
+        ${sOpt('tier_desc','階級 高→低（T4→T1）')}
+        ${sOpt('pct_desc','效能 高→低')}
+        ${sOpt('pct_asc','效能 低→高')}
+        ${sOpt('star_desc','突破星級優先')}
+      </select>
+      ${hasActive ? `<button type="button" onclick="window._rsResetArtFilters()" class="btn px-2 py-1 text-[11px] bg-rose-950 hover:bg-rose-900 border-rose-500/60 text-rose-200 font-bold shrink-0">↺ 重置</button>` : ''}
+    </div>
+    <div class="flex flex-wrap items-center gap-1">
+      <span class="text-[10px] text-slate-400 mr-0.5">階級：</span>${tBtn(0,'全部')}${tBtn(4,'T4')}${tBtn(3,'T3')}${tBtn(2,'T2')}${tBtn(1,'T1')}
+      <span class="text-slate-600 mx-0.5">｜</span>
+      ${fBtn('all','全部')}${fBtn('excl','⭐專屬')}${fBtn('common','✨共通')}${fBtn('full50','50%滿值')}${fBtn('under50','<50%')}${fBtn('starred','★突破')}${hideSlotBtns ? '' : `${fBtn('wpn','武器')}${fBtn('arm','防具')}${fBtn('acc','飾品')}`}
+    </div>
+    ${tagRow}
   </div>`;
 }
 
@@ -3035,7 +3079,7 @@ function _rsRenderArtisanSocketWorkspace(qLower, shards) {
   }).join('');
 
   if (!selH) {
-    return `${lastDiffHtml}${_rsRenderFilterToolbar(true)}<div class="text-xs text-slate-400 p-3 rounded bg-slate-900 border border-slate-700">身上尚未穿戴可開孔的實體武器／防具／飾品。</div>`;
+    return `${lastDiffHtml}${_rsRenderFilterToolbar({ showTags: true, hideSlotBtns: true })}<div class="text-xs text-slate-400 p-3 rounded bg-slate-900 border border-slate-700">身上尚未穿戴可開孔的實體武器／防具／飾品。</div>`;
   }
 
   let e = selH.item;
@@ -3167,8 +3211,15 @@ function _rsRenderArtisanSocketWorkspace(qLower, shards) {
     }).join('') + `</div>`
     : `<div class="text-xs text-slate-400 p-2 rounded bg-slate-950">目前背包沒有符合篩選與裝備條件的遺物石${_rsArtTagFilter ? `（可點上方「✕」清除標籤篩選）` : ''}。</div>`;
 
+  let tagCounts = {};
+  compatAll.forEach(st => {
+    if (typeof rsGetStoneTags === 'function') {
+      rsGetStoneTags(st).forEach(tk => { tagCounts[tk] = (tagCounts[tk] || 0) + 1; });
+    }
+  });
+  let socketToolbarHtml = _rsRenderFilterToolbar({ showTags: true, hideSlotBtns: true, tagCounts });
+
   return `${lastDiffHtml}
-    ${_rsRenderFilterToolbar(true)}
     <div class="flex flex-wrap gap-1.5" style="max-height:110px;overflow-y:auto;">${hostBtns}</div>
     <div class="p-3 rounded-lg bg-slate-900 border border-slate-700">
       <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
@@ -3179,7 +3230,8 @@ function _rsRenderArtisanSocketWorkspace(qLower, shards) {
       ${rwSection}
       ${previewBoxHtml}
       ${overwriteConfirmHtml}
-      <div class="text-xs font-bold text-slate-300 mt-3 mb-1">背包中可鑲嵌遺物石（符合 ${compatSorted.length} / 總相容 ${compatAll.length} 顆${compatSorted.length > 120 ? '，顯示前 120 顆' : ''}｜點列預覽上方詳細增減）：</div>
+      <div class="mt-3">${socketToolbarHtml}</div>
+      <div class="text-xs font-bold text-slate-300 mt-2 mb-1">背包中可鑲嵌遺物石（符合 ${compatSorted.length} / 總相容 ${compatAll.length} 顆${compatSorted.length > 120 ? '，顯示前 120 顆' : ''}｜點列預覽上方詳細增減）：</div>
       ${bagListHtml}
     </div>`;
 }
@@ -3323,7 +3375,7 @@ function _rsRenderArtisanForgeWorkspace(qLower, shards) {
     </div>`;
   }
 
-  return `${_rsRenderFilterToolbar(false)}
+  return `${_rsRenderFilterToolbar({ showTags: true, hideSlotBtns: false })}
     <div class="rs-forge-grid">
       <div class="p-2 rounded-lg bg-slate-900 border border-slate-700">
         <div class="text-[11px] text-slate-400 mb-1.5 font-bold">選擇要洗練的遺物石（符合 ${filtered.length} / 總計 ${allStones.length} 顆${filtered.length > 120 ? '，顯示前 120' : ''}）</div>
@@ -3400,7 +3452,7 @@ function _rsRenderArtisanShardsWorkspace(qLower, autoTh) {
   }).join('') || `<div class="text-xs text-slate-500 p-2">背包目前沒有符合條件之未鑲嵌遺物石。</div>`;
 
   return `${subSwitcher}
-    ${_rsRenderFilterToolbar(false)}
+    ${_rsRenderFilterToolbar({ showTags: true, hideSlotBtns: false })}
     <div class="p-3 rounded bg-slate-900 border border-slate-700 flex flex-wrap items-center justify-between gap-2 text-xs">
       <div>⚙️ 掛機自動分解門檻（掉落會先登錄圖鑑，絕不漏圖鑑）：<select onchange="window._rsSetAutoDismantle(this.value)" class="bg-slate-800 text-cyan-200 border border-slate-600 rounded px-2 py-1 ml-1">${autoOpts}</select></div>
       <div class="flex flex-wrap gap-1.5">
@@ -3540,10 +3592,24 @@ function renderRelicArtisanUI(targetContainer) {
 window._rsSwitchArtisanTab = t => { _rsNpcTab = t || 'socket'; _rsPendingConfirm = null; renderRelicArtisanUI(); };
 window._rsToggleGuide = open => { _rsArtGuideOpen = !!open; };
 window._rsClearArtBanner = () => { _rsArtBanner = null; renderRelicArtisanUI(); };
-window._rsSetArtSearch = v => { _rsArtSearch = v || ''; renderRelicArtisanUI(); };
-window._rsSetArtFilter = f => { _rsArtFilter = f || 'all'; if (_rsArtFilter === 'all') _rsArtTagFilter = null; renderRelicArtisanUI(); };
-window._rsSetArtTagFilter = tag => { _rsArtTagFilter = tag || null; renderRelicArtisanUI(); };
-window._rsSetArtSort = s => { _rsArtSort = s || 'pct_desc'; renderRelicArtisanUI(); };
+window._rsSetArtSearch = v => {
+  _rsArtSearch = v || '';
+  let prev = (typeof document !== 'undefined') ? document.getElementById('rs-art-search') : null;
+  let pos = prev && typeof prev.selectionStart === 'number' ? prev.selectionStart : null;
+  renderRelicArtisanUI();
+  let next = (typeof document !== 'undefined') ? document.getElementById('rs-art-search') : null;
+  if (next && typeof next.focus === 'function') {
+    next.focus();
+    if (pos != null && typeof next.setSelectionRange === 'function') {
+      try { next.setSelectionRange(pos, pos); } catch (e) {}
+    }
+  }
+};
+window._rsSetArtFilter = f => { _rsArtFilter = f || 'all'; renderRelicArtisanUI(); };
+window._rsSetArtTierFilter = t => { let n = Number(t) || 0; _rsArtTierFilter = (_rsArtTierFilter === n && n > 0) ? 0 : n; renderRelicArtisanUI(); };
+window._rsSetArtTagFilter = tag => { _rsArtTagFilter = (!tag || _rsArtTagFilter === tag) ? null : tag; renderRelicArtisanUI(); };
+window._rsSetArtSort = s => { _rsArtSort = s || 'tier_desc'; renderRelicArtisanUI(); };
+window._rsResetArtFilters = () => { _rsArtSearch = ''; _rsArtFilter = 'all'; _rsArtTierFilter = 0; _rsArtTagFilter = null; renderRelicArtisanUI(); };
 window._rsSelectHost = uid => { _rsSelHostUid = uid; _rsReplaceIdx = 0; _rsPreviewStoneUid = null; _rsPendingConfirm = null; renderRelicArtisanUI(); };
 window._rsSelectReplaceIdx = idx => { _rsReplaceIdx = Math.max(0, parseInt(idx, 10) || 0); _rsPendingConfirm = null; renderRelicArtisanUI(); };
 window._rsSelectPreviewStone = uid => { _rsPreviewStoneUid = uid; renderRelicArtisanUI(); };
