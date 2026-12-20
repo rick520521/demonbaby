@@ -72,10 +72,10 @@ let _adenKenUiTab = 'raid';
       mag3: { skn: '黑魔禁言', cd: 100, chance: 0.35, type: 'silence', pbase: 250 }
     };
 
-    // 4. 第 3 關頭目：反王肯恩
+    // 4. 第 3 關頭目：反王肯恩（v4.21a 獨立採用天堂 R spriteId 8817+8818+8819 HD 動畫）
     DB.mobs['ken_raid_ken_1'] = {
       hard: true, boss: true, noAutoTeleport: true, noHpCurve: true, noDmgCurve: true,
-      n: '反王肯恩', img: 'assets/icons/monsters/反王肯恩.png',
+      n: '反王肯恩', animKey: '反王肯恩_逆襲', img: 'assets/icons/monsters/反王肯恩_逆襲.png',
       lv: 88, s: 'L', beh: '主動', race: '人形', e: 'none',
       hp: 135000, ac: -86, dr: 25, mr: 200, exp: 15000, goldMin: 12000, goldMax: 20000,
       atkSpd: 1.35, dmg: [4, 95], db: 195, hit: 94,
@@ -97,7 +97,7 @@ let _adenKenUiTab = 'raid';
 
     DB.mobs['ken_raid_ken_2'] = {
       hard: true, boss: true, shilenAwakened: true, noAutoTeleport: true, noHpCurve: true, noDmgCurve: true,
-      n: '【闇魂】反王肯恩', img: 'assets/icons/monsters/反王肯恩.png',
+      n: '【闇魂】反王肯恩', animKey: '反王肯恩_逆襲', img: 'assets/icons/monsters/反王肯恩_逆襲.png',
       lv: 99, s: 'L', beh: '主動', race: '惡魔', e: 'none',
       hp: 300000, ac: -102, dr: 30, mr: 270, exp: 26000, goldMin: 40000, goldMax: 65000,
       atkSpd: 1.2, dmg: [4, 190], db: 390, hit: 110,
@@ -241,15 +241,19 @@ let _adenKenUiTab = 'raid';
       ['黑騎士隊長・克特', '克特'],
       ['魔導魔女・賽尼斯', '魔女賽尼斯'],
       ['反王肯恩', '反王肯恩'],
+      ['反王肯恩_逆襲', '反王肯恩_逆襲'],
       ['【闇魂】黑騎士隊長・克特', '克特'],
       ['【闇魂】魔女賽尼斯', '魔女賽尼斯'],
-      ['【闇魂】反王肯恩', '反王肯恩']
+      ['【闇魂】反王肯恩', '反王肯恩_逆襲']
     ];
     animEntries.forEach(([name, target]) => {
       if (typeof MOB_ANIM_NAMES !== 'undefined') MOB_ANIM_NAMES.add(name);
       if (typeof MOB_ANIM_SPRITE_SHADOW !== 'undefined') MOB_ANIM_SPRITE_SHADOW.add(name);
       if (typeof MOB_ANIM_ALIAS !== 'undefined' && name !== target) MOB_ANIM_ALIAS[name] = target;
     });
+    if (typeof MOB_ANIM_WEAPON_FX !== 'undefined') {
+      MOB_ANIM_WEAPON_FX.add('反王肯恩_逆襲');
+    }
     if (typeof MOB_PARTY_AOE_SKILLS !== 'undefined') {
       MOB_PARTY_AOE_SKILLS.add('闇冰風暴');
     }
