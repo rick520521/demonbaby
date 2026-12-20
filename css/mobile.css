@@ -2548,26 +2548,57 @@ body.ui-mobile #mobile-tip-sheet.hidden { display: none !important; }
 body.mob-powersave .vfx-particle,
 body.mob-powersave .lr-stage-aura { display: none !important; }
 
-/* 創角大廳手機直排適配 */
+/* 創角大廳手機直排適配（v4.18q：修正 iPhone 15 / iOS WebKit 無法滑動、靈動島遮擋與欄位重疊） */
 body.ui-mobile #creation-panel:not(.hidden) {
-  padding: 8px 8px calc(24px + env(safe-area-inset-bottom, 0px)) !important;
-  overflow-y: auto !important;
-  overflow-x: hidden !important;
-  -webkit-overflow-scrolling: touch;
+  display: block !important;
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
   height: 100dvh !important;
   max-height: 100dvh !important;
+  padding: env(safe-area-inset-top, 0px) 8px calc(28px + env(safe-area-inset-bottom, 0px)) !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  -webkit-overflow-scrolling: touch !important;
+  touch-action: pan-y !important;
+  overscroll-behavior-y: contain !important;
+  box-sizing: border-box !important;
 }
+body.ui-mobile #creation-panel .lr-hall-backdrop {
+  position: fixed !important;
+  inset: 0 !important;
+  pointer-events: none !important;
+}
+body.ui-mobile #creation-panel .lr-top-bar {
+  position: relative !important;
+  height: auto !important;
+  min-height: 46px !important;
+  padding: 8px 10px !important;
+  gap: 8px !important;
+  flex-wrap: wrap !important;
+  box-sizing: border-box !important;
+  touch-action: pan-y !important;
+}
+body.ui-mobile #creation-panel .lr-brand-sub { display: none !important; }
+body.ui-mobile #creation-panel .lr-brand-main { font-size: 15px !important; }
+body.ui-mobile #creation-panel .lr-slot-badge { font-size: 10.5px !important; padding: 2px 7px !important; }
+body.ui-mobile #creation-panel #creation-back-button { padding: 6px 10px !important; font-size: 12px !important; white-space: nowrap !important; touch-action: manipulation !important; }
 body.ui-mobile #creation-panel .lr-main-grid,
 body.ui-mobile #creation-panel .lr-hall-body {
   display: flex !important;
   flex-direction: column !important;
-  flex: 0 0 auto !important;
+  flex: none !important;
+  width: 100% !important;
+  max-width: 100% !important;
   height: auto !important;
   min-height: 0 !important;
+  max-height: none !important;
   overflow: visible !important;
   gap: 12px !important;
-  padding: 8px 4px 20px !important;
-  max-width: 100% !important;
+  padding: 8px 2px 28px !important;
+  box-sizing: border-box !important;
+  touch-action: pan-y !important;
 }
 body.ui-mobile #creation-panel .lr-col,
 body.ui-mobile #creation-panel .lr-left-col,
@@ -2581,6 +2612,7 @@ body.ui-mobile #creation-panel .lr-center-stage {
   flex: 0 0 auto !important;
   overflow: visible !important;
   box-sizing: border-box !important;
+  touch-action: pan-y !important;
 }
 body.ui-mobile #creation-panel .lr-center-stage {
   order: -1 !important;
@@ -2590,13 +2622,21 @@ body.ui-mobile #creation-avatar-stage {
   min-height: 190px !important;
   max-height: 240px !important;
 }
+body.ui-mobile #creation-panel #creation-class-list,
 body.ui-mobile #creation-panel #creation-class-desc-frame,
 body.ui-mobile #creation-panel .lr-live-panel,
-body.ui-mobile #creation-panel .lr-stat-list {
+body.ui-mobile #creation-panel .lr-stat-list,
+body.ui-mobile #creation-panel .lr-footer-actions {
   height: auto !important;
   max-height: none !important;
   overflow: visible !important;
   flex: 0 0 auto !important;
+}
+body.ui-mobile #creation-panel .creation-class-btn,
+body.ui-mobile #creation-panel .creation-gender-btn,
+body.ui-mobile #creation-panel .creation-stat-btn,
+body.ui-mobile #creation-panel #btn-start {
+  touch-action: manipulation !important;
 }
 body.ui-mobile #creation-panel .lr-stat-row {
   grid-template-columns: minmax(96px, auto) 1fr auto 24px !important;
