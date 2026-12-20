@@ -238,7 +238,11 @@ const SPELL_FX = {
     '闇黑波動':       { dir: 'lr_破壞盔甲',     prefix: 'lr', n: 17, fps: 16, blend: 'screen', h: 1.30, ax: 0.50, ay: 0.80 },
     '弱化屬性':       { dir: 'lr_弱化屬性',     prefix: 'lr', n: 13, fps: 16, blend: 'screen', h: 1.15, ax: 0.50, ay: 0.65 },
     '精靈打擊':       { dir: 'lr_精靈打擊',     prefix: 'lr', n: 13, fps: 16, blend: 'screen', h: 1.30, ax: 0.305, ay: 0.74 },
-    '冰霜彗星':       { dir: 'lr_冰霜彗星',     prefix: 'lr', n: 16, fps: 16, blend: 'screen', h: 1.60, ax: 0.389, ay: 0.623 },
+    // ☄️ v4.18m 冰霜彗星＝流星雨冰霜異變版（原 lr_冰霜彗星 誤用屏障護罩球體圖，不改動原圖改複用流星雨＋冰藍濾鏡＋落地寒冰尖刺碎冰爆裂）
+    '冰霜彗星':       { dir: '流星雨',         prefix: '762-0', n: 20, fps: 16, blend: 'screen', h: 1.95, ax: 0.50, ay: 0.88,
+                        filter: 'hue-rotate(160deg) saturate(1.45) brightness(1.16) drop-shadow(0 0 8px rgba(56,189,248,0.65))',
+                        afterBurst: { dir: '寒冰尖刺', prefix: '3687-0', shadowPrefix: '3688-0', n: 12, fps: 16, w: 1.25, ax: 0.366, ay: 0.651, targetVc: 0.90, delay: 185,
+                                      filter: 'saturate(1.25) brightness(1.12) drop-shadow(0 0 6px rgba(125,211,252,0.75))' } },
     '冰之地裂術':     { dir: 'lr_冰之地裂術',   prefix: 'lr', n: 7,  fps: 14, blend: 'screen', h: 1.75, ax: 0.357, ay: 0.652 },
     '治癒逆行':       { dir: 'lr_治癒逆行',     prefix: 'lr', n: 20, fps: 16, blend: 'screen', h: 1.35, ax: 0.316, ay: 0.681 },
     '致命藥水':       { dir: 'lr_致命藥水',     prefix: 'lr', n: 16, fps: 16, blend: 'screen', h: 1.30, ax: 0.379, ay: 0.85 },
@@ -355,13 +359,14 @@ function playSpellFx(skn, mob, caster) {
             top = (ay - fxH * (cfg.ay != null ? cfg.ay : 0.9)) + 'px';
         };
         _computeGeom();
-        let mkImg = (src, extraCls, blend) => {
+        let mkImg = (src, extraCls, blend, filter) => {
             let el = document.createElement('img');
             el.className = 'vfx-spell' + (extraCls ? ' ' + extraCls : '');
             el.dataset.fxkey = fxKey;
             el.src = src;
             el.style.width = fxW + 'px'; el.style.height = fxH + 'px'; el.style.left = left; el.style.top = top;
             if (blend) el.style.mixBlendMode = blend;
+            if (filter) el.style.filter = filter;
             layer.appendChild(el);
             nodes.push(el);
             return el;
@@ -401,11 +406,18 @@ function playSpellFx(skn, mob, caster) {
             return;
         }
         let sEl = shadowFrames ? mkImg(shadowFrames[0].src, 'vfx-spell-shadow', null) : null;   // 🌑 影子層先加(在後·DOM 順序→特效層疊其上)
-        let el = mkImg(first.src, null, cfg.blend);   // 特效層
+        let el = mkImg(first.src, null, cfg.blend, cfg.filter);   // 特效層
         if (_flipX) { el.style.transform = 'scaleX(-1)'; if (sEl) sEl.style.transform = 'scaleX(-1)'; }   // 🎯 v3.7.43 非投射的方向型也支援 4 向左側鏡射（8 向恆 flip=false→此行不作用）
         // 🎇 v2.7.41 多層同步(cfg.layers=額外前綴陣列·同畫布同幾何同幀·如究極光裂術/震裂術 3 spr 同時播)：每層一個 img·全部同 fxW/fxH/left/top/blend·interval 同步推進
         let extraLayers = [];
-        if (cfg.layers) for (let lp of cfg.layers) { let lf = _preloadFxFrames(cfg.dir, lp, cfg.n); extraLayers.push({ el: mkImg(lf[0].src, null, cfg.blend), frames: lf }); }
+        if (cfg.layers) for (let lp of cfg.layers) { let lf = _preloadFxFrames(cfg.dir, lp, cfg.n); extraLayers.push({ el: mkImg(lf[0].src, null, cfg.blend, cfg.filter), frames: lf }); }
+        // ❄️ v4.18m 二段落地爆裂（如冰霜彗星流星雨撞擊瞬間接寒冰尖刺碎冰）：使用當下鎖定座標，目標被秒殺時仍可完整爆出碎冰
+        if (cfg.afterBurst) {
+            let _ab = cfg.afterBurst;
+            let _abAx = ax, _abAy = r.top + r.height * (_ab.targetVc != null ? _ab.targetVc : _vc);
+            let _abRefH = _fxBandRefH(r.height);
+            _vfxTimeout(() => _playFxBurstAt(_ab, _abAx, _abAy, _abRefH, fxKey + '|burst'), _ab.delay || 180);
+        }
         let i = 0;
         timer = setInterval(() => {
             if (!_vfxCleanups.has(cleanup)) return;
@@ -417,6 +429,91 @@ function playSpellFx(skn, mob, caster) {
             extraLayers.forEach(L => { if (L.frames[i]) L.el.src = L.frames[i].src; });
         }, Math.round(1000 / (cfg.fps || 14)));
     } catch (e) { if (cleanup) cleanup(); }
+}
+// ❄️ v4.18m 指定螢幕座標播放二段爆裂特效（供 afterBurst 與範圍碎冰複用；目標在傷害結算中陣亡時仍可完整呈現）
+function _playFxBurstAt(cfg, ax, ay, refH, fxKey) {
+    let cleanup = null;
+    try {
+        if (_vfxMute() || !cfg || !cfg.dir || !cfg.prefix) return;
+        let layer = _vfxLayer();
+        if (layer.childElementCount > 220) return;
+        let frames = _preloadFxFrames(cfg.dir, cfg.prefix, cfg.n || 12);
+        let shadowFrames = cfg.shadowPrefix ? _preloadFxFrames(cfg.dir, cfg.shadowPrefix, cfg.n || 12) : null;
+        let first = frames[0];
+        let _arFallback = !(first.naturalWidth && first.naturalHeight);
+        let ar = _arFallback ? 1.2 : (first.naturalWidth / first.naturalHeight);
+        let fxW, fxH, left, top;
+        let _calc = () => {
+            if (cfg.w != null) { fxW = (refH * SPELL_FX_REF_W_K) * cfg.w; fxH = fxW / ar; }
+            else { fxH = refH * (cfg.h || 1.3); fxW = fxH * ar; }
+            left = (ax - fxW * (cfg.ax != null ? cfg.ax : 0.5)) + 'px';
+            top = (ay - fxH * (cfg.ay != null ? cfg.ay : 0.7)) + 'px';
+        };
+        _calc();
+        let nodes = [], timer = null;
+        cleanup = _vfxTrackCleanup(() => {
+            if (timer !== null) clearInterval(timer);
+            nodes.forEach(el => el.remove());
+        });
+        let mk = (src, cls, blend, filter) => {
+            let el = document.createElement('img');
+            el.className = 'vfx-spell' + (cls ? ' ' + cls : '');
+            if (fxKey) el.dataset.fxkey = fxKey;
+            el.src = src;
+            el.style.width = fxW + 'px'; el.style.height = fxH + 'px'; el.style.left = left; el.style.top = top;
+            if (blend) el.style.mixBlendMode = blend;
+            if (filter) el.style.filter = filter;
+            layer.appendChild(el);
+            nodes.push(el);
+            return el;
+        };
+        let sEl = shadowFrames ? mk(shadowFrames[0].src, 'vfx-spell-shadow', null, null) : null;
+        let el = mk(first.src, null, cfg.blend, cfg.filter);
+        let i = 0;
+        timer = setInterval(() => {
+            if (!_vfxCleanups.has(cleanup)) return;
+            i++;
+            if (i >= (cfg.n || 12) || !el.isConnected) { cleanup(); return; }
+            if (_arFallback && first.naturalWidth && first.naturalHeight) {
+                _arFallback = false;
+                ar = first.naturalWidth / first.naturalHeight;
+                _calc();
+                [el, sEl].forEach(elm => { if (elm) { elm.style.width = fxW + 'px'; elm.style.height = fxH + 'px'; elm.style.left = left; elm.style.top = top; } });
+            }
+            el.src = frames[i].src;
+            if (sEl && shadowFrames[i]) sEl.src = shadowFrames[i].src;
+        }, Math.round(1000 / (cfg.fps || 16)));
+    } catch (e) { if (cleanup) cleanup(); }
+}
+// 捕捉怪物當下螢幕打擊點，供範圍型法術（如冰霜彗星）在秒殺目標後仍可觸發連鎖碎冰
+function playSpellFxBurstOnMob(skn, mob, delayMs, scaleMul) {
+    try {
+        if (_vfxMute() || !mob || typeof SPELL_FX === 'undefined') return;
+        let srcCfg = SPELL_FX[skn];
+        if (!srcCfg || !srcCfg.dir) return;
+        let ml = document.getElementById('mob-list');
+        let slot = ml && ml.querySelector('.mob-target[data-uid="' + mob.uid + '"]');
+        if (!slot) return;
+        let box = slot.querySelector('.mob-img-inner') || slot.querySelector('.mob-img-wrap') || slot;
+        let r = box.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0) return;
+        let _mobImg = box.querySelector('img:not(.mob-anim-shadow):not(.mob-anim-weapon):not(.mob-anim-weapon2)');
+        let _anc = _mobImgAnchor(_mobImg);
+        let _vc = (srcCfg.targetVc != null) ? srcCfg.targetVc : _anc.vc;
+        let ax = r.left + r.width * _anc.hc, ay = r.top + r.height * _vc;
+        let refH = _fxBandRefH(r.height);
+        let prefix = srcCfg.prefix || (srcCfg.dirPrefix ? (srcCfg.dirPrefix + '1') : '');
+        let shadowPrefix = srcCfg.shadowPrefix || (srcCfg.shadowDirPrefix ? (srcCfg.shadowDirPrefix + '1') : null);
+        if (!prefix) return;
+        let bCfg = Object.assign({}, srcCfg, { prefix, shadowPrefix });
+        if (scaleMul && scaleMul !== 1) {
+            if (bCfg.w != null) bCfg.w = bCfg.w * scaleMul;
+            else bCfg.h = (bCfg.h || 1.3) * scaleMul;
+        }
+        let run = () => _playFxBurstAt(bCfg, ax, ay, refH, skn + '|' + mob.uid + '|aoe');
+        if (delayMs > 0) _vfxTimeout(run, delayMs);
+        else run();
+    } catch (e) {}
 }
 // 🙏 v2.7.48 自我增益特效（SELF_FX）：治癒/武器附魔/防禦/屏障等 type buff/heal 技能施放時，於 #battle-view 中央疊播（v3.0.49：玩家變身 sprite 顯示中→改錨定 sprite 身上·否則以戰鬥區為「施法者」錨點）。
 //   掛點＝js/07 castSkill 施放成功且 isSupportSkill(sk)→playSelfFx(sk.n)（未註冊者靜默略過）。cfg：{dir,prefix,n,fps,blend,h=高為戰鬥區高倍數,cx/cy=戰鬥區內錨點比例(預設 0.5/0.62 略偏下=玩家視角)}。

@@ -4752,6 +4752,9 @@ function lrCastPhase9Skill(skId, sk, cost, isFreeCast) {
     player.mp -= cost;
     if (!isFreeCast) player.cds.atkSk = getAutoCastInterval(player, false, player.cds.atkSk);
     if (typeof playSpellFx === 'function') playSpellFx(sk.n, live[0], false);
+    if (typeof playSpellFxBurstOnMob === 'function' && live.length > 1) {
+      live.slice(1, 6).forEach((m, idx) => playSpellFxBurstOnMob('冰裂術', m, 185 + idx * 35, 1.05));
+    }
     let totalHit = 0, killed = 0;
     live.slice().forEach(m => {
       if (m.curHp <= 0 || m._dead) return;
