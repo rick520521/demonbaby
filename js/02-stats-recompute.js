@@ -238,7 +238,7 @@ function recomputeStats() {
 
     d.ac = 10; d.er = 0; d.dr = 0;
     d.meleeDmg = 0; d.meleeHit = 0; d.meleeCrit = 0; d.meleeDmgPct = 0;
-    d.crushDr = 0; d.meleeHaste = 0; d.atkSpdPct = 0;   // 🏺 遺物 第二批：受重擊減傷% / 裝近戰武器攻速% / 通用攻速%
+    d.crushDr = 0; d.meleeHaste = 0; d.atkSpdPct = 0; d.ancAllDmgPct = 0; d.ancIgnoreMrPct = 0;   // 🏺 遺物 第二批：受重擊減傷% / 裝近戰武器攻速% / 通用攻速% ； ✨ v4.19 遠古系最終傷% / 無視MR%
     d.hpRegenFaster = 0; d.noEvade = false;   // 🏺 遺物 第十六批：巨魔的再生戒指（HP恢復間隔縮短秒數）／笨重的鋼鐵石盾（無法迴避）
     d.critDmgLowHp = null;   // 🏺 遺物 第十七批：鬥士的決戰服裝（HP<N 時近爆傷+add）
     d.thornsDmg = 0; d.instakillFull = 0; d.onDmgHeal = null; d.onDmgHealCd = 0; d.onDmgHealName = '';   // 🏺 遺物 第三批：受擊反傷固定值 / 命中滿血怪即死率 / 受擊自癒技能id（onDmgHealCd=冷卻秒數、onDmgHealName=來源名稱）
@@ -548,8 +548,8 @@ function recomputeStats() {
         // 武器祝福/遠古：依規格計入（同時影響遠近距離）
         // 祝福的武器：額外傷害+1、額外魔法點數+2、額外命中+1
         applyBlessStats(d, p.eq.wpn.bless, 'wpn');   // 祝福的/詛咒的
-        // 遠古武器：額外傷害+2、魔法傷害+1
-        applyAncStats(d, p.eq.wpn.anc, 'wpn');   // 遠古系變體能力
+        // 遠古武器：遠古系銘刻 2.0 能力
+        applyAncStats(d, p.eq.wpn.anc, 'wpn', p);   // 遠古系變體能力
         // 🔥 屬性詞綴（v3.0.77 五階制）：額外傷害+N、額外魔法點數+N（N=1/3/5/7/9·ATTR_AFFIX js/08）；一般攻擊轉屬性走 getWpnEle/elementCounterMult
         let _wAtt = getAttrAffix(p.eq.wpn.attr);
         if (_wAtt) { d.extraDmg += _wAtt.dmg; d.extraMp += _wAtt.mp; }
@@ -560,7 +560,7 @@ function recomputeStats() {
 
     // ⚔️ 迅猛雙斧副手武器：祝福/遠古/屬性比照主武器計入 global d（與其他裝備一致疊加；玩家＋傭兵 buildAlly 換身共用本函式）。剋制屬性仍走 getPhysicalDmg 副手揮擊（用 offwpn 自身屬性）
     if (p.eq.offwpn) {
-        applyBlessStats(d, p.eq.offwpn.bless, 'wpn'); applyAncStats(d, p.eq.offwpn.anc, 'wpn');
+        applyBlessStats(d, p.eq.offwpn.bless, 'wpn'); applyAncStats(d, p.eq.offwpn.anc, 'wpn', p);
         let _oAtt = getAttrAffix(p.eq.offwpn.attr);
         if (_oAtt) { d.extraDmg += _oAtt.dmg; d.extraMp += _oAtt.mp; }   // 🔥 副手屬性詞綴：額外傷害/魔法點數
         applyReforgeAffixes(d, p, p.eq.offwpn.reforgeAffixes, p.eq.offwpn);   // 💰 奇岩重鑄詞綴（副手武器；修正舊版遺漏）
@@ -668,7 +668,7 @@ d.mr += (baseMr + bonusMr);
         
         // 祝福的：防具→AC-1、傷害減免+1；飾品→AC-1、MR+1
         applyBlessStats(d, e.bless, (ed.slot==='ring'||ed.slot==='amulet'||ed.slot==='belt'||ed.slot==='ear') ? 'acc' : 'arm');   // 祝福的/詛咒的
-        applyAncStats(d, e.anc, (ed.slot==='ring'||ed.slot==='amulet'||ed.slot==='belt'||ed.slot==='ear') ? 'acc' : 'arm');   // 遠古系變體能力
+        applyAncStats(d, e.anc, (ed.slot==='ring'||ed.slot==='amulet'||ed.slot==='belt'||ed.slot==='ear') ? 'acc' : 'arm', p);   // 遠古系變體能力
         applyReforgeAffixes(d, p, e.reforgeAffixes, e);   // 💰 奇岩重鑄詞綴（防具／飾品；wpn 與 offwpn 已於上方各自處理，此迴圈已排除兩者不會重複計）
         applyRelicAffix(d, e);   // 👑 亞丁城遺物突破（防具／飾品；wpn 與 offwpn 已於上方各自處理）
         // 🔥 v3.0.77 屬性詞綴改版：只能存在於武器（額外傷害/魔法點數，於上方武器區塊計入）；舊防具/飾品屬性詞綴（元素抗性+MR）已廢除並由 loadGame 清除
@@ -1426,6 +1426,7 @@ function bossRelicIgnoreMrPct(p) {
     }
     if (p && p._ancientDemonSet2) pct += 8;   // 🔥 v4.1 古代魔神套裝 2 件：無視魔抗 +8%
     if (p && p.d && p.d.reforgeIgnoreMrPct > 0) pct += p.d.reforgeIgnoreMrPct;   // 💰 v4.4 黑市重鑄「虛空破魔」無視魔抗
+    if (p && p.d && p.d.ancIgnoreMrPct > 0) pct += p.d.ancIgnoreMrPct;           // ✨ v4.19 遠古系「太初」無視魔抗
     if (p && p._polySpellIgnoreMrPct > 0) pct += p._polySpellIgnoreMrPct;   // 🦋 v7.9.15 天堂R 變身無視魔抗
     return Math.min(75, pct);
 }
@@ -1528,6 +1529,7 @@ function bossRelicAllDmgMult(p, target, isMagic) {
         if ((p._eyeLightJudgmentUntil || 0) > _t) mult *= 1.18;
         // 🗼 v4.0 支配之塔神話飾品／娃娃／套裝／傲慢破甲 全傷害與頭目傷害乘算
         let _domAllPct = 0, _domBossPct = 0;
+        if (p && p.d && p.d.ancAllDmgPct > 0) _domAllPct += p.d.ancAllDmgPct;   // ✨ v4.19 遠古系「遠古」最終傷害%
         if (p.eq) {
             for (let _dk in p.eq) {
                 let _de = p.eq[_dk]; if (!_de) continue;

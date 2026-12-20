@@ -1876,9 +1876,9 @@ function buildItemDescHTML(item) {
         let _slot = (d.type === 'wpn') ? 'wpn' : (_acc ? 'acc' : 'arm');
         let _v = (item.anc === true) ? 'ancient' : item.anc;
         let _at;
-        if(_slot === 'wpn')      _at = (_v==='eternal') ? '額外傷害+4' : (_v==='immortal') ? '額外命中+4' : (_v==='primordial') ? '魔法傷害+2' : '額外傷害+2，魔法傷害+1';
-        else if(_slot === 'arm') _at = (_v==='eternal') ? '防禦(AC)-2' : (_v==='immortal') ? '迴避(ER)+2' : (_v==='primordial') ? '魔防(MR)+4' : '傷害減免+2';
-        else                     _at = (_v==='eternal') ? '額外傷害+1，防禦(AC)-1' : (_v==='immortal') ? '額外傷害+1，額外命中+1' : (_v==='primordial') ? '魔防(MR)+2，額外魔法點數+2' : '傷害減免+1，魔防(MR)+1';
+        if(_slot === 'wpn')      _at = (_v==='eternal') ? '額外傷害+12，全爆擊+4%，全爆傷+8%' : (_v==='immortal') ? '額外命中+12，額外傷害+6，攻速+4%' : (_v==='primordial') ? '魔法傷害+8，魔法命中+8，無視MR+5%' : '額外傷害+8，魔法傷害+4，最終傷害+3%';
+        else if(_slot === 'arm') _at = (_v==='eternal') ? '防禦(AC)-4，額外傷害+3，全爆傷+4%' : (_v==='immortal') ? '迴避(ER)+6，傷害減免+3，回血+8' : (_v==='primordial') ? '魔防(MR)+12，魔法傷害+2，MP+100' : '傷害減免+5，防禦(AC)-2，HP+120';
+        else                     _at = (_v==='eternal') ? '額外傷害+4，防禦(AC)-2，全爆傷+4%' : (_v==='immortal') ? '額外傷害+3，額外命中+4，迴避(ER)+3' : (_v==='primordial') ? '魔防(MR)+8，魔法傷害+2，額外魔點+6' : '傷害減免+3，魔防(MR)+5，HP+80';
         desc += `<br><span class="${ancColorClass(item.anc)}">${ancName(item.anc)}：${_at}</span>`;
     }
     let _aff = getAttrAffix(item.attr);

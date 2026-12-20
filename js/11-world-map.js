@@ -1338,11 +1338,144 @@ function doBianUncurse(slotKey) {
     logSys(`碧恩為你的裝備解除了詛咒 → ${getItemFullName(item)}。`);
     let _e = document.getElementById('interaction-content'); if (_e) renderBianAttr(_e);
 }
+let _bianTab = 'attr';   // 'attr'（屬性強化） | 'anc'（遠古銘刻 2.0）
+const _ANC_VARIANTS = ['ancient', 'eternal', 'immortal', 'primordial'];
+const _ANC_SLOT_LABEL = { wpn: '武器', arm: '防具', acc: '飾品' };
+const _ANC_SCROLL_BY_CAT = { wpn: 'new_item_bless_wpn', arm: 'new_item_bless_arm', acc: 'new_item_bless_acc' };
+const _ANC_DESC_SHORT = {
+    wpn: { ancient: '額傷+8 / 魔攻+4 / 最終傷+3%', eternal: '額傷+12 / 全爆+4% / 全爆傷+8%', immortal: '額命+12 / 額傷+6 / 攻速+4%', primordial: '魔攻+8 / 魔命+8 / 無視MR+5%' },
+    arm: { ancient: '減傷+5 / AC-2 / HP+120', eternal: 'AC-4 / 額傷+3 / 全爆傷+4%', immortal: 'ER+6 / 減傷+3 / 回血+8', primordial: 'MR+12 / 魔攻+2 / MP+100' },
+    acc: { ancient: '減傷+3 / MR+5 / HP+80', eternal: '額傷+4 / AC-2 / 全爆傷+4%', immortal: '額傷+3 / 額命+4 / ER+3', primordial: 'MR+8 / 魔攻+2 / 額魔+6' }
+};
+function setBianTab(tab) {
+    _bianTab = (tab === 'anc') ? 'anc' : 'attr';
+    let _e = document.getElementById('interaction-content');
+    if (_e) renderBianAttr(_e);
+}
+function _bianAncCatOf(d) {
+    if (!d || (typeof isRelic === 'function' && isRelic(d))) return null;   // 🔒 遺物裝備使用遺物石，嚴禁遠古銘刻
+    if (d.isArrow || d.slot === 'eye' || d.slot === 'doll' || d.slot === 'totem') return null;
+    if (d.type === 'wpn') return 'wpn';
+    if (d.type === 'arm' || d.type === 'acc') {
+        return (d.slot === 'ring' || d.slot === 'amulet' || d.slot === 'belt' || d.slot === 'ear') ? 'acc' : 'arm';
+    }
+    return null;
+}
+function doBianAncRoll(slotKey) {
+    if (!_itemTransaction) return runItemTransaction('遠古銘刻', () => doBianAncRoll(slotKey));
+    let item = player.eq && player.eq[slotKey];
+    if (!item) { logSys('該欄位沒有裝備。'); return false; }
+    let d = DB.items[item.id];
+    let cat = _bianAncCatOf(d);
+    if (!cat) {
+        logSys('<span class="text-red-400">此裝備無法進行遠古銘刻（遺物裝備使用遺物石系統，禁止銘刻）。</span>');
+        return false;
+    }
+    let scId = _ANC_SCROLL_BY_CAT[cat];
+    let sc = player.inv.find(i => i && i.id === scId && !i.lock && (i.cnt || 0) >= 1);
+    if (!sc) {
+        let sn = (DB.items[scId] && DB.items[scId].n) || scId;
+        logSys(`<span class="text-red-400">缺少 ${sn}（請於高階龍副本取得，或至客盧亞鍛造）。</span>`);
+        return false;
+    }
+    sc.cnt -= 1;
+    if (sc.cnt <= 0) player.inv = player.inv.filter(i => i && i.uid !== sc.uid);
+    let nextAnc = _ANC_VARIANTS[Math.floor(Math.random() * _ANC_VARIANTS.length)];
+    let newCls = ancColorClass(nextAnc), newNm = ancName(nextAnc);
+    if (!item.anc) {
+        item.anc = nextAnc;
+        delete player._pendingAncRoll;
+        logSys(`<span class="text-yellow-300 font-bold">✨ 遠古銘刻成功！</span>碧恩為 ${d.n} 刻上 <span class="${newCls} font-bold">${newNm}</span>（${_ANC_DESC_SHORT[cat][nextAnc]}）。`);
+    } else {
+        player._pendingAncRoll = { slotKey, uid: item.uid, cat, nextAnc };
+        logSys(`<span class="text-amber-300 font-bold">✨ 遠古銘刻完成！</span>洗出 <span class="${newCls} font-bold">${newNm}</span>（${_ANC_DESC_SHORT[cat][nextAnc]}）——請於碧恩視窗選擇「套用新詞綴」或「保留原詞綴」。`);
+    }
+    calcStats(); updateUI(); renderTabs(true); saveGame();
+    let _e = document.getElementById('interaction-content'); if (_e) renderBianAttr(_e);
+    return true;
+}
+function doBianAncApply() {
+    let pend = player._pendingAncRoll;
+    if (!pend) return false;
+    let item = player.eq && player.eq[pend.slotKey];
+    if (!item || item.uid !== pend.uid) { delete player._pendingAncRoll; return false; }
+    let d = DB.items[item.id];
+    if (!_bianAncCatOf(d)) { delete player._pendingAncRoll; return false; }
+    item.anc = pend.nextAnc;
+    delete player._pendingAncRoll;
+    logSys(`<span class="text-emerald-300 font-bold">已套用新遠古詞綴！</span>${getItemFullName(item)}（${_ANC_DESC_SHORT[pend.cat][pend.nextAnc]}）。`);
+    calcStats(); updateUI(); renderTabs(true); saveGame();
+    let _e = document.getElementById('interaction-content'); if (_e) renderBianAttr(_e);
+    return true;
+}
+function doBianAncDiscard() {
+    if (!player._pendingAncRoll) return false;
+    delete player._pendingAncRoll;
+    logSys('<span class="text-slate-400">已保留原遠古詞綴，放棄本次新結果。</span>');
+    let _e = document.getElementById('interaction-content'); if (_e) renderBianAttr(_e);
+    return true;
+}
 function renderBianAttr(el) {
+    let cnt = id => { let sum = 0; (player.inv || []).forEach(i => { if (i && i.id === id && !i.lock) sum += (i.cnt || 0); }); return sum; };
+    let isAncTab = (_bianTab === 'anc');
+    let tabBar = `<div class="flex gap-2 mb-2 pb-2 border-b border-slate-700">
+        <button class="btn text-sm font-bold py-1.5 px-4 ${!isAncTab ? 'bg-amber-700 border-amber-400 text-white' : 'bg-slate-800 border-slate-600 text-slate-300'}" onclick="setBianTab('attr')">🔥 屬性強化</button>
+        <button class="btn text-sm font-bold py-1.5 px-4 ${isAncTab ? 'bg-purple-700 border-purple-400 text-white' : 'bg-slate-800 border-slate-600 text-slate-300'}" onclick="setBianTab('anc')">✨ 遠古銘刻 2.0</button>
+    </div>`;
+    if (isAncTab) {
+        let pend = player._pendingAncRoll;
+        let pendValid = !!(pend && player.eq && player.eq[pend.slotKey] && player.eq[pend.slotKey].uid === pend.uid);
+        if (!pendValid && pend) delete player._pendingAncRoll;
+        let slotOrder = Object.keys(player.eq || {}).filter(k => player.eq[k] && _bianAncCatOf(DB.items[player.eq[k].id]));
+        let ancRows = slotOrder.length ? slotOrder.map(k => {
+            let it = player.eq[k], d = DB.items[it.id], cat = _bianAncCatOf(d);
+            let scId = _ANC_SCROLL_BY_CAT[cat], have = cnt(scId);
+            let curV = it.anc ? (it.anc === true ? 'ancient' : it.anc) : null;
+            let curHtml = curV
+                ? `<span class="${ancColorClass(it.anc)} font-bold">${ancName(it.anc)}</span>（${_ANC_DESC_SHORT[cat][curV] || ''}）`
+                : '<span class="text-slate-500">無遠古詞綴</span>';
+            let isPend = pendValid && pend.slotKey === k;
+            let pendHtml = isPend
+                ? `<div class="mt-1 p-2 rounded bg-purple-950/70 border border-purple-500/60 flex items-center justify-between gap-2 flex-wrap">
+                    <span class="text-xs text-purple-100">新結果：<b class="${ancColorClass(pend.nextAnc)}">${ancName(pend.nextAnc)}</b>（${_ANC_DESC_SHORT[cat][pend.nextAnc]}）</span>
+                    <div class="flex gap-1.5">
+                        <button class="btn py-1 px-2.5 text-xs font-bold bg-emerald-700 border-emerald-400" onclick="doBianAncApply()">套用新詞綴</button>
+                        <button class="btn py-1 px-2.5 text-xs font-bold bg-slate-700 border-slate-500" onclick="doBianAncDiscard()">保留原詞綴</button>
+                    </div>
+                  </div>`
+                : '';
+            let btn = have > 0
+                ? `<button class="btn py-1 px-3 text-xs font-bold shrink-0 bg-purple-800 hover:bg-purple-700 border-purple-400 text-purple-100" onclick="doBianAncRoll('${k}')">銘刻${_ANC_SLOT_LABEL[cat]} (${have})</button>`
+                : `<button class="btn py-1 px-3 text-xs font-bold shrink-0 bg-slate-700 border-slate-600 text-slate-500 cursor-not-allowed" disabled>缺少卷軸 (0)</button>`;
+            return `<div class="bg-slate-800/70 border border-slate-600 rounded p-2 text-xs">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                        <div class="truncate font-bold text-sm">${getItemFullName(it)} <span class="text-slate-400 text-xs font-normal">[${_ANC_SLOT_LABEL[cat]}]</span></div>
+                        <div class="text-slate-300 mt-0.5">目前：${curHtml}</div>
+                    </div>
+                    ${btn}
+                </div>
+                ${pendHtml}
+            </div>`;
+        }).join('') : `<div class="text-slate-400 text-xs text-center py-4 bg-slate-800/50 rounded border border-slate-700">目前身上沒有可銘刻的非遺物武器／防具／飾品。</div>`;
+        el.innerHTML = `<div class="flex flex-col gap-2 p-1">
+            ${tabBar}
+            <div class="text-slate-300 text-xs leading-relaxed">
+                碧恩：使用<b>遠古銘刻卷軸</b>可隨機銘刻 <b class="c-ancient">遠古</b>／<b class="c-eternal">永恆</b>／<b class="c-immortal">不朽</b>／<b class="c-primordial">太初</b>（各 25%）。
+                <b>不爆裝、不降強化、不洗掉祝福與屬性</b>；已有詞綴時可自行決定套用或保留。<br>
+                <span class="text-rose-300 font-bold">⚠️ 遺物裝備使用遺物石系統，禁止遠古銘刻（已自動排除）。</span>
+            </div>
+            <div class="text-xs text-slate-300 bg-slate-900/70 border border-slate-700 rounded p-2">
+                持有卷軸：武器 <b class="text-purple-300">${cnt('new_item_bless_wpn')}</b> ｜ 防具 <b class="text-purple-300">${cnt('new_item_bless_arm')}</b> ｜ 飾品 <b class="text-purple-300">${cnt('new_item_bless_acc')}</b>
+                <span class="text-slate-400 ml-2">（來源：四龍／闇龍／光龍副本最終王掉落 ＋ 威頓村「客盧亞」鍛造）</span>
+            </div>
+            ${ancRows}
+        </div>`;
+        return;
+    }
     // 只列出 裝備中武器 與 副手武器（戰士雙持時才有 offwpn）
     let slots = [{ k: 'wpn', n: '武器' }];
     if (player.eq && player.eq.offwpn) slots.push({ k: 'offwpn', n: '副手武器' });
-    let cnt = id => { let it = player.inv.find(i => i.id === id); return it ? it.cnt : 0; };
     let rows = slots.map(sl => {
         let it = player.eq[sl.k];
         let name = it ? getItemFullName(it) : '<span class="text-slate-500">（未裝備）</span>';
@@ -1370,6 +1503,7 @@ function renderBianAttr(el) {
     }).join('');
     el.innerHTML = `
         <div class="flex flex-col gap-2 p-1">
+            ${tabBar}
             <div class="text-slate-300 text-sm leading-relaxed">碧恩：我能將四大元素之力銘刻於你手中的武器。屬性提升成功率為 <b>7%</b>；第5階使用同屬性卷軸附加／重抽魔法的成功率為 <b>1%</b>。失敗僅消耗卷軸，武器不會消失。</div>
             <div class="text-xs text-slate-400">無屬性成功→第1階；同屬性成功→提升1階（最高5階）；<b>不同屬性成功→變成該屬性第1階</b>。衝第4階需武器+10以上、第5階需+11以上（<b>無法強化的武器如古老的劍／古老的巨劍免此門檻</b>）。第1~5階：額外傷害/額外魔法點數 +1/+3/+5/+7/+9，一般攻擊轉為該屬性。</div>
             <div class="text-xs text-slate-400">只有本身沒有攻擊／命中觸發技能的非遺物武器可附加魔法；成功時從該屬性5種魔法中抽選。同技能升1星並使觸發率乘上星數，最高3星；抽到不同技能則改為新技能1星。</div>

@@ -544,24 +544,24 @@ function applyBlessStats(d, bless, slot) {   // slot: 'wpn' | 'arm' | 'acc'；�
     else if (slot === 'arm') { d.ac -= sg*1; d.dr += sg*1; }                              // 防具：AC(祝-1/詛+1)、傷害減免
     else { d.ac -= sg*1; d.mr += sg*1; }                                                  // 飾品：AC、MR
 }
-function applyAncStats(d, anc, slot) {   // slot: 'wpn' | 'arm' | 'acc'
+function applyAncStats(d, anc, slot, p) {   // slot: 'wpn' | 'arm' | 'acc'；v4.19 遠古系銘刻 2.0（舊存檔自動同步升級）
     if (!anc) return;
     let v = (anc === true) ? 'ancient' : anc;
     if (slot === 'wpn') {
-        if (v === 'ancient') { d.extraDmg += 2; d.magicDmg += 1; }
-        else if (v === 'eternal') d.extraDmg += 4;
-        else if (v === 'immortal') d.extraHit += 4;
-        else if (v === 'primordial') d.magicDmg += 2;
+        if (v === 'ancient') { d.extraDmg += 8; d.magicDmg += 4; d.ancAllDmgPct = (d.ancAllDmgPct || 0) + 3; }
+        else if (v === 'eternal') { d.extraDmg += 12; d.meleeCrit += 4; d.rangedCrit += 4; d.magicCrit += 4; d.meleeCritDmg += 8; d.rangedCritDmg += 8; d.magicCritDmg += 8; }
+        else if (v === 'immortal') { d.extraHit += 12; d.extraDmg += 6; d.atkSpdPct = (d.atkSpdPct || 0) + 4; }
+        else if (v === 'primordial') { d.magicDmg += 8; d.magicHit += 8; d.ancIgnoreMrPct = (d.ancIgnoreMrPct || 0) + 5; }
     } else if (slot === 'arm') {
-        if (v === 'ancient') d.dr += 2;
-        else if (v === 'eternal') d.ac -= 2;
-        else if (v === 'immortal') d.er += 2;
-        else if (v === 'primordial') d.mr += 4;
+        if (v === 'ancient') { d.dr += 5; d.ac -= 2; if (p) p.mhp += 120; }
+        else if (v === 'eternal') { d.ac -= 4; d.extraDmg += 3; d.meleeCritDmg += 4; d.rangedCritDmg += 4; d.magicCritDmg += 4; }
+        else if (v === 'immortal') { d.er += 6; d.dr += 3; d.hpR += 8; }
+        else if (v === 'primordial') { d.mr += 12; d.magicDmg += 2; if (p) p.mmp += 100; }
     } else {
-        if (v === 'ancient') { d.dr += 1; d.mr += 1; }
-        else if (v === 'eternal') { d.extraDmg += 1; d.ac -= 1; }
-        else if (v === 'immortal') { d.extraDmg += 1; d.extraHit += 1; }
-        else if (v === 'primordial') { d.mr += 2; d.extraMp += 2; }
+        if (v === 'ancient') { d.dr += 3; d.mr += 5; if (p) p.mhp += 80; }
+        else if (v === 'eternal') { d.extraDmg += 4; d.ac -= 2; d.meleeCritDmg += 4; d.rangedCritDmg += 4; d.magicCritDmg += 4; }
+        else if (v === 'immortal') { d.extraDmg += 3; d.extraHit += 4; d.er += 3; }
+        else if (v === 'primordial') { d.mr += 8; d.magicDmg += 2; d.extraMp += 6; }
     }
 }
 function getItemFullName(item) {

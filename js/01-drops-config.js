@@ -2182,7 +2182,8 @@ Object.assign(MOB_DROPS, {
         ['wpn_siruge', 50], ['wpn_dual_silver', 3], ['wpn_dual_abyss', 3], ['wpn_crimson_spear', 3],
         ['wpn_claw_silver', 3], ['wpn_claw_abyss', 3], ['wpn_32', 3], ['wpn_crimson_xbow', 3],
         ['clk_pride_earth', 10], ['arm_88', 3], ['acc_122', 10], ['acc_121', 10],
-        ['rng_earth', 10], ['blt_body', 10], ['acc_131', 10], ['acc_130', 10]
+        ['rng_earth', 10], ['blt_body', 10], ['acc_131', 10], ['acc_130', 10],
+        ['new_item_bless_wpn', 3], ['new_item_bless_arm', 3], ['new_item_bless_acc', 3]
     ],
     // 🌊 v3.9 侵蝕的法利昂巢穴掉落
     '深海螯蟹':         [['new_item_190', 0.001]],
@@ -2203,7 +2204,8 @@ Object.assign(MOB_DROPS, {
         ['wpn_siruge', 50], ['wpn_dual_silver', 3], ['wpn_dual_abyss', 3], ['wpn_crimson_spear', 3],
         ['wpn_claw_silver', 3], ['wpn_claw_abyss', 3], ['wpn_32', 3], ['wpn_crimson_xbow', 3],
         ['clk_pride_water', 10], ['arm_88', 3], ['acc_122', 10], ['acc_121', 10],
-        ['rng_water', 10], ['blt_body', 10], ['acc_131', 10], ['acc_130', 10]
+        ['rng_water', 10], ['blt_body', 10], ['acc_131', 10], ['acc_130', 10],
+        ['new_item_bless_wpn', 3], ['new_item_bless_arm', 3], ['new_item_bless_acc', 3]
     ],
     // 🌪️ v3.9 侵蝕的林德拜爾巢穴掉落
     '暴風幼龍':         [['new_item_193', 0.001]],
@@ -2223,7 +2225,8 @@ Object.assign(MOB_DROPS, {
         ['wpn_siruge', 50], ['wpn_dual_silver', 3], ['wpn_dual_abyss', 3], ['wpn_crimson_spear', 3],
         ['wpn_claw_silver', 3], ['wpn_claw_abyss', 3], ['wpn_32', 3], ['wpn_crimson_xbow', 3],
         ['clk_pride_wind', 10], ['arm_88', 3], ['acc_122', 10], ['acc_121', 10],
-        ['rng_wind', 10], ['blt_body', 10], ['acc_131', 10], ['acc_130', 10]
+        ['rng_wind', 10], ['blt_body', 10], ['acc_131', 10], ['acc_130', 10],
+        ['new_item_bless_wpn', 3], ['new_item_bless_arm', 3], ['new_item_bless_acc', 3]
     ],
     // 🔥 v3.9 侵蝕的巴拉卡斯巢穴掉落
     '熔岩獵犬':         [['new_item_192', 0.001]],
@@ -2243,7 +2246,8 @@ Object.assign(MOB_DROPS, {
         ['wpn_siruge', 50], ['wpn_dual_silver', 3], ['wpn_dual_abyss', 3], ['wpn_crimson_spear', 3],
         ['wpn_claw_silver', 3], ['wpn_claw_abyss', 3], ['wpn_32', 3], ['wpn_crimson_xbow', 3],
         ['clk_pride_fire', 10], ['arm_88', 3], ['acc_122', 10], ['acc_121', 10],
-        ['rng_fire', 10], ['blt_body', 10], ['acc_131', 10], ['acc_130', 10]
+        ['rng_fire', 10], ['blt_body', 10], ['acc_131', 10], ['acc_130', 10],
+        ['new_item_bless_wpn', 3], ['new_item_bless_arm', 3], ['new_item_bless_acc', 3]
     ],
     // 🌑 v3.9.5 闇龍副本：哈爾巴斯的藏身處掉落（依席琳×3／瘋狂席琳×5／隊伍倍率平衡）
     '闇龍親衛兵':         [['mat_halpas_scale', 0.08], ['mat_halpas_essence', 0.05]],
@@ -2259,7 +2263,8 @@ Object.assign(MOB_DROPS, {
         ['mat_halpas_obsession', 4], ['mat_halpas_badge', 4], ['mat_halpas_heart', 2.5],
         ['mat_blackmithril_plate', 10], ['scroll_weapon_b', 3], ['scroll_armor_b', 3], ['scroll_acc', 50],
         ['totem_halpas', 1.0], ['doll_哈爾巴斯', 0.08],
-        ['wpn_mythic_grankain', 0.03], ['wpn_mythic_shilen', 0.03], ['wpn_mythic_dantes', 0.03], ['wpn_mythic_theia', 0.03]
+        ['wpn_mythic_grankain', 0.03], ['wpn_mythic_shilen', 0.03], ['wpn_mythic_dantes', 0.03], ['wpn_mythic_theia', 0.03],
+        ['new_item_bless_wpn', 6], ['new_item_bless_arm', 6], ['new_item_bless_acc', 6]
     ],
     // ✨ v3.9.5 光龍淨化副本：奧拉奇里亞的淨化掉落
     '受污染的光之眷屬': [['mat_aurakia_scale', 0.08], ['mat_aurakia_essence', 0.05]],
@@ -2275,7 +2280,8 @@ Object.assign(MOB_DROPS, {
         ['mat_aurakia_badge', 4], ['mat_aurakia_soul', 2.5],
         ['mat_blackmithril_plate', 10], ['scroll_weapon_b', 3], ['scroll_armor_b', 3], ['scroll_acc', 50],
         ['armguard_aurakia', 1.0], ['doll_奧拉奇里亞', 0.08],
-        ['wpn_mythic_einhasad', 0.03], ['wpn_mythic_aurakia', 0.03], ['wpn_mythic_sayha', 0.03], ['wpn_mythic_eva', 0.03]
+        ['wpn_mythic_einhasad', 0.03], ['wpn_mythic_aurakia', 0.03], ['wpn_mythic_sayha', 0.03], ['wpn_mythic_eva', 0.03],
+        ['new_item_bless_wpn', 6], ['new_item_bless_arm', 6], ['new_item_bless_acc', 6]
     ]
 });
 // 🐉🏅🌟 四龍武器 (8) / 傳說武器補齊 (6) / 神話武器 (10) 頭目掉落表（因應席琳×3／瘋狂席琳×5／組隊倍率下調直掉率，以材料強化＋鍛造為主軸）

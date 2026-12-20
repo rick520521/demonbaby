@@ -1833,9 +1833,9 @@ const DB = {
         "scroll_attr_water": { n: "水之武器強化卷軸", type: "misc", p: 100000, c: "c-attr-wa3", noUse: true, gachaWeight: 0, d: "封存伊娃潮汐的卷軸，可交由象牙塔的碧恩嘗試將水之力灌入武器。" },
         "scroll_attr_wind":  { n: "風之武器強化卷軸", type: "misc", p: 100000, c: "c-attr-wi3", noUse: true, gachaWeight: 0, d: "封存沙哈疾風的卷軸，可交由象牙塔的碧恩嘗試將風之力灌入武器。" },
         "scroll_attr_earth": { n: "地之武器強化卷軸", type: "misc", p: 100000, c: "c-attr-ea3", noUse: true, gachaWeight: 0, d: "封存馬普勒大地之力的卷軸，可交由象牙塔的碧恩嘗試將地之力灌入武器。" },
-        "new_item_bless_wpn": { n: "賦予武器祝福卷軸", type: "misc", p: 0, c: "text-purple-300", d: "舊時代的祝福卷軸（祝福裝備功能已由『賦予屬性』取代，此卷軸已無用途）。", isAnc: true, noUse: true, gachaWeight: 0 },   // 🔥 v3.0.77 停用（碧恩改賦予屬性·克里斯特移除）
-        "new_item_bless_arm": { n: "賦予盔甲祝福卷軸", type: "misc", p: 0, c: "text-purple-300", d: "舊時代的祝福卷軸（祝福裝備功能已由『賦予屬性』取代，此卷軸已無用途）。", isAnc: true, noUse: true, gachaWeight: 0 },
-        "new_item_bless_acc": { n: "賦予飾品祝福卷軸", type: "misc", p: 0, c: "text-purple-300", d: "舊時代的祝福卷軸（祝福裝備功能已由『賦予屬性』取代，此卷軸已無用途）。", isAnc: true, noUse: true, gachaWeight: 0 },
+        "new_item_bless_wpn": { n: "遠古銘刻卷軸（武器）", type: "misc", p: 150000, c: "text-purple-300", img: "assets/icons/items/賦予武器祝福卷軸.png", d: "於象牙塔『碧恩』處對已裝備之【非遺物】武器隨機銘刻「遠古／永恆／不朽／太初」詞綴（失敗不爆裝、不降強化、不洗掉祝福與屬性，已有詞綴時可選擇保留或覆蓋）。", isAnc: true, noUse: true, noJunk: true, gachaWeight: 0 },
+        "new_item_bless_arm": { n: "遠古銘刻卷軸（防具）", type: "misc", p: 150000, c: "text-purple-300", img: "assets/icons/items/賦予盔甲祝福卷軸.png", d: "於象牙塔『碧恩』處對已裝備之【非遺物】防具隨機銘刻「遠古／永恆／不朽／太初」詞綴（失敗不爆裝、不降強化、不洗掉祝福，已有詞綴時可選擇保留或覆蓋）。", isAnc: true, noUse: true, noJunk: true, gachaWeight: 0 },
+        "new_item_bless_acc": { n: "遠古銘刻卷軸（飾品）", type: "misc", p: 150000, c: "text-purple-300", img: "assets/icons/items/賦予飾品祝福卷軸.png", d: "於象牙塔『碧恩』處對已裝備之【非遺物】飾品隨機銘刻「遠古／永恆／不朽／太初」詞綴（失敗不爆裝、不降強化、不洗掉祝福，已有詞綴時可選擇保留或覆蓋）。", isAnc: true, noUse: true, noJunk: true, gachaWeight: 0 },
         "new_item_uncurse": { n: "解除詛咒的卷軸", type: "misc", p: 0, c: "text-cyan-200", d: "於象牙塔『碧恩』處用來移除裝備的詛咒（無法直接使用；沒有卷軸時碧恩也可收費 100 萬金幣解除）。", noUse: true, gachaWeight: 0 },
         // 🚫 v3.2.17「肉 new_item_143」已隨舊項圈夥伴系統移除（誘捕改用 漂浮之眼肉 等專屬誘捕道具）
         "new_item_144": { n: "夏洛伯之爪", p: 1, c: "text-blue-300", gachaWeight: 0 },   // 🔧 試煉材料統一藍色
@@ -3326,7 +3326,7 @@ const DB = {
                 { id: "npc_taras", n: "塔拉斯", title: "試煉", type: "quest", d: "鑽研亡者學識的塔拉斯。主持法師的 30、45 級試煉：達等級後接取任務，收集不死族遺物，一次完成領取全部獎勵。" },
                 { id: "npc_tas", n: "塔斯", title: "製作", type: "craft", d: "煉藥師塔斯能將純白之力調和成各色靈藥。以 3 個純白的萬能藥，製作任一屬性的萬能藥。" },
                 { id: "npc_bayes", n: "巴耶斯", title: "魔法商人", type: "shop", d: "博覽群書的巴耶斯，書架上盡是深奧的咒文。販售各種高階魔法書。" },
-                { id: "npc_bian", n: "碧恩", title: "賦予屬性", type: "bless", d: "屬性強化師碧恩，能將四大元素之力銘刻於武器。使用屬性強化卷軸為裝備中的武器（與副手武器）賦予或提升屬性（成功率 7%，失敗僅消耗卷軸）。" },
+                { id: "npc_bian", n: "碧恩", title: "屬性・銘刻", type: "bless", d: "屬性強化師碧恩，能將四大元素之力銘刻於武器（成功率 7%），並提供【遠古銘刻 2.0】安全洗鍊非遺物武器／防具／飾品的遠古、永恆、不朽、太初詞綴（遺物裝備禁止銘刻）。" },
                 { id: "npc_digallatin", n: "迪嘉勒廷", title: "試煉", type: "quest", d: "嚴苛的試煉主持者迪嘉勒廷，只認可真正的強者。主持騎士、妖精、法師與王族的 50 級試煉（需等級 50 接取；完成階段任務後開啟魔族神殿）。" },
                 { id: "npc_dytite", n: "迪泰特", title: "解除封印", type: "craft", d: "通曉古法的迪泰特，能讀懂被歲月遺忘的封印。以古代的卷軸解除被遺忘裝備的封印，還原成古老的武器與防具。" },
                 { id: "npc_mystic_mage", n: "神秘的魔法師", title: "魔杖改造", type: "craft", d: "不願透露姓名的魔法師，擅長以鋼鐵重鑄法器。以 +7 以上的瑪那魔杖或力量魔法杖，加上魔法寶石與金屬塊，鍛造出鋼鐵瑪那魔杖（成品為 +0）。" }
