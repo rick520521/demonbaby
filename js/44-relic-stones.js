@@ -1,0 +1,4272 @@
+// =========================================================================
+// js/44-relic-stones.js — 💎 全裝備「遺物石」RO 鑲嵌、分解、雙軌洗練與舊裝神話昇華系統 (v7.0)
+//   1. 將全遊戲 374 件裝備型遺物（武器 158 + 防具 168 + 飾品 48）全面轉型為「遺物石」
+//      (排除 3 件無限箭筒、2 件寵物裝、4 顆寵物蛋、2 種突破材料)
+//   2. 統一更名去除裝備名歧義，完整保留原 itemId 與原圖示路徑 (0 破圖、0 存檔不相容)
+//   3. 22+ 組「專屬限定遺物石」綁定既有實體舊裝備，鑲嵌觸發【古物昇華・神話共鳴】拉齊神話白值
+//   4. 掉落隨機效能 10%~50%（加權品質曲線），4 類縮放（數值/機率/倍率/布林質變）
+//      ＋ 種族增傷 %(10 大族群歸類)、屬性增傷 %(火水風地)、基礎六圍補強
+//   5. 裝備孔數：一般/稀有 1 孔、英雄/傳說 2 孔、神話 3 孔（單裝同名不可重複、副手折半、爆裝退石）
+//   6. 奇岩 NPC【遺物工匠 · 歐林】：鑲嵌／免費覆蓋／付費安全拆石、分解＋批次＋掛機自動分解、
+//      雙軌洗練（① 重骰保留/套用二選一＋10/25 次保底、② 定向精鑄 +2~+5% 直達 50%）
+//   7. 亞丁城遺物突破平滑轉型：50% 滿值遺物石可突破至 ★55% / ★★62% / ★★★70%
+// =========================================================================
+'use strict';
+
+const RELIC_SHARD_ID = 'item_relic_shard';
+
+// 10 大怪物種族族群對照表（涵蓋 DB.mobs 70+ 細分 race）
+const RELIC_RACE_GROUPS = {
+  undead:  { label: '不死族',   races: new Set(['不死','殭屍','吸血鬼','巫妖','死神','靈魂']) },
+  demon:   { label: '惡魔族',   races: new Set(['惡魔','思克巴','地獄犬','異界生物']) },
+  dragon:  { label: '龍族',     races: new Set(['龍','飛龍','龍龜']) },
+  element: { label: '元素魔物', races: new Set(['元素','魔法生物','高崙','鬼火','地靈','史萊姆']) },
+  beast:   { label: '野獸水生', races: new Set(['動物','野獸','狼人','水生','飛禽','魔狼','鯊魚','獨角獸','螃蟹','寄居蟹','鮟鱇','海星','人魚','奇美拉','哈維','格利芬','亞力安','邪惡蜥蜴','安特']) },
+  insect:  { label: '昆蟲蜘蛛', races: new Set(['昆蟲','蜘蛛','毒蠍','螞蟻','蜈蚣']) },
+  demihum: { label: '亞人妖魔', races: new Set(['妖魔','巨人','亞人','歐姆','蜥蜴人','食人妖精','牛人','哥布林','侏儒','歐吉','鼠人','多羅','強盜','安普','潘','雪怪','變形怪','爆彈花','蘑菇']) },
+  rasta:   { label: '暗精拉巴', races: new Set(['拉斯塔巴德','黑暗妖精','黑暗精靈','黑騎士','長老','四色','長者','黑暗棲林者']) },
+  thebes:  { label: '神殿古衛', races: new Set(['底比斯','提卡爾','墳墓守護者','卡司特','阿西塔基奧']) },
+  yokai:   { label: '日出妖怪', races: new Set(['妖怪','梅杜莎','蛇女']) }
+};
+
+const RELIC_ELE_LABELS = { fire: '火屬性', water: '水屬性', wind: '風屬性', earth: '地屬性' };
+const RELIC_SLOT_LABELS = {
+  wpn: '武器', helm: '頭盔', tshirt: '內衣', armor: '盔甲', cloak: '斗篷',
+  gloves: '手套', boots: '長靴', shin: '脛甲', shield: '盾牌／臂甲',
+  amulet: '項鍊', ear: '耳環', ring: '戒指', belt: '腰帶'
+};
+
+// 亞丁極限突破效能對照（已達 50% 滿值之遺物石可再突破）
+const RELIC_STONE_STAR_PCTS = [50, 55, 62, 70];
+
+// 品質色階（10%~50%＋亞丁突破星級）
+function rsQualityMeta(pct, star) {
+  let st = Number(star) || 0;
+  if (st >= 3) return { tier: 'mythic', label: '神話覺醒', color: '#fb7185', border: '#f43f5e', bg: 'rgba(136,19,55,.45)' };
+  if (st >= 1) return { tier: 'awaken', label: '突破覺醒', color: '#fbbf24', border: '#f59e0b', bg: 'rgba(120,53,15,.45)' };
+  let p = Number(pct) || 10;
+  if (p >= 48) return { tier: 'perfect', label: '完美', color: '#facc15', border: '#eab308', bg: 'rgba(113,63,18,.42)' };
+  if (p >= 43) return { tier: 'epic',    label: '史詩', color: '#c084fc', border: '#a855f7', bg: 'rgba(88,28,135,.40)' };
+  if (p >= 35) return { tier: 'rare',    label: '稀有', color: '#60a5fa', border: '#3b82f6', bg: 'rgba(30,58,138,.40)' };
+  if (p >= 25) return { tier: 'good',    label: '精良', color: '#4ade80', border: '#22c55e', bg: 'rgba(20,83,45,.38)' };
+  return { tier: 'common', label: '普通', color: '#cbd5e1', border: '#64748b', bg: 'rgba(30,41,59,.45)' };
+}
+
+const RELIC_TIER_META = {
+  1: { tier: 1, tag: 'T1', label: 'T1 一般', short: '一般', color: '#cbd5e1', border: 'rgba(148,163,184,0.65)', bg: 'rgba(30,41,59,0.82)' },
+  2: { tier: 2, tag: 'T2', label: 'T2 高級', short: '高級', color: '#4ade80', border: 'rgba(34,197,94,0.75)',  bg: 'rgba(20,83,45,0.58)' },
+  3: { tier: 3, tag: 'T3', label: 'T3 稀有', short: '稀有', color: '#60a5fa', border: 'rgba(59,130,246,0.80)', bg: 'rgba(30,58,138,0.58)' },
+  4: { tier: 4, tag: 'T4', label: 'T4 傳說', short: '傳說', color: '#c084fc', border: 'rgba(168,85,247,0.85)', bg: 'rgba(88,28,135,0.62)' }
+};
+
+function rsTierMeta(tier) {
+  let t = Number(tier) || 1;
+  if (t >= 4) return RELIC_TIER_META[4];
+  if (t === 3) return RELIC_TIER_META[3];
+  if (t === 2) return RELIC_TIER_META[2];
+  return RELIC_TIER_META[1];
+}
+
+function rsGetStoneFrameClass(stoneInst) {
+  if (!stoneInst) return '';
+  let qm = rsQualityMeta(stoneInst.relicPowerPct || 10, stoneInst.relicStar || 0);
+  return `rs-stone-frame rs-stone-frame-${qm.tier || 'common'}`;
+}
+
+function _rsTierBadgeHtml(tier, verbose) {
+  let tm = rsTierMeta(tier);
+  return `<span class="rs-tier-badge" style="color:${tm.color};border-color:${tm.border};background:${tm.bg};">${verbose ? tm.label : tm.tag}</span>`;
+}
+
+// 專屬限定遺物石 ↔ 既有實體舊裝備配對表（鑲嵌觸發【古物昇華・神話共鳴】）
+const RELIC_EXCLUSIVE_SPECS = {
+  relic_unsealed_baphomet_wand: { name: '巴風特封印・專屬遺物石', targets: ['wpn_baphomet_wand', 'wpn_powerless_baphomet'], magic: true },
+  relic_true_dragonslayer:      { name: '真‧屠龍・專屬遺物石',   targets: ['wpn_dragonslayer'] },
+  relic_flame_dk_sword:         { name: '烈焰死騎・專屬遺物石',   targets: ['wpn_dk_flameblade'] },
+  wpn_uncursed_emperor_blade:   { name: '冥皇解咒・專屬遺物石',   targets: ['wpn_emperor_blade', 'wpn_cursed_emperor_blade'] },
+  relic_reaper_scythe:          { name: '死神鐮魂・專屬遺物石',   targets: ['wpn_reaper_sword'] },
+  relic_wing_chaos_blades:      { name: '飛翼混沌・專屬遺物石',   targets: ['wpn_chaos_thorn', 'wpn_mythic_theia'] },
+  relic_maze_demon_glare:       { name: '迷宮惡魔・專屬遺物石',   targets: ['wpn_demon_scythe', 'wpn_demon_axe', 'wpn_demon_sword', 'wpn_demon_dual'] },
+  relic_antharas_mad_fang:      { name: '安塔瑞斯斷牙・專屬遺物石', targets: ['wpn_antharas_axe', 'wpn_antharas_wand'] },
+  relic_antaras_horn:           { name: '安塔瑞斯龍角・專屬遺物石', targets: ['wpn_antharas_axe', 'wpn_antharas_wand'] },
+  relic_lindvior_feather:       { name: '林德拜爾風羽・專屬遺物石', targets: ['wpn_lindvior_chain', 'wpn_lindvior_qigu'] },
+  relic_whirlwind_xbow:         { name: '旋風連弩・專屬遺物石',   targets: ['wpn_31', 'wpn_xbow_dark', 'wpn_xbow_gloom', 'wpn_xbow_abyss'] },
+  relic_modded_crossbow:        { name: '改造連弩・專屬遺物石',   targets: ['wpn_31', 'wpn_xbow_dark', 'wpn_xbow_gloom', 'wpn_xbow_abyss'] },
+  relic_dark_manaball:          { name: '漆黑瑪那・專屬遺物石',   targets: ['wpn_mana_orb', 'wpn_dark_crystalball'], magic: true },
+  relic_elder_obsidian_orb:     { name: '長老黑曜・專屬遺物石',   targets: ['wpn_mana_orb', 'wpn_dark_crystalball'], magic: true },
+  relic_flame_baphomet_armor:   { name: '巴風特烈焰・專屬遺物石', targets: ['amr_baphomet'] },
+  relic_valakas_scale:          { name: '巴拉卡斯炎鱗・專屬遺物石', targets: ['arm_valakas_power', 'arm_valakas_charm', 'arm_valakas_spring', 'arm_valakas_majesty'] },
+  relic_sr_gasha_skull:         { name: '巨大骷髏・專屬遺物石',   targets: ['amr_bone'] },
+  relic_pirate_bandana:         { name: '海賊骷髏・專屬遺物石',   targets: ['hlm_bone'] },
+  relic_gnomeearth_tshirt:      { name: '地精靈衣紋・專屬遺物石', targets: ['arm_85'] },
+  relic_dantes_crown:           { name: '冥皇王冠・專屬遺物石',   targets: ['hlm_emperor'] },
+  relic_goat_demon_feet:        { name: '山羊惡魔・專屬遺物石',   targets: ['bot_demon'] },
+  relic_giltas_seal:            { name: '吉爾塔斯封印・專屬遺物石', targets: ['ring_giltas_morph'] }
+};
+
+// 全域遺物石中繼資料表（itemId -> meta）
+const RELIC_STONE_META = {};
+const RELIC_STONE_IDS = [];
+
+// ----- 一、資料重構：註冊遺物碎片並將 374 件裝備型遺物轉為遺物石 -----
+(function initRelicStonesSystem() {
+  if (typeof DB === 'undefined' || !DB || !DB.items) return;
+
+  // 1. 註冊【遺物碎片】
+  DB.items[RELIC_SHARD_ID] = {
+    n: '遺物碎片', type: 'etc', p: 0, noUse: true, noJunk: true,
+    c: 'text-cyan-300', gachaWeight: 0,
+    img: 'assets/icons/items/原石碎片.png',
+    d: '分解不需要的遺物石所凝鍊出的古物精華碎片。可於奇岩村莊【遺物工匠 · 歐林】處洗練遺物石效能（10%～50%）、進行定向精鑄或安全拆石。'
+  };
+
+  function _stripEquipNoun(origName) {
+    let s = String(origName || '').trim();
+    if (s.endsWith('遺物石')) return s;
+    s = s.replace(/^【遺物】/, '').replace(/的(?=.{2,})/, '');
+    // 常見裝備名詞尾字凝鍊為精魂／石頭稱呼，避免誤認為實體裝備
+    const replacers = [
+      [/雙手巨劍$|雙手劍$|巨劍$/, '巨刃'],
+      [/鎖鏈劍$/, '鎖鏈魂'],
+      [/短劍$|彎刀$|長劍$|之劍$|劍$/, '劍魂'],
+      [/雙刀$|屠刀$|菜刀$|研磨刀$|之刀$|刀$/, '刃魂'],
+      [/十字弓$|長弓$|彈簧弓$|之弓$|弓$/, '弓魂'],
+      [/長槍$|尖頭槍$|之矛$|長矛$|槍$|矛$/, '槍魂'],
+      [/魔杖$|拐杖$|錫杖$|木棍$|長棍$|放牧棍$|棍棒$/, '法核'],
+      [/巨斧$|戰斧$|釘錘$|粉碎鎚$|重拳$|拳$/, '戰魂'],
+      [/盔甲$|鎖子甲$|鎧甲$|胸甲$|鱗甲$|甲$/, '護核'],
+      [/頭盔$|王冠$|頭巾$|頭飾$|面甲$|兜$/, '冠魂'],
+      [/斗篷$|披風$|外套$/, '披紋'],
+      [/手套$|鐵拳$|護手$/, '手紋'],
+      [/長靴$|涼鞋$|靴$|雙足$/, '步紋'],
+      [/脛甲$|護腿$/, '脛紋'],
+      [/塔盾$|盾牌$|盾$|臂甲$/, '盾核'],
+      [/T恤$|內衣$|服裝$/, '衣紋'],
+      [/項鍊$|護身符$|吊墜$/, '鍊核'],
+      [/耳環$|耳飾$/, '耳核'],
+      [/指環$|戒指$|戒$/, '戒核'],
+      [/皮帶$|腰帶$|帶$/, '帶核']
+    ];
+    for (const [rx, rep] of replacers) {
+      if (rx.test(s)) { s = s.replace(rx, rep); break; }
+    }
+    if (s.endsWith('石')) return s + '遺物石';
+    return s + '遺物石';
+  }
+
+  function _inferTier(id, it) {
+    let p = Number(it.p) || 0;
+    let d = String(it.d || '');
+    if (/神話|吉爾塔斯|哈爾巴斯|冥皇|巴拉卡斯|安塔瑞斯|林德拜爾|法利昂|屠龍|死神|混沌|烈焰死亡騎士|巴風特/.test(it.n + d) || /relic_echo_/.test(id)) return 4;
+    if (p >= 200000 || (it.dmgS || 0) >= 22 || (it.ac || 0) >= 9 || (it.dmgBonus || 0) >= 12 || /拉斯塔巴德|底比斯|提卡爾|傲慢|日出|精靈王/.test(it.n + d)) return 3;
+    if (p >= 60000 || (it.dmgS || 0) >= 15 || (it.ac || 0) >= 5 || (it.dmgBonus || 0) >= 6) return 2;
+    return 1;
+  }
+
+  function _inferRaceBonus(id, it, tier) {
+    let txt = (it.n || '') + ' ' + (it.d || '') + ' ' + id;
+    const pctByTier = [0, 18, 24, 30, 36];
+    let pct = pctByTier[tier] || 20;
+    if (/不死|殭屍|骷髏|史巴托|吸血鬼|巫妖|死神|骨龍|木乃伊|靈魂|白骨/.test(txt)) return { group: 'undead',  label: '不死族',   pct };
+    if (/惡魔|巴風特|巴列斯|思克巴|地獄犬|炎魔|混沌|魔神|魅魔|山羊惡魔|羊魔/.test(txt)) return { group: 'demon',   label: '惡魔族',   pct };
+    if (/屠龍|安塔瑞斯|巴拉卡斯|法利昂|林德拜爾|飛龍|龍龜|幼龍|火龍|水龍|風龍|地龍|龍鱗|龍角|龍牙/.test(txt)) return { group: 'dragon',  label: '龍族',     pct };
+    if (/精靈王|高崙|地靈|鬼火|史萊姆|元素|火炎|冰原|水精靈|火精靈|風精靈|地精靈/.test(txt)) return { group: 'element', label: '元素魔物', pct };
+    if (/拉斯塔巴德|冥皇|丹特斯|長老|黑騎士|暗黑|闇精靈|黑暗妖精|暗殺|魔獸軍王|法令|冥法|四色/.test(txt)) return { group: 'rasta',   label: '暗精拉巴', pct };
+    if (/底比斯|提卡爾|曼陀羅|阿茲特|庫庫爾坎|奧西里斯|羽蛇神|阿努比斯|荷魯斯|墳墓/.test(txt)) return { group: 'thebes',  label: '神殿古衛', pct };
+    if (/牛鬼|鐮鼬|玉藻|九尾|殺生石|酒吞|河童|天狗|妖怪|日出|鬼武|大蛇|百目/.test(txt)) return { group: 'yokai',   label: '日出妖怪', pct };
+    if (/蜘蛛|巨蟻|螞蟻|毒蠍|蠍|蜈蚣|蜂|昆蟲|蟲/.test(txt)) return { group: 'insect',  label: '昆蟲蜘蛛', pct };
+    if (/狼|虎|鯊|蟹|海星|哈士奇|杜賓|獨角獸|鱷魚|魚|馬|熊|野獸|動物|鷹|鳥|狗|狐|獅/.test(txt)) return { group: 'beast',   label: '野獸水生', pct };
+    if (/哥布林|妖魔|歐吉|巨人|牛頭|歐姆|蜥蜴|侏儒|鼠人|食人|牧神|安普|雪怪|盜賊|海賊|艾爾摩|士兵/.test(txt)) return { group: 'demihum', label: '亞人妖魔', pct };
+    return null;
+  }
+
+  function _inferEleBonus(id, it, tier) {
+    let txt = (it.n || '') + ' ' + (it.d || '');
+    const pctByTier = [0, 18, 24, 30, 36];
+    let pct = pctByTier[tier] || 20;
+    // 依石頭屬性給予剋制屬性增傷（水/冰剋火、火/熔岩剋地/水、風/雷剋水、地/岩剋風）
+    if (it.ele === 'water' || /寒冰|冰原|冰雪|極寒|海洋|水靈|水精靈|法利昂|海星|鯊魚/.test(txt)) return { ele: 'fire',  label: '火屬性', pct };
+    if (it.ele === 'fire'  || /烈焰|熔岩|火焰|火炎|煉獄|巴拉卡斯|不死鳥|鳳凰|灼燒/.test(txt))   return { ele: 'earth', label: '地屬性', pct };
+    if (it.ele === 'wind'  || /暴風|旋風|狂風|雷電|閃電|林德拜爾|風精靈|鐮鼬|風羽/.test(txt))   return { ele: 'water', label: '水屬性', pct };
+    if (it.ele === 'earth' || /大地|地裂|岩石|石化|安塔瑞斯|高崙|地精靈|沙漠/.test(txt))       return { ele: 'wind',  label: '風屬性', pct };
+    return null;
+  }
+
+  function _inferBaseStatBonus(it, origType, origSlot, tier) {
+    // 已有原六圍加成者不重複硬加
+    if (it.str || it.dex || it.con || it.int || it.wis || it.cha) return null;
+    const valByTier = [0, 2, 4, 4, 6];
+    let val = valByTier[tier] || 2;
+    if (origType === 'wpn') {
+      if (it.isBow || it.ranged) return { key: 'dex', val };
+      if (it.isWand || it.qigu || it.mdmg || it.extraMp) return { key: 'int', val };
+      return { key: 'str', val };
+    }
+    if (origSlot === 'helm' || origSlot === 'amulet') return { key: 'int', val };
+    if (origSlot === 'cloak' || origSlot === 'ear')   return { key: 'wis', val };
+    if (origSlot === 'gloves' || origSlot === 'ring') return { key: 'str', val };
+    if (origSlot === 'boots')  return { key: 'dex', val };
+    if (origSlot === 'armor' || origSlot === 'shield' || origSlot === 'shin' || origSlot === 'tshirt' || origSlot === 'belt') return { key: 'con', val };
+    return { key: 'con', val };
+  }
+
+  // 2. 掃描並轉型所有 374 件裝備型遺物
+  const allEntries = Object.entries(DB.items);
+  for (const [id, it] of allEntries) {
+    if (!it || it.relic !== true) continue;
+    if (!['wpn', 'arm', 'acc'].includes(it.type)) continue;
+    if (it.isArrow) continue; // 保留 3 件無限箭筒
+    if (it.slot === 'petarm' || it.slot === 'petwpn') continue; // 保留 2 件寵物專用遺物
+
+    const origType = it.type;
+    const origSlot = origType === 'wpn' ? 'wpn' : (it.slot || 'armor');
+    const origName = it.n;
+    const origDesc = it.d || '';
+
+    // 保留原圖示檔案路徑，確保更名與改 type 後 100% 指向既有真實 PNG
+    let origIcon = it.img || (typeof getIconUrl === 'function' ? getIconUrl(it) : null);
+    if (!origIcon) {
+      let folder = origType === 'wpn' ? 'weapons' : (origType === 'arm' ? 'armors' : 'accessories');
+      origIcon = `assets/icons/${folder}/${origName}.png`;
+    }
+
+    // 複製原始道具屬性快照（供縮放引擎讀取）
+    const origProps = {};
+    for (const k of Object.keys(it)) {
+      if (k === 'n' || k === 'd' || k === 'type' || k === 'img') continue;
+      origProps[k] = it[k];
+    }
+
+    const tier = _inferTier(id, it);
+    const exSpec = RELIC_EXCLUSIVE_SPECS[id] || null;
+    const validTargets = exSpec ? exSpec.targets.filter(tid => DB.items[tid] && !DB.items[tid].relic) : null;
+    const isExclusive = !!(validTargets && validTargets.length > 0);
+    const stoneName = isExclusive ? exSpec.name : _stripEquipNoun(origName);
+    const raceBonus = _inferRaceBonus(id, it, tier);
+    const eleBonus = _inferEleBonus(id, it, tier);
+    const baseStatBonus = _inferBaseStatBonus(it, origType, origSlot, tier);
+
+    const meta = {
+      id, origName, origType, origSlot, origDesc, origProps,
+      stoneName, tier,
+      slotLabel: RELIC_SLOT_LABELS[origSlot] || '裝備',
+      exclusiveTargets: isExclusive ? validTargets : null,
+      exclusiveNames: isExclusive ? validTargets.map(tid => DB.items[tid].n) : null,
+      exclusiveMagic: !!(isExclusive && exSpec.magic),
+      raceBonus, eleBonus, baseStatBonus
+    };
+    RELIC_STONE_META[id] = meta;
+    RELIC_STONE_IDS.push(id);
+
+    // 改寫 DB.items[id] 為遺物石形態
+    it.img = origIcon;
+    it.n = stoneName;
+    it.type = 'relicstone';
+    it.relicStone = true;
+    it.relicOrigType = origType;
+    it.relicOrigSlot = origSlot;
+    it.noEnhance = true;
+    it.noJunk = true;
+  }
+
+  // 3. 在奇岩村莊註冊 NPC【遺物工匠 · 歐林】
+  if (DB.towns && DB.towns.town_giran && Array.isArray(DB.towns.town_giran.npcs)) {
+    if (!DB.towns.town_giran.npcs.some(n => n && n.id === 'npc_relic_artisan')) {
+      DB.towns.town_giran.npcs.push({
+        id: 'npc_relic_artisan', n: '遺物工匠 · 歐林', title: '遺物鑲嵌與洗練',
+        type: 'craft', spr: '1768'
+      });
+    }
+  }
+})();
+
+// ----- 二、工具函式：流派標籤、符文之語、改造銘文、安全複製、掉落加權與孔數相容 -----
+const RELIC_STONE_TAGS = {
+  fire:   { label: '烈焰', icon: '🔥', color: '#fb923c', bg: 'rgba(234,88,12,0.22)', border: 'rgba(251,146,60,0.65)' },
+  ice:    { label: '寒冰', icon: '❄️', color: '#38bdf8', bg: 'rgba(2,132,199,0.22)', border: 'rgba(56,189,248,0.65)' },
+  wind:   { label: '雷風', icon: '⚡', color: '#4ade80', bg: 'rgba(22,163,74,0.22)', border: 'rgba(74,222,128,0.65)' },
+  poison: { label: '劇毒', icon: '☠️', color: '#a3e635', bg: 'rgba(101,163,13,0.22)', border: 'rgba(163,230,53,0.65)' },
+  blood:  { label: '嗜血', icon: '🩸', color: '#f43f5e', bg: 'rgba(225,29,72,0.22)', border: 'rgba(244,63,94,0.65)' },
+  pierce: { label: '破甲', icon: '🗡️', color: '#f59e0b', bg: 'rgba(217,119,6,0.22)', border: 'rgba(245,158,11,0.65)' },
+  combo:  { label: '連擊', icon: '⚔️', color: '#facc15', bg: 'rgba(202,138,4,0.22)', border: 'rgba(250,204,21,0.65)' },
+  magic:  { label: '魔導', icon: '🔮', color: '#c084fc', bg: 'rgba(147,51,234,0.22)', border: 'rgba(192,132,252,0.65)' },
+  guard:  { label: '守護', icon: '🛡️', color: '#60a5fa', bg: 'rgba(37,99,235,0.22)', border: 'rgba(96,165,250,0.65)' },
+  summon: { label: '召喚', icon: '🐾', color: '#f472b6', bg: 'rgba(219,39,119,0.22)', border: 'rgba(244,114,182,0.65)' }
+};
+
+const RELIC_RUNEWORDS = [
+  { id: 'rw_inferno_rot', name: '煉獄腐蝕', icon: '🌋', hostTypes: ['wpn'], reqTags: ['fire', 'poison'], color: '#fb923c',
+    desc: '目標同時灼燒與中毒時，每次命中額外引爆無視防禦腐蝕傷（4% 目標當前 HP，上限 600+Lv×8）。' },
+  { id: 'rw_thunder_chain', name: '雷鳴連閃', icon: '⚡', hostTypes: ['wpn'], reqTags: ['combo', 'wind'], color: '#4ade80',
+    desc: '每累積 3 次命中／連擊／連射，自動釋放連鎖閃電彈射至多 3 名敵人造成風屬性魔傷。' },
+  { id: 'rw_blood_pierce', name: '血刃穿心', icon: '🩸', hostTypes: ['wpn'], reqTags: ['pierce', 'blood'], color: '#f43f5e',
+    desc: '破硬皮總和溢出（>100% 部分）轉額外無視防禦真傷（上限 +35%），且吸血效果 ×1.5。' },
+  { id: 'rw_frost_storm', name: '極寒碎雷', icon: '❄️', hostTypes: ['wpn'], reqTags: ['ice', 'wind'], color: '#38bdf8',
+    desc: '命中 18% 附加 4 秒寒霜緩速，且對緩速／冰凍／潮濕敵人全傷害 +25%。' },
+  { id: 'rw_tri_element', name: '三元天災', icon: '☄️', hostTypes: ['wpn'], reqTags: ['magic', 'ice', 'wind'], color: '#c084fc',
+    desc: '【3孔神話】傷害法術命中附加 6 秒元素易傷（+20% 魔傷），法術爆擊縮短攻擊技能冷卻 1 秒。' },
+  { id: 'rw_hellfire_mage', name: '業火魔導', icon: '🔥', hostTypes: ['wpn'], reqTags: ['magic', 'fire'], color: '#f97316',
+    desc: '傷害法術命中 35% 附加 6 秒烈焰灼燒，且對灼燒中敵人魔法傷害 +22%。' },
+  { id: 'rw_blood_aegis', name: '血盾壁壘', icon: '🛡️', hostTypes: ['arm'], reqTags: ['guard', 'blood'], color: '#fb7185',
+    desc: '治療與吸血溢出生命轉為獨立護盾（上限 25% 最大 HP），受擊優先吸收物理與魔法傷害。' },
+  { id: 'rw_iron_thorns', name: '鐵壁反震', icon: '⚙️', hostTypes: ['arm'], reqTags: ['guard', 'pierce'], color: '#93c5fd',
+    desc: '將自身負 AC 絕對值×0.8＋DR×1.5 轉為受擊固定反擊傷與重擊追加傷害。' },
+  { id: 'rw_arcane_ward', name: '秘法聖盾', icon: '🔷', hostTypes: ['arm'], reqTags: ['guard', 'magic'], color: '#a78bfa',
+    desc: 'MR +20、承受魔法傷害 -12%，受魔法攻擊時立即回復 3% 最大 MP。' },
+  { id: 'rw_soul_dominion', name: '靈魂統御', icon: '👑', hostTypes: ['acc'], reqTags: ['summon', 'magic'], color: '#f472b6',
+    desc: '主角 25% 爆擊率／爆傷與破硬皮共享給所有寵物與召喚物，且全體寵物／召喚傷害 +20%。' },
+  { id: 'rw_plague_spread', name: '瘟疫擴散', icon: '☣️', hostTypes: ['wpn', 'arm', 'acc'], reqTags: ['poison', 'poison'], color: '#a3e635',
+    desc: '敵人死亡時將其身上剩餘流血／中毒／灼燒 100% 傳染給另 1 名敵人，且所有 DoT 可觸發爆擊。' },
+  { id: 'rw_swift_hunt', name: '迅捷狩獵', icon: '🏹', hostTypes: ['wpn', 'arm', 'acc'], reqTags: ['combo', 'pierce'], color: '#facc15',
+    desc: '攻速 +12%，每累積 5 次普攻命中使下一擊額外無視 50% 硬皮並必定爆擊。' }
+];
+
+// 📦 銘文改造（RELIC_STONE_MODS）、精魄融合（rsFuseStones）、混沌腐化（RELIC_CORRUPTIONS / rsCorruptStone）
+//    已封存至「備忘錄/遺物石進階系統_銘文改造_精魄融合_混沌腐化.md」與「備忘錄/relic_advanced_code_backup.js」，待未來專屬終局地圖再接入。
+
+function _rsInferStoneTags(id, op, origDesc, origType) {
+  let tags = [];
+  const add = t => { if (RELIC_STONE_TAGS[t] && !tags.includes(t)) tags.push(t); };
+  let txt = `${id || ''} ${origDesc || ''} ${(op.bossLegendPower && op.bossLegendPower.name) || ''}`;
+  if (op.ele === 'fire' || op.procBurn || op.fireNullify || op.fireballBurst || op.firePrisonMult || op.hardskinFireProc || op.procFireSkillRate || (op.onHitEleDmg && op.onHitEleDmg.ele === 'fire') || /火|炎|熔岩|烈焰|灼燒|巴拉卡斯|鳳凰/.test(txt)) add('fire');
+  if (op.ele === 'water' || op.immFreeze || op.freezeResist || op.waterFreezeProc || op.freeChill || op.frozenBonusDmg || op.onHitWet || (op.onHitEleDmg && op.onHitEleDmg.ele === 'water') || /冰|寒|水|霜|法利昂|雪/.test(txt)) add('ice');
+  if (op.ele === 'wind' || op.windSpellProcRate || op.windbladeProc || op.judgmentThunder || op.auraSkill || op.resWind >= 10 || /風|雷|電|閃電|林德拜爾|疾風|狂嘯/.test(txt)) add('wind');
+  if (op.procPoison || op.procPoisonPct || op.immPoison || op.poisonMult || op.poisonHealMult || op.poisonedBonusDmg || op.dotCrit || op.auraDmg || /毒|蠍|蜘蛛|蛇|瘟疫|蝕|腐/.test(txt)) add('poison');
+  if (op.vampPct || op.hpOnHit || op.killHealHp || op.procHealFlat || op.procHealSkill || op.onDmgHeal || op.statusHealHp || op.killTeamHealPct || /血|吸|癒|回復|再生|食屍鬼|吸血鬼/.test(txt)) add('blood');
+  if (op.ignHardSkin || op.eff === 'pierce' || op.alsoPierce || op.pierceChance || op.hardSkinMult || op.hardWear || op.eff === 'crush' || op.traumaProc || op.weakExpose || /破|貫穿|硬皮|粉碎|重擊|屠龍|執行/.test(txt)) add('pierce');
+  if (op.eff === 'combo' || op.comboRate || op.rapidfire || op.atkSpdPct >= 10 || op.meleeHaste || op.polyAtkSpdPct || op.equipHaste || op.dblStrikeRate || op.eff === 'cleave' || /雙擊|連射|速|切割|連斬|疾/.test(txt)) add('combo');
+  if (op.mdmg || op.extraMp || op.int >= 2 || op.procSkill || op.procSkill2 || op.spellProc || op.procDualSkill || op.spellIgnoreMr || op.spellIgnoreMrPct || op.eff === 'magicburst' || op.eff === 'magicstrike' || op.qigu || op.isWand || /魔|法|杖|咒|冥想|星|智|光箭/.test(txt)) add('magic');
+  if (op.dr >= 3 || op.ac >= 5 || op.block || op.mr >= 10 || op.thorns || op.dmgReflect || op.physDrGated || op.selfBuffProc || op.undeadImmune || op.playerHardSkin || op.crushDr || /盾|甲|護|堅壁|壁壘|減傷|聖結界/.test(txt)) add('guard');
+  if (op.petDmgAll || op.petHitAll || op.petHpAll || op.petMdmgAll || op.petMpRAll || op.petSkillDmgMult || op.petReviveBuff || op.summonDmg || op.summonHit || op.summonMdmg || op.summonCtrl || op.allLures || op.partnerHit || op.necroBook || /寵|召喚|馴獸|夥伴|骷髏|死靈/.test(txt)) add('summon');
+  if (!tags.length) {
+    if (origType === 'wpn') add(op.ranged || op.isBow ? 'combo' : 'pierce');
+    else if (origType === 'arm') add('guard');
+    else add('magic');
+  }
+  return tags.slice(0, 2);
+}
+
+(function _rsPopulateAllStoneTags() {
+  for (const id of RELIC_STONE_IDS) {
+    let m = RELIC_STONE_META[id];
+    if (m && !m.tags) m.tags = _rsInferStoneTags(id, m.origProps || {}, m.origDesc || '', m.origType);
+  }
+})();
+
+function _rsCloneStoneForSocket(st) {
+  if (!st) return null;
+  return {
+    id: st.id,
+    uid: st.uid,
+    relicPowerPct: st.relicPowerPct || 10,
+    relicRefines: st.relicRefines || 0,
+    relicStar: st.relicStar || 0,
+    lock: !!st.lock
+  };
+}
+
+function rsGetStoneTags(stoneInstOrId) {
+  if (stoneInstOrId && typeof stoneInstOrId === 'object' && stoneInstOrId._probeTag) {
+    return [stoneInstOrId._probeTag];
+  }
+  let id = typeof stoneInstOrId === 'string' ? stoneInstOrId : (stoneInstOrId && stoneInstOrId.id);
+  let meta = id && RELIC_STONE_META[id];
+  return (meta && Array.isArray(meta.tags)) ? meta.tags.slice() : [];
+}
+
+function rsFormatTagBadgesHtml(stoneInstOrId) {
+  return rsGetStoneTags(stoneInstOrId).map(tk => {
+    let tg = RELIC_STONE_TAGS[tk];
+    if (!tg) return '';
+    return `<span style="display:inline-block;padding:0 5px;margin-right:3px;border-radius:4px;font-size:10px;font-weight:bold;color:${tg.color};background:${tg.bg};border:1px solid ${tg.border};">${tg.icon}${tg.label}</span>`;
+  }).join('');
+}
+
+// 評估單件裝備是否符合某組符文之語（支援重複標籤如 ['poison','poison'] 需由不同石頭各自提供）
+function _rsStonesMatchReqTags(stoneList, reqTags) {
+  if (!Array.isArray(stoneList) || !Array.isArray(reqTags) || stoneList.length < reqTags.length) return false;
+  let tagSets = stoneList.map(st => rsGetStoneTags(st));
+  // 簡單回溯配對：每個 reqTag 需分配給一顆不同的石頭
+  function backtrack(reqIdx, usedMask) {
+    if (reqIdx >= reqTags.length) return true;
+    let need = reqTags[reqIdx];
+    for (let i = 0; i < tagSets.length; i++) {
+      if ((usedMask & (1 << i)) !== 0) continue;
+      if (tagSets[i].includes(need)) {
+        if (backtrack(reqIdx + 1, usedMask | (1 << i))) return true;
+      }
+    }
+    return false;
+  }
+  return backtrack(0, 0);
+}
+
+function rsEvalHostRunewords(hostItem) {
+  if (!hostItem || !hostItem.id || typeof DB === 'undefined' || !DB.items[hostItem.id]) return [];
+  let hostDef = DB.items[hostItem.id];
+  let stones = Array.isArray(hostItem.relicStones) ? hostItem.relicStones.filter(s => s && RELIC_STONE_META[s.id]) : [];
+  if (stones.length < 2) return [];
+  let matched = [];
+  for (const rw of RELIC_RUNEWORDS) {
+    if (!rw.hostTypes.includes(hostDef.type)) continue;
+    if (_rsStonesMatchReqTags(stones, rw.reqTags)) matched.push(rw);
+  }
+  return matched;
+}
+
+function rsPreviewNearRunewords(hostItem, candidateStone, replaceIdx = -1) {
+  if (!hostItem || !hostItem.id || typeof DB === 'undefined' || !DB.items[hostItem.id]) return { activated: [], near: [] };
+  let hostDef = DB.items[hostItem.id];
+  let cur = Array.isArray(hostItem.relicStones) ? hostItem.relicStones.filter(s => s && RELIC_STONE_META[s.id]) : [];
+  let beforeIds = new Set(rsEvalHostRunewords(hostItem).map(r => r.id));
+  let next = cur.slice();
+  if (candidateStone) {
+    if (replaceIdx >= 0 && replaceIdx < next.length) next[replaceIdx] = candidateStone;
+    else next.push(candidateStone);
+  }
+  let afterRws = rsEvalHostRunewords({ ...hostItem, relicStones: next });
+  let newlyActivated = afterRws.filter(r => !beforeIds.has(r.id));
+  let maxSlots = rsGetMaxSockets(hostItem);
+  let near = [];
+  if (next.length < maxSlots) {
+    for (const rw of RELIC_RUNEWORDS) {
+      if (!rw.hostTypes.includes(hostDef.type)) continue;
+      if (afterRws.some(r => r.id === rw.id)) continue;
+      if (rw.reqTags.length > maxSlots) continue;
+      // 檢查差 1 個標籤即可啟動
+      for (const candTag in RELIC_STONE_TAGS) {
+        if (_rsStonesMatchReqTags([...next, { id: '__probe__', _probeTag: candTag }], rw.reqTags)) {
+          near.push({ rw, missingTag: candTag });
+          break;
+        }
+      }
+    }
+  }
+  return { activated: afterRws, newlyActivated, near: near.slice(0, 3) };
+}
+
+// 收集全身已裝備之唯一項目（遺物石ID／已啟動符文之語）
+// 傳入 excludeHost 與 excludeIdx 時，會略過正要被替換的那單一孔位
+function _rsCollectEquippedUniques(excludeHost = null, excludeIdx = -1, actor = null) {
+  let ent = actor || (typeof player !== 'undefined' ? player : null);
+  let res = {
+    stoneIds: new Set(),
+    otherRunewordIds: new Set()
+  };
+  const scanHost = (h, isTargetHost) => {
+    if (!h || !Array.isArray(h.relicStones)) return;
+    h.relicStones.forEach((st, idx) => {
+      if (!st || !RELIC_STONE_META[st.id]) return;
+      if (isTargetHost && idx === excludeIdx) return;
+      res.stoneIds.add(st.id);
+    });
+    if (!isTargetHost) {
+      let rws = rsEvalHostRunewords(h);
+      for (const rw of rws) res.otherRunewordIds.add(rw.id);
+    }
+  };
+  let seenExcludeHost = false;
+  if (ent && ent.eq) {
+    for (let k in ent.eq) {
+      let h = ent.eq[k];
+      if (!h) continue;
+      let isTarget = !!(excludeHost && (h === excludeHost || (h.uid && excludeHost.uid && h.uid === excludeHost.uid)));
+      if (isTarget) seenExcludeHost = true;
+      scanHost(h, isTarget);
+    }
+  }
+  if (excludeHost && !seenExcludeHost) {
+    scanHost(excludeHost, true);
+  }
+  return res;
+}
+
+// 模組四 B：遺物石配置方案（3 組一鍵無損切換，全程遵守全身唯一防重複）
+function _rsEnsurePresets() {
+  if (typeof player === 'undefined' || !player) return [];
+  if (!Array.isArray(player.rsPresets)) player.rsPresets = [null, null, null];
+  while (player.rsPresets.length < 3) player.rsPresets.push(null);
+  return player.rsPresets;
+}
+
+function rsSavePreset(slotIdx, customName) {
+  let idx = Math.max(0, Math.min(2, parseInt(slotIdx, 10) || 0));
+  let presets = _rsEnsurePresets();
+  let entries = [];
+  let stoneCount = 0;
+  if (player.eq) {
+    for (let sl in player.eq) {
+      let host = player.eq[sl];
+      if (!host || !Array.isArray(host.relicStones) || !host.relicStones.length) continue;
+      let stones = host.relicStones.filter(s => s && RELIC_STONE_META[s.id]).map(s => ({
+        uid: s.uid,
+        id: s.id,
+        name: RELIC_STONE_META[s.id].stoneName
+      }));
+      if (stones.length) {
+        entries.push({ eqSlot: sl, hostUid: host.uid, hostId: host.id, stones });
+        stoneCount += stones.length;
+      }
+    }
+  }
+  if (!stoneCount) return { ok: false, reason: '目前身上已穿戴裝備尚未鑲嵌任何遺物石，無可儲存配置' };
+  let name = (customName && String(customName).trim()) || (presets[idx] && presets[idx].name) || `配置方案 ${idx + 1}`;
+  presets[idx] = { name, savedAt: Date.now(), stoneCount, entries };
+  if (typeof saveGame === 'function') saveGame();
+  if (typeof logSys === 'function') logSys(`<span class="text-cyan-300 font-bold">📋【遺物方案】</span>已儲存「${name}」（共 ${stoneCount} 顆遺物石）。`);
+  return { ok: true, preset: presets[idx] };
+}
+
+function rsClearPreset(slotIdx) {
+  let idx = Math.max(0, Math.min(2, parseInt(slotIdx, 10) || 0));
+  let presets = _rsEnsurePresets();
+  presets[idx] = null;
+  if (typeof saveGame === 'function') saveGame();
+  return { ok: true };
+}
+
+function rsLoadPreset(slotIdx) {
+  let idx = Math.max(0, Math.min(2, parseInt(slotIdx, 10) || 0));
+  let presets = _rsEnsurePresets();
+  let preset = presets[idx];
+  if (!preset || !Array.isArray(preset.entries)) return { ok: false, reason: '此方案欄位尚未儲存配置' };
+
+  // 1. 先將身上已穿戴裝備上的所有遺物石無損退回背包（不耗碎片）
+  player.inv = Array.isArray(player.inv) ? player.inv : [];
+  if (player.eq) {
+    for (let sl in player.eq) {
+      let host = player.eq[sl];
+      if (!host || !Array.isArray(host.relicStones) || !host.relicStones.length) continue;
+      for (const st of host.relicStones) {
+        if (!st || !RELIC_STONE_META[st.id]) continue;
+        let ret = _rsCloneStoneForSocket(st);
+        ret.cnt = 1;
+        player.inv.push(ret);
+      }
+      host.relicStones = [];
+    }
+  }
+
+  // 2. 依方案將背包中的目標遺物石重新鑲嵌回目標裝備（優先比對 hostUid，退而比對同部位裝備；優先比對 stone.uid，退而比對同 id 最高效能）
+  let applied = 0, missing = 0, blocked = 0;
+  for (const ent of preset.entries) {
+    let host = null;
+    if (player.eq) {
+      for (let sl in player.eq) {
+        if (player.eq[sl] && player.eq[sl].uid === ent.hostUid) { host = player.eq[sl]; break; }
+      }
+      if (!host && ent.eqSlot && player.eq[ent.eqSlot]) host = player.eq[ent.eqSlot];
+    }
+    if (!host) { missing += ent.stones.length; continue; }
+    for (const sRef of ent.stones) {
+      let stIdx = player.inv.findIndex(i => i && i.uid === sRef.uid);
+      if (stIdx < 0) {
+        // 若 uid 已變動，找背包中同 id 效能最高者
+        let bestIdx = -1, bestPct = -1;
+        player.inv.forEach((i, ii) => {
+          if (i && i.id === sRef.id) {
+            let p = rsEffectivePowerPct(i);
+            if (p > bestPct) { bestPct = p; bestIdx = ii; }
+          }
+        });
+        stIdx = bestIdx;
+      }
+      if (stIdx < 0) { missing++; continue; }
+      let stObj = player.inv[stIdx];
+      let chk = rsCanSocketStone(host, stObj, -1);
+      if (!chk.ok) { blocked++; continue; }
+      if (!Array.isArray(host.relicStones)) host.relicStones = [];
+      host.relicStones.push(_rsCloneStoneForSocket(stObj));
+      player.inv.splice(stIdx, 1);
+      applied++;
+    }
+  }
+
+  if (typeof calcStats === 'function') calcStats();
+  if (typeof renderTabs === 'function') renderTabs(true);
+  if (typeof updateUI === 'function') updateUI();
+  if (typeof saveGame === 'function') saveGame();
+  if (typeof logSys === 'function') {
+    logSys(`<span class="text-emerald-300 font-bold">⚡【遺物方案】</span>已套用「${preset.name}」：成功鑲嵌 ${applied} 顆${missing > 0 ? `、缺少 ${missing} 顆` : ''}${blocked > 0 ? `、略過重複/不相容 ${blocked} 顆` : ''}！`);
+  }
+  return { ok: true, applied, missing, blocked };
+}
+
+function isRelicStoneId(id) {
+  return !!(id && RELIC_STONE_META[id]);
+}
+function isRelicStoneItem(it) {
+  return !!(it && it.id && RELIC_STONE_META[it.id]);
+}
+
+function rsRollDropPowerPct(hqBoostPct) {
+  // 階梯加權分佈：10-24% (55%) / 25-34% (28%) / 35-42% (12%) / 43-47% (4%) / 48-50% (1%)
+  // 🤝 多角色組隊高品質加成：+(P-1)*7%（最高 +49%），將部分低段位權重平順轉移至中高段位
+  let boost = Math.min(49, Math.max(0, Number(hqBoostPct) || 0));
+  let shift = boost > 0 ? (0.55 * (boost / 100)) : 0;
+  let w1 = 0.55 - shift;
+  let w2 = w1 + 0.28 + shift * 0.45;
+  let w3 = w2 + 0.12 + shift * 0.35;
+  let w4 = w3 + 0.04 + shift * 0.15;
+  let r = Math.random();
+  if (r < w1) return 10 + Math.floor(Math.random() * 15);
+  if (r < w2) return 25 + Math.floor(Math.random() * 10);
+  if (r < w3) return 35 + Math.floor(Math.random() * 8);
+  if (r < w4) return 43 + Math.floor(Math.random() * 5);
+  return 48 + Math.floor(Math.random() * 3);
+}
+
+function rsEffectivePowerPct(stoneInst) {
+  if (!stoneInst) return 10;
+  let base = Math.max(10, Math.min(50, Math.round(Number(stoneInst.relicPowerPct) || 10)));
+  let st = Math.max(0, Math.min(3, Math.floor(Number(stoneInst.relicStar) || 0)));
+  return (base >= 50 && st > 0) ? (RELIC_STONE_STAR_PCTS[st] || 50) : base;
+}
+
+// 裝備卡槽孔數上限：一般/稀有 1 孔、英雄/傳說 2 孔、神話 3 孔
+function rsGetMaxSockets(hostItem) {
+  if (!hostItem || !hostItem.id || typeof DB === 'undefined' || !DB.items) return 0;
+  let d = DB.items[hostItem.id];
+  if (!d || d.relicStone || d.relic || d.remains || d.isArrow) return 0;
+  if (!['wpn', 'arm', 'acc'].includes(d.type)) return 0;
+  if (d.slot === 'petarm' || d.slot === 'petwpn') return 0;
+  if (d.mythic) return 3;
+  if (d.type === 'wpn' && typeof getWeaponGradeMeta === 'function') {
+    let gm = getWeaponGradeMeta(hostItem.id);
+    if (gm) {
+      if (gm.rank >= 5) return 3;
+      if (gm.rank >= 3) return 2;
+      return 1;
+    }
+  }
+  if (d.legend || (d.p || 0) >= 200000 || d.bossSet || /支配|巴拉卡斯|安塔瑞斯|法利昂|林德拜爾|真．冥皇|巴風特|克特|惡魔王|反王/.test(d.n || '')) return 2;
+  return 1;
+}
+
+function rsHostSlotOf(hostItem) {
+  if (!hostItem || !hostItem.id || !DB.items[hostItem.id]) return null;
+  let d = DB.items[hostItem.id];
+  if (d.type === 'wpn') return 'wpn';
+  return d.slot || null;
+}
+
+// 檢查某遺物石能否鑲嵌於指定裝備（含孔位、部位、專屬限定、全身唯一：石頭/副魂/銘文詞綴/腐化詞綴/符文之語組合皆限裝 1 種）
+function rsCanSocketStone(hostItem, stoneInst, replaceIdx = -1) {
+  if (!hostItem || !stoneInst) return { ok: false, reason: '無效的裝備或遺物石' };
+  let meta = RELIC_STONE_META[stoneInst.id];
+  if (!meta) return { ok: false, reason: '此道具不是遺物石' };
+  let maxSlots = rsGetMaxSockets(hostItem);
+  if (maxSlots <= 0) return { ok: false, reason: '此裝備無法鑲嵌遺物石' };
+
+  // 專屬限定檢查
+  if (meta.exclusiveTargets && meta.exclusiveTargets.length > 0) {
+    if (!meta.exclusiveTargets.includes(hostItem.id)) {
+      return { ok: false, reason: `【專屬限定】僅可鑲嵌於：${meta.exclusiveNames.join('／')}` };
+    }
+  } else {
+    // 通用遺物石：比對裝備部位
+    let hostSlot = rsHostSlotOf(hostItem);
+    if (hostSlot !== meta.origSlot) {
+      return { ok: false, reason: `部位不符（此石限鑲嵌於【${meta.slotLabel}】）` };
+    }
+  }
+
+  let cur = Array.isArray(hostItem.relicStones) ? hostItem.relicStones : [];
+  if (replaceIdx < 0 && cur.length >= maxSlots) {
+    return { ok: false, reason: `此裝備卡槽已滿（${cur.length}/${maxSlots}），請選擇要覆蓋的孔位或先安全拆石` };
+  }
+
+  // 全身唯一防重複檢查（石頭 ID／符文之語組合）
+  let uniq = _rsCollectEquippedUniques(hostItem, replaceIdx);
+  if (uniq.stoneIds.has(stoneInst.id)) {
+    return { ok: false, reason: `全身已鑲嵌相同遺物石【${meta.stoneName}】，每種遺物石全身限裝備 1 顆！` };
+  }
+  // 符文之語組合全身唯一檢查
+  let nextStones = cur.slice();
+  if (replaceIdx >= 0 && replaceIdx < nextStones.length) nextStones[replaceIdx] = stoneInst;
+  else nextStones.push(stoneInst);
+  let nextRws = rsEvalHostRunewords({ ...hostItem, relicStones: nextStones });
+  for (const rw of nextRws) {
+    if (uniq.otherRunewordIds.has(rw.id)) {
+      return { ok: false, reason: `其他已穿戴裝備已啟動符文之語【${rw.name}】，每種組合全身限裝備 1 組！` };
+    }
+  }
+
+  return { ok: true, isExclusiveMatch: !!(meta.exclusiveTargets && meta.exclusiveTargets.includes(hostItem.id)) };
+}
+
+// ----- 三、四類縮放計算引擎 + 專屬古物神話昇華 -----
+const _RS_ADD_STAT_KEYS = [
+  'hit','dmgBonus','ac','dr','mr','er','str','dex','con','int','wis','cha',
+  'atkSpdPct','mdmg','extraMp','mhp','mmp','hpR','mpR','meleeHit','rangedHit',
+  'meleeDmg','rangedDmg','meleeDmgPct','rangedDmgPct','extraHit','extraDmg',
+  'mcrit','mcritDmg','rcrit','rcritDmg','resFire','resWater','resWind','resEarth','resNone',
+  'block','weightCap','moveSpeedPct','petDmgAll','petHitAll','petHpAll','petMdmgAll','petMpRAll',
+  'summonDmg','summonHit','summonMdmg','heavyBonusDmg','eleBonusDmgFlat',
+  'immParalyzeBonusDmg','silencedBonusDmg','poisonedBonusDmg','slowedBonusDmg','frozenBonusDmg','magicHit',
+  'thorns','dmgReflect','dotMpRefund','statusHealHp','physDrGated',
+  'potionBonus','weakHitBonus','hitstunReduce','lowMpRegenBonus','aggroWeight','extraMpPerEn',
+  'abnormalResist','freezeResist','sleepResist','stunResist','crushDr'
+];
+
+function rsComputeScaledStone(stoneInst, extraScaleMult = 1) {
+  if (!stoneInst || !RELIC_STONE_META[stoneInst.id]) return null;
+  let meta = RELIC_STONE_META[stoneInst.id];
+  let op = meta.origProps || {};
+  let effPct = rsEffectivePowerPct(stoneInst);
+  let p = (effPct / 100) * extraScaleMult;
+  const _sRate = (v, minV = 0.05) => (v > 0 ? Math.min(100, Math.max(minV, +(Number(v) * p).toFixed(2))) : 0);
+  const _sInt = (v, minV = 1) => (v > 0 ? Math.max(minV, Math.round(Number(v) * p)) : (v < 0 ? Math.min(-minV, Math.round(Number(v) * p)) : 0));
+
+  const stats = {};
+  for (const k of _RS_ADD_STAT_KEYS) {
+    let raw = op[k];
+    if (typeof raw === 'number' && raw !== 0) {
+      if (raw > 0) stats[k] = Math.max(1, Math.round(raw * p));
+      else stats[k] = Math.min(-1, Math.round(raw * p));
+    }
+  }
+  // 基礎六圍補強
+  if (meta.baseStatBonus) {
+    let bk = meta.baseStatBonus.key;
+    stats[bk] = (stats[bk] || 0) + Math.max(1, Math.round(meta.baseStatBonus.val * p));
+  }
+  // 吸血 %（小數）
+  let vampPct = (typeof op.vampPct === 'number' && op.vampPct > 0) ? +(op.vampPct * p).toFixed(4) : 0;
+
+  // B. 機率型＆主動/命中/受擊/光環觸發技能（完整還原 474 種遺物原始機制）
+  let procs = {};
+  if (op.procSkill) {
+    let rb = (op.procRateBase != null) ? op.procRateBase : 1;
+    let rp = (op.procRatePerEn != null) ? op.procRatePerEn : 1;
+    procs.procSkill = {
+      skId: op.procSkill,
+      rate: _sRate(rb, 0.2),
+      ratePerEn: rp > 0 ? +((rp * p).toFixed(2)) : 0,
+      onHit: !!op.procOnHit,
+      dmgScale: Math.max(0.25, p)
+    };
+  }
+  if (op.procSkill2 && op.procSkill2.skId) {
+    procs.procSkill2 = { skId: op.procSkill2.skId, rate: _sRate(op.procSkill2.rate || 5, 0.2), dmgScale: Math.max(0.25, p) };
+  }
+  if (op.spellProc) {
+    let rb = (op.procRateBase != null) ? op.procRateBase : 5;
+    let rp = (op.procRatePerEn != null) ? op.procRatePerEn : 0;
+    procs.spellProc = {
+      sp: op.spellProc,
+      rate: _sRate(rb, 0.2),
+      ratePerEn: rp > 0 ? +((rp * p).toFixed(2)) : 0,
+      onHit: !!op.procOnHit,
+      dmgScale: Math.max(0.25, p)
+    };
+  }
+  if (op.procDualSkill && op.procDualSkill.parts) {
+    procs.procDualSkill = {
+      skn: op.procDualSkill.skn,
+      parts: op.procDualSkill.parts,
+      rate: _sRate(op.procDualSkill.rate || 25, 0.5),
+      dmgScale: Math.max(0.25, p)
+    };
+  }
+  if (op.procHealSkill && op.procHealSkill.skId) {
+    procs.procHealSkill = { skId: op.procHealSkill.skId, rate: _sRate(op.procHealSkill.rate || 5, 0.2) };
+  }
+  if (op.procHealFlat && op.procHealFlat.hp) {
+    procs.procHealFlat = { rate: _sRate(op.procHealFlat.rate || 3, 0.2), hp: _sInt(op.procHealFlat.hp, 1) };
+  }
+  if (op.selfBuffProc && op.selfBuffProc.skId) {
+    procs.selfBuffProc = { skId: op.selfBuffProc.skId, rate: _sRate(op.selfBuffProc.rate || 10, 0.5) };
+  }
+  if (op.procStatusSkill && op.procStatusSkill.skId) {
+    procs.procStatusSkill = { skId: op.procStatusSkill.skId, rate: _sRate(op.procStatusSkill.rate || 1, 0.1) };
+  }
+  if (op.procPoison && typeof op.procPoison === 'object') {
+    let rawDmg = op.procPoison.dmg;
+    let scaledDmg = Array.isArray(rawDmg)
+      ? [Math.max(1, Math.round(rawDmg[0] * p)), Math.max(1, Math.round(rawDmg[1] * p))]
+      : _sInt(Number(rawDmg) || 10, 1);
+    procs.procPoison = {
+      rate: _sRate(op.procPoison.rate || 10, 0.5),
+      dmg: scaledDmg,
+      dur: op.procPoison.dur || 10,
+      tick: op.procPoison.tick || 1
+    };
+  } else if (typeof op.procPoison === 'number') {
+    procs.procPoison = { rate: _sRate(op.procPoison, 0.5), dmg: [Math.max(1, Math.round(10 * p)), 1], dur: 10, tick: 1 };
+  }
+  if (op.procPoisonPct && typeof op.procPoisonPct === 'object') {
+    procs.procPoisonPct = { pct: _sInt(op.procPoisonPct.pct || 50, 5), dur: op.procPoisonPct.dur || 6 };
+  }
+  if (op.procBurn && typeof op.procBurn === 'object') {
+    procs.procBurn = {
+      magicHit: !!op.procBurn.magicHit,
+      rate: op.procBurn.rate != null ? _sRate(op.procBurn.rate, 0.5) : null,
+      dmg: _sInt(op.procBurn.dmg || 20, 1),
+      dur: op.procBurn.dur || 6,
+      tick: op.procBurn.tick || 1
+    };
+  }
+  if (op.procInstakill && typeof op.procInstakill === 'object') {
+    procs.procInstakill = {
+      p: +Math.max(0.002, (op.procInstakill.p || 0.01) * p).toFixed(4),
+      tag: op.procInstakill.tag || null,
+      maxLv: op.procInstakill.maxLv || 0,
+      hpBelow: op.procInstakill.hpBelow || 0,
+      healPct: op.procInstakill.healPct ? +((op.procInstakill.healPct * p).toFixed(4)) : 0,
+      hardOnly: !!op.procInstakill.hardOnly,
+      hasteSec: op.procInstakill.hasteSec || 0
+    };
+  } else if (typeof op.procInstakill === 'number') {
+    procs.procInstakill = { p: +Math.max(0.002, op.procInstakill * p).toFixed(4) };
+  }
+  if (op.instakillFull) procs.instakillFull = +Math.max(0.002, op.instakillFull * p).toFixed(4);
+  if (op.stoneInstakill) procs.stoneInstakill = { rate: _sRate(100, 10) };
+  if (op.crushInstakill && typeof op.crushInstakill === 'object') {
+    procs.crushInstakill = { cdSec: op.crushInstakill.cdSec || 3, healHp: _sInt(op.crushInstakill.healHp || 30, 1) };
+  }
+  if (op.crushTornado) procs.crushTornado = { rate: _sRate(100, 10), dmgScale: Math.max(0.25, p) };
+  if (op.onHitEleDmg && op.onHitEleDmg.dmg) {
+    let rawRate = (op.onHitEleDmg.rate != null) ? op.onHitEleDmg.rate : 100;
+    procs.onHitEleDmg = { ele: op.onHitEleDmg.ele || 'fire', rate: _sRate(rawRate, 0.5), dmg: _sInt(op.onHitEleDmg.dmg, 1) };
+  }
+  if (op.onHitCastSkill && op.onHitCastSkill.skId) {
+    procs.onHitCastSkill = { skId: op.onHitCastSkill.skId, cdSec: op.onHitCastSkill.cdSec || 5, dmgScale: Math.max(0.25, p) };
+  }
+  if (op.onHitEleVuln) procs.onHitEleVuln = { ele: op.onHitEleVuln, unlocked: effPct >= 30 };
+  if (op.onHitWet) procs.onHitWet = { unlocked: effPct >= 30 };
+  if (op.dragonStrike) procs.dragonStrike = { rate: _sRate(op.dragonStrike, 0.5), dmgScale: Math.max(0.25, p) };
+  if (op.dragonSlayStrike && typeof op.dragonSlayStrike === 'object') {
+    procs.dragonSlayStrike = {
+      rate: _sRate(op.dragonSlayStrike.rate || 15, 0.5),
+      dice: op.dragonSlayStrike.dice || 5,
+      flat: _sInt(op.dragonSlayStrike.flat || 60, 5),
+      dragonMult: op.dragonSlayStrike.dragonMult || 3,
+      dmgScale: Math.max(0.25, p)
+    };
+  }
+  if (op.judgmentThunder) procs.judgmentThunder = Object.assign({}, op.judgmentThunder, { dmgScale: Math.max(0.25, p) });
+  if (op.traumaProc) procs.traumaProc = { pct: _sRate(op.traumaProc.pct || 5, 0.3), dur: op.traumaProc.dur || 6, maxStacks: op.traumaProc.maxStacks || 2, dmg: _sInt(op.traumaProc.dmg || 5, 1) };
+  if (op.waterFreezeProc) procs.waterFreezeProc = { pct: _sRate(op.waterFreezeProc.pct || 3, 0.3), dur: op.waterFreezeProc.dur || 4 };
+  if (op.selfBreakProc) procs.selfBreakProc = { rate: _sRate(3, 0.2), dur: op.selfBreakProc.dur || 5 };
+  if (op.strawCurse) procs.strawCurse = { rate: _sRate(op.strawCurse.rate || 8, 0.5), stacks: op.strawCurse.stacks || 3 };
+  if (op.critFuryHaste) procs.critFuryHaste = { pct: _sInt(op.critFuryHaste.pct || 30, 5), sec: op.critFuryHaste.sec || 5 };
+  if (op.windbladeProc) procs.windbladeProc = { rate: _sRate(op.windbladeProc, 0.2), dmg: _sInt(10, 1) };
+  if (op.hardskinFireProc) procs.hardskinFireProc = { rate: _sRate(100, 10), pctScale: p };
+  if (op.hitEchoMagic) procs.hitEchoMagic = { rate: _sRate(op.hitEchoMagic.rate || 10, 0.5), ele: op.hitEchoMagic.ele || 'fire', dmgScale: Math.max(0.25, p) };
+  if (op.procFireSkillRate) procs.procFireSkillRate = _sRate(op.procFireSkillRate, 0.5);
+  if (op.windSpellProcRate) procs.windSpellProcRate = _sRate(op.windSpellProcRate, 0.5);
+  if (op.dblStrikeRate) procs.dblStrikeRate = _sRate(op.dblStrikeRate, 0.2);
+  if (op.auraDmg && typeof op.auraDmg === 'object') {
+    procs.auraDmg = { dmg: _sInt(op.auraDmg.dmg || 50, 1), interval: op.auraDmg.interval || 20, ele: op.auraDmg.ele || 'none' };
+  }
+  if (op.auraSkill && op.auraSkill.skId) {
+    procs.auraSkill = { skId: op.auraSkill.skId, interval: op.auraSkill.interval || 100, dmgScale: Math.max(0.25, p) };
+  }
+  if (op.castOnHurt) procs.castOnHurt = { rate: _sRate(op.castOnHurt.rate || 20, 1), dmgScale: Math.max(0.25, p) };
+  if (op.hurtExplode) procs.hurtExplode = _sInt(op.hurtExplode, 5);
+  if (op.hurtRapidfire) procs.hurtRapidfire = { rate: _sRate(100, 15) };
+  if (op.onDmgHeal) {
+    procs.onDmgHeal = { skId: op.onDmgHeal, cd: op.onDmgHealCd || 5, name: meta.stoneName };
+  }
+  if (op.qiguProc) procs.qiguProc = op.qiguProc;
+  if (op.comboRate) procs.comboRate = Math.max(1, Math.round(op.comboRate * p));
+  if (op.rapidfire) procs.rapidfire = Math.max(1, Math.round(op.rapidfire * p));
+  if (op.pierceChance) procs.pierceChance = Math.max(1, Math.round(op.pierceChance * p));
+  if (op.missGrazeRate) procs.missGrazeRate = Math.min(100, _sInt(op.missGrazeRate, 5));
+  if (op.heavyRatePct) procs.heavyRatePct = _sInt(op.heavyRatePct, 1);
+
+  // C. 倍率型（只縮放超過 1.0 的增傷段；Map 類型亦正確解析）
+  const mults = {};
+  if (op.fullHpMult > 1)   mults.fullHpMult   = +(1 + (op.fullHpMult - 1) * p).toFixed(3);
+  if (op.fullHpMultTriple > 1) mults.fullHpMultTriple = +(1 + (op.fullHpMultTriple - 1) * p).toFixed(3);
+  if (op.hardSkinMult > 1) mults.hardSkinMult = +(1 + (op.hardSkinMult - 1) * p).toFixed(3);
+  if (op.softMult > 1)     mults.softMult     = +(1 + (op.softMult - 1) * p).toFixed(3);
+  if (op.heavyMult > 1)    mults.heavyMult    = +(1 + (op.heavyMult - 1) * p).toFixed(3);
+  if (op.raceBonus && op.raceBonus.mult > 1) mults.raceBonus = { race: op.raceBonus.race, mult: +(1 + (op.raceBonus.mult - 1) * p).toFixed(3) };
+  if (op.raceFlat && op.raceFlat.add) mults.raceFlat = { race: op.raceFlat.race, add: _sInt(op.raceFlat.add, 1) };
+  if (op.raceDr && op.raceDr.pct) mults.raceDr = { race: op.raceDr.race, pct: _sInt(op.raceDr.pct, 1) };
+  if (op.eleBonusDmg && op.eleBonusDmg.add) mults.eleBonusDmg = { ele: op.eleBonusDmg.ele || 'none', add: _sInt(op.eleBonusDmg.add, 1) };
+  if (op.eleWpnMult && op.eleWpnMult.mult > 1) mults.eleWpnMult = { ele: op.eleWpnMult.ele, mult: +(1 + (op.eleWpnMult.mult - 1) * p).toFixed(3) };
+  if (op.skillDmgMult && typeof op.skillDmgMult === 'object') {
+    if (op.skillDmgMult.skId && op.skillDmgMult.mult > 1) {
+      mults.skillDmgMult = { skId: op.skillDmgMult.skId, mult: +(1 + (op.skillDmgMult.mult - 1) * p).toFixed(3) };
+      mults.skillDmgMultMap = { [op.skillDmgMult.skId]: mults.skillDmgMult.mult };
+    } else {
+      let sm = {};
+      for (let skKey in op.skillDmgMult) {
+        let mv = op.skillDmgMult[skKey];
+        if (typeof mv === 'number' && mv > 1) sm[skKey] = +(1 + (mv - 1) * p).toFixed(3);
+      }
+      if (Object.keys(sm).length) mults.skillDmgMultMap = sm;
+    }
+  }
+  if (op.petSkillDmgMult > 1) mults.petSkillDmgMult = +(1 + (op.petSkillDmgMult - 1) * p).toFixed(3);
+  if (op.groupHealMult > 1) mults.groupHealMult = +(1 + (op.groupHealMult - 1) * p).toFixed(3);
+  if (op.poisonMult > 1) mults.poisonMult = +(1 + (op.poisonMult - 1) * p).toFixed(3);
+  if (op.poisonHealMult > 1) mults.poisonHealMult = +(1 + (op.poisonHealMult - 1) * p).toFixed(3);
+  if (op.firePrisonMult > 1) mults.firePrisonMult = +(1 + (op.firePrisonMult - 1) * p).toFixed(3);
+  if (op.pierceMainMult > 1) mults.pierceMainMult = +(1 + (op.pierceMainMult - 1) * p).toFixed(3);
+  if (op.pierceSubMult > 0 && op.pierceSubMult < 1) mults.pierceSubMult = op.pierceSubMult;
+  if (op.autoCastDmgMult > 1) mults.autoCastDmgMult = +(1 + (op.autoCastDmgMult - 1) * p).toFixed(3);
+  if (op.autoCastMpMult > 1) mults.autoCastMpMult = op.autoCastMpMult;
+
+  // D. 布林／質變型／王魂傳奇／被動特技（依效能 % 轉化或門檻解鎖）
+  const specials = {};
+  if (op.ignHardSkin)   specials.hardSkinPenPct   = Math.round(p * 100); // 10%~50% (突破最高70%)
+  if (op.spellIgnoreMr) specials.spellIgnoreMrPct = Math.round(p * 100);
+  if (typeof op.spellIgnoreMrPct === 'number' && op.spellIgnoreMrPct > 0) {
+    specials.spellIgnoreMrPct = Math.max(specials.spellIgnoreMrPct || 0, _sInt(op.spellIgnoreMrPct, 1));
+  }
+  if (op.immPoison)     specials.poisonResist     = Math.round(p * 100);
+  if (op.immFreeze)     specials.freezeResist     = Math.round(p * 100);
+  if (op.immParalyze)   specials.paralyzeResist   = Math.round(p * 100);
+  if (op.immSleep)      specials.sleepResist      = Math.round(p * 100);
+  if (op.immSlow)       specials.slowResist       = Math.round(p * 100);
+  if (op.immBurn)       specials.burnResist       = Math.round(p * 100);
+  if (op.immBlind)      specials.blindResist      = Math.round(p * 100);
+  if (op.immSilence)    specials.silenceResist    = Math.round(p * 100);
+  if (op.immStone)      specials.stoneResist      = Math.round(p * 100);
+  if (op.comboForceCrit)   specials.comboForceCritChance   = +p.toFixed(2);
+  if (op.iaiCrit)          specials.iaiCritChance          = +p.toFixed(2);
+  if (op.counterBarrierX2) specials.counterBarrierX2Chance = +p.toFixed(2);
+  if (op.mpOnHit)          specials.mpOnHitChance          = +p.toFixed(2);
+  if (op.mpOnHitAmt)       specials.mpOnHitAmt             = _sInt(op.mpOnHitAmt, 1);
+  if (op.mpOnComboHit)     specials.mpOnComboHit           = _sInt(op.mpOnComboHit, 1);
+  if (op.hpOnHit)          specials.hpOnHit                = _sInt(op.hpOnHit, 1);
+  if (op.killHealHp)       specials.killHealHp             = _sInt(op.killHealHp, 1);
+  if (op.killTeamHealPct)  specials.killTeamHealPct        = +Math.max(0.2, op.killTeamHealPct * p).toFixed(2);
+  if (op.ele && op.ele !== 'none') specials.eleConvert = { ele: op.ele, unlocked: effPct >= 30 };
+  if (op.flameDkMorph || op.darkCritMorph || /變身/.test(meta.origDesc)) specials.morphUnlocked = effPct >= 30;
+  if (op.bossLegendPower && op.bossLegendPower.key) specials.bossLegendPower = op.bossLegendPower;
+  if (op.eff) specials.eff = op.eff;
+  if (op.alsoPierce) specials.alsoPierce = true;
+  if (op.classicOk) specials.classicOk = true;
+  if (op.hardWear) specials.hardWear = _sInt(op.hardWear, 1);
+  if (op.unBonus) specials.unBonus = true;
+  if (op.giantBonus) specials.giantBonus = true;
+  if (op.counterAllEle) specials.counterAllEle = effPct >= 30;
+  if (op.counterEles) specials.counterEles = op.counterEles.slice();
+  if (op.wearerEle) specials.wearerEle = op.wearerEle;
+  if (op.noBleed) specials.noBleed = true;
+  if (op.fireNullify) specials.fireNullify = true;
+  if (op.dotCrit) specials.dotCrit = effPct >= 30;
+  if (op.noEvade) specials.noEvade = true;
+  if (op.equipHaste) specials.equipHaste = true;
+  if (op.meleeHaste) specials.meleeHaste = _sInt(op.meleeHaste, 1);
+  if (op.polyAtkSpdPct) specials.polyAtkSpdPct = _sInt(op.polyAtkSpdPct, 1);
+  if (op.polyAllStats) specials.polyAllStats = _sInt(op.polyAllStats, 1);
+  if (op.highestAttrPlus) specials.highestAttrPlus = effPct >= 30;
+  if (op.mrPerWis) specials.mrPerWisScale = p;
+  if (op.drPerEr) specials.drPerEr = op.drPerEr, specials.drPerErScale = p;
+  if (op.swordStr) specials.swordStr = _sInt(op.swordStr, 1);
+  if (op.lvDmgDiv) specials.lvDmgDiv = op.lvDmgDiv, specials.lvDmgScale = p;
+  if (op.lvHitDiv) specials.lvHitDiv = op.lvHitDiv, specials.lvHitScale = p;
+  if (op.slowScaleDmg) specials.slowScaleDmgScale = p;
+  if (op.slaughterHits) specials.slaughterHits = op.slaughterHits;
+  if (op.slaughterRandom) specials.slaughterRandom = true;
+  if (op.rapidMax) specials.rapidMax = effPct >= 30;
+  if (op.bonespike) specials.bonespike = effPct >= 30;
+  if (op.grazeDmgPct) specials.grazeDmgPct = op.grazeDmgPct;
+  if (op.undeadImmune) specials.undeadImmune = { cdSec: op.undeadImmune.cdSec || 5, rate: _sRate(100, 15) };
+  if (op.critDmgLowHp) specials.critDmgLowHp = { hp: op.critDmgLowHp.hp || 1000, add: _sInt(op.critDmgLowHp.add || 20, 1) };
+  if (op.partnerHit) {
+    let ph = {};
+    for (let pk in op.partnerHit) ph[pk] = _sInt(op.partnerHit[pk], 1);
+    specials.partnerHit = ph;
+  }
+  if (Array.isArray(op.grantSkills) && op.grantSkills.length) specials.grantSkills = op.grantSkills.slice();
+  if (op.flameDkMorph) specials.flameDkMorph = effPct >= 30;
+  if (op.darkCritMorph) specials.darkCritMorph = effPct >= 30 ? op.darkCritMorph : null;
+
+  // 被動旗標群（與原遺物圖鑑 100% 互通）
+  const PASSIVE_FLAGS = [
+    'allLures', 'freeChill', 'fireballBurst', 'fullHpMpHalf', 'spellbladeBuff',
+    'lowHpPotionX2', 'relicDropX2', 'trackBoost', 'showMobEle', 'autoReviveScroll',
+    'summonCtrl', 'petReviveBuff', 'statArray', 'liningChain', 'stoneEssence',
+    'playerHardSkin', 'aggroHide', 'corrosiveJellySkin', 'charmOnHit', 'golemMarkDebuff',
+    'necroBook', 'stealth', 'autocastBacklash', 'strictAvatar', 'wishRing', 'hasteStrike'
+  ];
+  for (const fk of PASSIVE_FLAGS) {
+    if (op[fk]) {
+      specials[fk] = true;
+    }
+  }
+  if (op.bossEncounterPct) specials.bossEncounterPct = +((op.bossEncounterPct * p).toFixed(2));
+
+  // 種族增傷 % 與屬性增傷 %
+  let raceDmg = meta.raceBonus ? { group: meta.raceBonus.group, label: meta.raceBonus.label, pct: Math.max(1, Math.round(meta.raceBonus.pct * p)) } : null;
+  let eleDmg  = meta.eleBonus  ? { ele: meta.eleBonus.ele, label: meta.eleBonus.label, pct: Math.max(1, Math.round(meta.eleBonus.pct * p)) } : null;
+
+  return { id: stoneInst.id, meta, effPct, p, stats, vampPct, procs, mults, specials, raceDmg, eleDmg };
+}
+
+// 專屬限定遺物石鑲嵌於對應實體舊裝時的【古物昇華・貼近神話級】補償
+function rsComputeExclusiveAscension(hostItem, stoneInst, extraScaleMult = 1) {
+  if (!hostItem || !stoneInst) return null;
+  let meta = RELIC_STONE_META[stoneInst.id];
+  if (!meta || !meta.exclusiveTargets || !meta.exclusiveTargets.includes(hostItem.id)) return null;
+  let d = DB.items[hostItem.id];
+  if (!d) return null;
+  let r = Math.min(1.4, (rsEffectivePowerPct(stoneInst) / 50) * extraScaleMult); // 50% -> 1.0 滿額神話昇華
+
+  if (d.type === 'wpn') {
+    let isMag = !!(meta.exclusiveMagic || d.isWand || d.qigu || (d.mdmg || 0) > 0);
+    if (isMag) {
+      return {
+        kind: 'wpn_magic', r,
+        stats: { extraMp: Math.max(1, Math.round(8 * r)), mdmg: Math.max(2, Math.round(18 * r)), magicHit: Math.max(1, Math.round(10 * r)), mcrit: Math.max(1, Math.round(5 * r)) },
+        spellIgnoreMrPct: Math.round(20 * r),
+        finalDmgPct: Math.round(25 * r),
+        summary: `SP +${Math.max(1, Math.round(8 * r))}、魔傷 +${Math.max(2, Math.round(18 * r))}、魔命 +${Math.max(1, Math.round(10 * r))}、破魔 +${Math.round(20 * r)}%、最終傷 +${Math.round(25 * r)}%`
+      };
+    }
+    return {
+      kind: 'wpn_phys', r,
+      stats: { dmgBonus: Math.max(2, Math.round(22 * r)), hit: Math.max(2, Math.round(20 * r)), mcrit: Math.max(1, Math.round(5 * r)), rcrit: Math.max(1, Math.round(5 * r)), atkSpdPct: Math.max(1, Math.round(10 * r)) },
+      hardSkinPenPct: Math.round(15 * r),
+      finalDmgPct: Math.round(30 * r),
+      summary: `傷害 +${Math.max(2, Math.round(22 * r))}、命中 +${Math.max(2, Math.round(20 * r))}、攻速 +${Math.max(1, Math.round(10 * r))}%、破甲 +${Math.round(15 * r)}%、最終傷 +${Math.round(30 * r)}%`
+    };
+  }
+  if (d.type === 'arm') {
+    return {
+      kind: 'arm', r,
+      stats: { ac: Math.max(2, Math.round(12 * r)), dr: Math.max(1, Math.round(8 * r)), mr: Math.max(2, Math.round(16 * r)), mhp: Math.max(50, Math.round(500 * r)) },
+      summary: `AC -${Math.max(2, Math.round(12 * r))}、DR +${Math.max(1, Math.round(8 * r))}、MR +${Math.max(2, Math.round(16 * r))}、HP +${Math.max(50, Math.round(500 * r))}`
+    };
+  }
+  return {
+    kind: 'acc', r,
+    stats: {
+      str: Math.max(1, Math.round(2 * r)), dex: Math.max(1, Math.round(2 * r)), con: Math.max(1, Math.round(2 * r)),
+      int: Math.max(1, Math.round(2 * r)), wis: Math.max(1, Math.round(2 * r)), cha: Math.max(1, Math.round(2 * r)),
+      ac: Math.max(1, Math.round(4 * r)), dr: Math.max(1, Math.round(4 * r)),
+      mcrit: Math.max(1, Math.round(5 * r)), rcrit: Math.max(1, Math.round(5 * r)),
+      mcritDmg: Math.max(3, Math.round(18 * r)), rcritDmg: Math.max(3, Math.round(18 * r))
+    },
+    dmgReducePct: Math.max(1, Math.round(4 * r)),
+    summary: `全能力 +${Math.max(1, Math.round(2 * r))}、AC -${Math.max(1, Math.round(4 * r))}、DR +${Math.max(1, Math.round(4 * r))}、爆率 +${Math.max(1, Math.round(5 * r))}%、爆傷 +${Math.max(3, Math.round(18 * r))}%、減傷 -${Math.max(1, Math.round(4 * r))}%`
+  };
+}
+
+// ----- 四、屬性聚合與戰鬥管線掛勾 -----
+function _rsCollectEquippedStones(ent) {
+  if (!ent || !ent.eq) return [];
+  let list = [];
+  for (let slot in ent.eq) {
+    let host = ent.eq[slot];
+    if (!host || !Array.isArray(host.relicStones) || !host.relicStones.length) continue;
+    let mult = (slot === 'offwpn') ? 0.5 : 1.0; // 戰士副手遺物石效能折半
+    for (let st of host.relicStones) {
+      if (!st || !RELIC_STONE_META[st.id]) continue;
+      list.push({ slot, host, stone: st, mult });
+    }
+  }
+  return list;
+}
+
+function rsApplyAllSocketedStats(ent, d) {
+  if (!ent || !d) return;
+  let entries = _rsCollectEquippedStones(ent);
+  // 暫存戰鬥衍生快取在 ent._rsCombat（供 02/03/04/05/06/07/08 快速讀取，零重算開銷）
+  let rc = {
+    racePctByGroup: {},
+    elePctByEle: {},
+    hardSkinPenPct: 0,
+    spellIgnoreMrPct: 0,
+    dmgReducePct: 0,
+    exclFinalDmgPct: 0,
+    vampPct: 0,
+    poisonResist: 0,
+    freezeResist: 0,
+    paralyzeResist: 0,
+    sleepResist: 0,
+    slowResist: 0,
+    burnResist: 0,
+    blindResist: 0,
+    silenceResist: 0,
+    stoneResist: 0,
+    stunResist: 0,
+    abnormalResist: 0,
+    procs: [],
+    mults: [],
+    specials: [],
+    flags: {},
+    nums: {
+      petDmgAll: 0, petHitAll: 0, petHpAll: 0, petMdmgAll: 0, petMpRAll: 0,
+      summonDmg: 0, summonHit: 0, summonMdmg: 0,
+      potionBonus: 0, weakHitBonus: 0, hitstunReduce: 0, lowMpRegenBonus: 0,
+      aggroWeight: 0, extraMpPerEn: 0, heavyBonusDmg: 0, eleBonusDmgFlat: 0,
+      immParalyzeBonusDmg: 0, silencedBonusDmg: 0, poisonedBonusDmg: 0,
+      slowedBonusDmg: 0, frozenBonusDmg: 0, meleeHaste: 0, polyAtkSpdPct: 0,
+      polyAllStats: 0, killHealHp: 0, killTeamHealPct: 0, bossEncounterPct: 0,
+      swordStr: 0, crushDr: 0, hurtExplode: 0, thorns: 0, dmgReflect: 0,
+      dotMpRefund: 0, statusHealHp: 0, physDrGated: 0, mrPerWisScale: 0,
+      drPerEr: 0, drPerErScale: 0, lvDmgDiv: 0, lvDmgScale: 0,
+      lvHitDiv: 0, lvHitScale: 0, slowScaleDmgScale: 0, slaughterHits: 0,
+      hardWear: 0, hpOnHit: 0, mpOnComboHit: 0, mpOnHitAmt: 0, grazeDmgPct: 0
+    },
+    multNums: {
+      petSkillDmgMult: 1, groupHealMult: 1, poisonMult: 1, poisonHealMult: 1,
+      firePrisonMult: 1, autoCastDmgMult: 1, autoCastMpMult: 1
+    },
+    bossPowers: {},
+    bossStoneIds: [],
+    skillDmgMultMap: {},
+    grantSkills: [],
+    effSet: {},
+    wandResonanceScale: 0,
+    comboRate: 0,
+    rapidfire: 0,
+    pierceChance: 0,
+    heavyRatePct: 0,
+    missGrazeRate: 0,
+    eleConvert: null,
+    wearerEle: null,
+    eleWpnMult: null,
+    critDmgLowHp: null,
+    partnerHit: null,
+    darkCritMorph: null,
+    auraDmgs: [],
+    auraSkills: [],
+    castOnHurts: [],
+    onDmgHeals: [],
+    hurtRapidfires: [],
+    runewords: {},
+    runewordList: [],
+    mods: {},
+    corruptions: {},
+    dupWarnings: [],
+    skillCdrPct: 0,
+    skillMpSavePct: 0,
+    magicDmgReducePct: 0,
+    rawHardSkinPenSum: 0,
+    qiguProc: null,
+    undeadImmune: null,
+    corruptDmgMult: 1,
+    corruptDmgTakenMult: 1,
+    corruptMagicDmgMult: 1,
+    corruptNonCritMult: 1,
+    corruptKillMpPct: 0,
+    corruptHpPct: 0,
+    corruptRegenMult: 1
+  };
+  let seenSpecialIds = {}; // 跨裝備同名特效只取最高 % 者
+  let usedStoneIds = new Set();
+  let usedModIds = new Set();
+  let usedCorruptIds = new Set();
+  let usedRunewordIds = new Set();
+  let activeStonesByHost = new Map();
+
+  function _addStatObj(obj, isRangedWpn) {
+    if (!obj) return;
+    if (obj.ac) d.ac -= obj.ac;
+    if (obj.dr) d.dr += obj.dr;
+    if (obj.mr) d.mr += obj.mr;
+    if (obj.er) d.er += obj.er;
+    if (obj.str) d.str += obj.str;
+    if (obj.dex) d.dex += obj.dex;
+    if (obj.con) d.con += obj.con;
+    if (obj.int) d.int += obj.int;
+    if (obj.wis) d.wis += obj.wis;
+    if (obj.cha) d.cha += obj.cha;
+    if (obj.mhp) { d.mhp = (d.mhp || 0) + obj.mhp; ent.mhp = (ent.mhp || 0) + obj.mhp; }
+    if (obj.mmp) { d.mmp = (d.mmp || 0) + obj.mmp; ent.mmp = (ent.mmp || 0) + obj.mmp; }
+    if (obj.hpR) d.hpR = (d.hpR || 0) + obj.hpR;
+    if (obj.mpR) d.mpR = (d.mpR || 0) + obj.mpR;
+    if (obj.mdmg) d.magicDmg = (d.magicDmg || 0) + obj.mdmg;
+    if (obj.extraMp) d.extraMp = (d.extraMp || 0) + obj.extraMp;
+    if (obj.magicHit) d.magicHit = (d.magicHit || 0) + obj.magicHit;
+    if (obj.atkSpdPct) d.atkSpdPct = (d.atkSpdPct || 0) + obj.atkSpdPct;
+    if (obj.moveSpeedPct) d.moveSpeedPct = (d.moveSpeedPct || 0) + obj.moveSpeedPct;
+    if (obj.hit) {
+      if (isRangedWpn) d.rangedHit += obj.hit;
+      else d.meleeHit += obj.hit;
+    }
+    if (obj.dmgBonus) {
+      if (isRangedWpn) d.rangedDmg += obj.dmgBonus;
+      else d.meleeDmg += obj.dmgBonus;
+    }
+    if (obj.meleeHit) d.meleeHit += obj.meleeHit;
+    if (obj.rangedHit) d.rangedHit += obj.rangedHit;
+    if (obj.meleeDmg) d.meleeDmg += obj.meleeDmg;
+    if (obj.rangedDmg) d.rangedDmg += obj.rangedDmg;
+    if (obj.meleeDmgPct) d.meleeDmgPct = (d.meleeDmgPct || 0) + obj.meleeDmgPct;
+    if (obj.rangedDmgPct) d.rangedDmgPct = (d.rangedDmgPct || 0) + obj.rangedDmgPct;
+    if (obj.extraHit) d.extraHit = (d.extraHit || 0) + obj.extraHit;
+    if (obj.extraDmg) { d.meleeDmg += obj.extraDmg; d.rangedDmg += obj.extraDmg; }
+    if (obj.mcrit) { d.meleeCrit = (d.meleeCrit || 0) + obj.mcrit; d.magicCrit = (d.magicCrit || 0) + obj.mcrit; }
+    if (obj.mcritDmg) { d.meleeCritDmg = (d.meleeCritDmg || 0) + obj.mcritDmg; d.magicCritDmg = (d.magicCritDmg || 0) + obj.mcritDmg; }
+    if (obj.rcrit) d.rangedCrit = (d.rangedCrit || 0) + obj.rcrit;
+    if (obj.rcritDmg) d.rangedCritDmg = (d.rangedCritDmg || 0) + obj.rcritDmg;
+    if (obj.resFire)  d.resFire  = (d.resFire || 0)  + obj.resFire;
+    if (obj.resWater) d.resWater = (d.resWater || 0) + obj.resWater;
+    if (obj.resWind)  d.resWind  = (d.resWind || 0)  + obj.resWind;
+    if (obj.resEarth) d.resEarth = (d.resEarth || 0) + obj.resEarth;
+    if (obj.resNone)  d.resNone  = (d.resNone || 0)  + obj.resNone;
+    if (obj.weightCap) d._rsWeightCap = (d._rsWeightCap || 0) + obj.weightCap;
+    if (obj.block && 'block' in d) d.block += obj.block;
+    if (obj.thorns) { rc.nums.thorns += obj.thorns; if ('thornsDmg' in d) d.thornsDmg += obj.thorns; }
+    if (obj.dmgReflect) { rc.nums.dmgReflect += obj.dmgReflect; if ('dmgReflect' in d) d.dmgReflect += obj.dmgReflect; }
+    if (obj.dotMpRefund) { rc.nums.dotMpRefund += obj.dotMpRefund; if ('dotMpRefund' in d) d.dotMpRefund += obj.dotMpRefund; }
+    if (obj.statusHealHp) { rc.nums.statusHealHp += obj.statusHealHp; if ('statusHealHp' in d) d.statusHealHp += obj.statusHealHp; }
+    if (obj.physDrGated) { rc.nums.physDrGated += obj.physDrGated; if ('physDrGated' in d) d.physDrGated += obj.physDrGated; }
+    if (obj.crushDr) { rc.nums.crushDr += obj.crushDr; if ('crushDr' in d) d.crushDr += obj.crushDr; }
+    if (obj.abnormalResist) rc.abnormalResist = Math.min(100, rc.abnormalResist + obj.abnormalResist);
+    if (obj.freezeResist) rc.freezeResist = Math.min(100, rc.freezeResist + obj.freezeResist);
+    if (obj.sleepResist) rc.sleepResist = Math.min(100, rc.sleepResist + obj.sleepResist);
+    if (obj.stunResist) rc.stunResist = Math.min(100, rc.stunResist + obj.stunResist);
+    const numKeys = [
+      'petDmgAll','petHitAll','petHpAll','petMdmgAll','petMpRAll',
+      'summonDmg','summonHit','summonMdmg','potionBonus','weakHitBonus',
+      'hitstunReduce','lowMpRegenBonus','aggroWeight','extraMpPerEn',
+      'heavyBonusDmg','eleBonusDmgFlat','immParalyzeBonusDmg',
+      'silencedBonusDmg','poisonedBonusDmg','slowedBonusDmg','frozenBonusDmg'
+    ];
+    for (const nk of numKeys) {
+      if (obj[nk]) rc.nums[nk] = (rc.nums[nk] || 0) + obj[nk];
+    }
+  }
+
+  let wpnDef = (ent.eq.wpn && DB.items[ent.eq.wpn.id]) || null;
+  let isRangedHost = !!(wpnDef && (wpnDef.ranged || wpnDef.isBow));
+
+  // 先依效能降冪排序，確保同名遺物石／詞綴只取最高 % 者生效（全身唯一防重複）
+  entries.sort((a, b) => rsEffectivePowerPct(b.stone) - rsEffectivePowerPct(a.stone));
+
+  for (const item of entries) {
+    if (!item || !item.stone || !RELIC_STONE_META[item.stone.id]) continue;
+    if (usedStoneIds.has(item.stone.id)) {
+      rc.dupWarnings.push(`重複遺物石【${RELIC_STONE_META[item.stone.id].stoneName}】已略過（每種遺物全身限生效 1 顆）`);
+      continue;
+    }
+    usedStoneIds.add(item.stone.id);
+    if (item.host) {
+      if (!activeStonesByHost.has(item.host)) activeStonesByHost.set(item.host, []);
+      activeStonesByHost.get(item.host).push(item.stone);
+    }
+
+    let sc = rsComputeScaledStone(item.stone, item.mult);
+    if (!sc) continue;
+    _addStatObj(sc.stats, isRangedHost);
+    if (sc.raceDmg) {
+      rc.racePctByGroup[sc.raceDmg.group] = Math.min(60, (rc.racePctByGroup[sc.raceDmg.group] || 0) + sc.raceDmg.pct);
+    }
+    if (sc.eleDmg) {
+      rc.elePctByEle[sc.eleDmg.ele] = Math.min(60, (rc.elePctByEle[sc.eleDmg.ele] || 0) + sc.eleDmg.pct);
+    }
+    if (sc.vampPct > 0) rc.vampPct += sc.vampPct;
+
+    // 專屬限定遺物石 → 啟動【古物昇華・神話共鳴】
+    let asc = rsComputeExclusiveAscension(item.host, item.stone, item.mult);
+    if (asc) {
+      _addStatObj(asc.stats, isRangedHost);
+      if (asc.hardSkinPenPct) { rc.rawHardSkinPenSum += asc.hardSkinPenPct; rc.hardSkinPenPct = Math.min(85, rc.hardSkinPenPct + asc.hardSkinPenPct); }
+      if (asc.spellIgnoreMrPct) rc.spellIgnoreMrPct = Math.min(75, rc.spellIgnoreMrPct + asc.spellIgnoreMrPct);
+      if (asc.finalDmgPct) rc.exclFinalDmgPct += asc.finalDmgPct;
+      if (asc.dmgReducePct) rc.dmgReducePct = Math.min(35, rc.dmgReducePct + asc.dmgReducePct);
+    }
+
+    let hostEn = (typeof capWpnEn === 'function' && item.host && item.host.en) ? capWpnEn(item.host.en) : ((item.host && item.host.en) || 0);
+    let isWpnHost = !!(item.host && DB.items[item.host.id] && DB.items[item.host.id].type === 'wpn');
+    let thisStoneHasProcAmp = false;
+
+    // 跨裝備同名特效只取最高 % 生效
+    if (!seenSpecialIds[sc.id]) {
+      seenSpecialIds[sc.id] = true;
+      let sp = sc.specials;
+      let pr = sc.procs;
+      let mu = sc.mults;
+
+      if (sp.hardSkinPenPct) { rc.rawHardSkinPenSum += sp.hardSkinPenPct; rc.hardSkinPenPct = Math.min(85, Math.max(rc.hardSkinPenPct, sp.hardSkinPenPct)); }
+      if (sp.spellIgnoreMrPct) rc.spellIgnoreMrPct = Math.min(75, Math.max(rc.spellIgnoreMrPct, sp.spellIgnoreMrPct));
+      if (pr.qiguProc && !rc.qiguProc) rc.qiguProc = pr.qiguProc;
+      if (sp.undeadImmune && !rc.undeadImmune) rc.undeadImmune = sp.undeadImmune;
+      if (sp.dotCrit && 'dotCrit' in d) d.dotCrit = true;
+      if (sp.noEvade && 'noEvade' in d) d.noEvade = true;
+      if (sp.corrosiveJellySkin && 'corrosiveJellySkin' in d) d.corrosiveJellySkin = true;
+      if (sp.charmOnHit && 'charmOnHit' in d) d.charmOnHit = true;
+      if (sc.stats.hitstunReduce && 'hitstunReduce' in d) d.hitstunReduce += sc.stats.hitstunReduce;
+      if (sc.stats.lowMpRegenBonus && 'lowMpRegenBonus' in d) d.lowMpRegenBonus += sc.stats.lowMpRegenBonus;
+      if (sp.bossEncounterPct && 'bossEncounterPct' in d && !(ent && ent._allyName)) d.bossEncounterPct = Math.max(d.bossEncounterPct || 0, sp.bossEncounterPct);
+      if (mu.poisonHealMult > 1 && 'poisonHealMult' in d) d.poisonHealMult = Math.max(d.poisonHealMult || 0, mu.poisonHealMult);
+      if (sp.poisonResist) rc.poisonResist = Math.min(100, rc.poisonResist + sp.poisonResist);
+      if (sp.freezeResist) rc.freezeResist = Math.min(100, rc.freezeResist + sp.freezeResist);
+      if (sp.paralyzeResist) rc.paralyzeResist = Math.min(100, rc.paralyzeResist + sp.paralyzeResist);
+      if (sp.sleepResist) rc.sleepResist = Math.min(100, rc.sleepResist + sp.sleepResist);
+      if (sp.slowResist) { rc.slowResist = Math.min(100, rc.slowResist + sp.slowResist); if (sp.slowResist >= 100) d.immSlow = true; }
+      if (sp.burnResist) rc.burnResist = Math.min(100, rc.burnResist + sp.burnResist);
+      if (sp.blindResist) rc.blindResist = Math.min(100, rc.blindResist + sp.blindResist);
+      if (sp.silenceResist) rc.silenceResist = Math.min(100, rc.silenceResist + sp.silenceResist);
+      if (sp.stoneResist) rc.stoneResist = Math.min(100, rc.stoneResist + sp.stoneResist);
+
+      if (sp.eff) rc.effSet[sp.eff] = true;
+      if (typeof WAND_LIGHTARROW_IDS !== 'undefined' && WAND_LIGHTARROW_IDS.includes(sc.id)) {
+        rc.wandResonanceScale = Math.max(rc.wandResonanceScale, Math.min(1, sc.p || 0.5));
+      }
+      if (pr.comboRate) rc.comboRate = Math.min(100, rc.comboRate + pr.comboRate);
+      if (pr.rapidfire) rc.rapidfire = Math.min(100, Math.max(rc.rapidfire, pr.rapidfire));
+      if (pr.pierceChance) rc.pierceChance = Math.min(100, Math.max(rc.pierceChance, pr.pierceChance));
+      if (pr.heavyRatePct) rc.heavyRatePct = Math.max(rc.heavyRatePct, pr.heavyRatePct);
+      if (pr.missGrazeRate) rc.missGrazeRate = Math.min(100, Math.max(rc.missGrazeRate, pr.missGrazeRate));
+      if (pr.auraDmg) rc.auraDmgs.push({ id: sc.id, name: sc.meta.stoneName, auraDmg: pr.auraDmg });
+      if (pr.auraSkill) rc.auraSkills.push({ id: sc.id, name: sc.meta.stoneName, auraSkill: pr.auraSkill });
+      if (pr.castOnHurt) rc.castOnHurts.push({ id: sc.id, name: sc.meta.stoneName, castOnHurt: pr.castOnHurt });
+      if (pr.hurtRapidfire) rc.hurtRapidfires.push({ id: sc.id, name: sc.meta.stoneName, rate: pr.hurtRapidfire.rate });
+      if (pr.onDmgHeal) {
+        rc.onDmgHeals.push(pr.onDmgHeal);
+        if ('onDmgHeal' in d && !d.onDmgHeal) { d.onDmgHeal = pr.onDmgHeal.skId; d.onDmgHealCd = pr.onDmgHeal.cd; d.onDmgHealName = pr.onDmgHeal.name; }
+      }
+      if (pr.hurtExplode) {
+        rc.nums.hurtExplode += pr.hurtExplode;
+        if ('hurtExplode' in d) d.hurtExplode += pr.hurtExplode;
+      }
+      if (pr.instakillFull) {
+        if ('instakillFull' in d) d.instakillFull += pr.instakillFull;
+      }
+
+      if (sp.bossLegendPower && sp.bossLegendPower.key) {
+        rc.bossPowers[sp.bossLegendPower.key] = Object.assign({ stoneId: sc.id, p: sc.p }, sp.bossLegendPower);
+        if (!rc.bossStoneIds.includes(sc.id)) rc.bossStoneIds.push(sc.id);
+      }
+      if (sp.eleConvert && sp.eleConvert.unlocked && !rc.eleConvert) rc.eleConvert = sp.eleConvert.ele;
+      if (sp.wearerEle && !rc.wearerEle) { rc.wearerEle = sp.wearerEle; if ('wearerEle' in d && !d.wearerEle) d.wearerEle = sp.wearerEle; }
+      if (sp.noBleed) { rc.flags.noBleed = true; if ('noBleed' in d) d.noBleed = true; }
+      if (sp.fireNullify) { rc.flags.fireNullify = true; if ('fireNullify' in d) d.fireNullify = true; }
+      if (sp.fullHpMpHalf) { rc.flags.fullHpMpHalf = true; if ('fullHpMpHalf' in d) d.fullHpMpHalf = true; }
+      if (sp.critDmgLowHp) { rc.critDmgLowHp = sp.critDmgLowHp; if ('critDmgLowHp' in d && !d.critDmgLowHp) d.critDmgLowHp = sp.critDmgLowHp; }
+      if (sp.partnerHit) {
+        rc.partnerHit = Object.assign(rc.partnerHit || {}, sp.partnerHit);
+        if ('partnerHit' in d) d.partnerHit = Object.assign(d.partnerHit || {}, sp.partnerHit);
+      }
+      if (sp.meleeHaste) { rc.nums.meleeHaste = Math.max(rc.nums.meleeHaste, sp.meleeHaste); if ('meleeHaste' in d) d.meleeHaste += sp.meleeHaste; }
+      if (sp.polyAtkSpdPct) rc.nums.polyAtkSpdPct += sp.polyAtkSpdPct;
+      if (sp.polyAllStats) rc.nums.polyAllStats += sp.polyAllStats;
+      if (sp.killHealHp) rc.nums.killHealHp += sp.killHealHp;
+      if (sp.killTeamHealPct) rc.nums.killTeamHealPct += sp.killTeamHealPct;
+      if (sp.bossEncounterPct) rc.nums.bossEncounterPct += sp.bossEncounterPct;
+      if (sp.swordStr) rc.nums.swordStr += sp.swordStr;
+      if (sp.hardWear) rc.nums.hardWear += sp.hardWear;
+      if (sp.hpOnHit) rc.nums.hpOnHit += sp.hpOnHit;
+      if (sp.mpOnComboHit) rc.nums.mpOnComboHit += sp.mpOnComboHit;
+      if (sp.mpOnHitAmt) rc.nums.mpOnHitAmt += sp.mpOnHitAmt;
+      if (sp.slaughterHits) rc.nums.slaughterHits = Math.max(rc.nums.slaughterHits, sp.slaughterHits);
+      if (sp.grazeDmgPct) rc.nums.grazeDmgPct = sp.grazeDmgPct;
+      if (sp.mrPerWisScale) rc.nums.mrPerWisScale = Math.max(rc.nums.mrPerWisScale, sp.mrPerWisScale);
+      if (sp.drPerEr) { rc.nums.drPerEr = sp.drPerEr; rc.nums.drPerErScale = sp.drPerErScale; }
+      if (sp.lvDmgDiv) { rc.nums.lvDmgDiv = sp.lvDmgDiv; rc.nums.lvDmgScale = sp.lvDmgScale; }
+      if (sp.lvHitDiv) { rc.nums.lvHitDiv = sp.lvHitDiv; rc.nums.lvHitScale = sp.lvHitScale; }
+      if (sp.slowScaleDmgScale) rc.nums.slowScaleDmgScale = Math.max(rc.nums.slowScaleDmgScale, sp.slowScaleDmgScale);
+      if (sp.darkCritMorph) rc.darkCritMorph = sp.darkCritMorph;
+      if (Array.isArray(sp.grantSkills)) {
+        for (const gs of sp.grantSkills) { if (!rc.grantSkills.includes(gs)) rc.grantSkills.push(gs); }
+      }
+      for (const fk in sp) {
+        if (sp[fk] === true) rc.flags[fk] = true;
+      }
+
+      if (mu.skillDmgMultMap) {
+        for (let skKey in mu.skillDmgMultMap) {
+          rc.skillDmgMultMap[skKey] = Math.max(rc.skillDmgMultMap[skKey] || 1, mu.skillDmgMultMap[skKey]);
+        }
+      }
+      if (mu.eleWpnMult) { rc.eleWpnMult = mu.eleWpnMult; if ('eleWpnMult' in d && !d.eleWpnMult) d.eleWpnMult = mu.eleWpnMult; }
+      if (mu.petSkillDmgMult > 1) rc.multNums.petSkillDmgMult = Math.max(rc.multNums.petSkillDmgMult, mu.petSkillDmgMult);
+      if (mu.groupHealMult > 1) rc.multNums.groupHealMult = Math.max(rc.multNums.groupHealMult, mu.groupHealMult);
+      if (mu.poisonMult > 1) rc.multNums.poisonMult = Math.max(rc.multNums.poisonMult, mu.poisonMult);
+      if (mu.poisonHealMult > 1) rc.multNums.poisonHealMult = Math.max(rc.multNums.poisonHealMult, mu.poisonHealMult);
+      if (mu.firePrisonMult > 1) rc.multNums.firePrisonMult = Math.max(rc.multNums.firePrisonMult, mu.firePrisonMult);
+      if (mu.autoCastDmgMult > 1) rc.multNums.autoCastDmgMult = Math.max(rc.multNums.autoCastDmgMult, mu.autoCastDmgMult);
+      if (mu.autoCastMpMult > 1) rc.multNums.autoCastMpMult = Math.max(rc.multNums.autoCastMpMult, mu.autoCastMpMult);
+
+      let procAmpMult = thisStoneHasProcAmp ? 1.35 : 1;
+      if (Object.keys(pr).length) rc.procs.push({ id: sc.id, name: sc.meta.stoneName, p: sc.p, hostEn: isWpnHost ? hostEn : 0, hostUid: item.host ? item.host.uid : null, procAmpMult, procs: pr, specials: sp });
+      if (Object.keys(mu).length) rc.mults.push(mu);
+      if (Object.keys(sp).length) rc.specials.push(sp);
+    }
+  }
+
+  // 評估全身各裝備已啟動的【符文之語】（只用唯一有效石頭計算；同名組合全身限生效 1 組）
+  if (ent.eq) {
+    for (let sl in ent.eq) {
+      let host = ent.eq[sl];
+      if (!host) continue;
+      let effStones = activeStonesByHost.get(host) || [];
+      let rws = rsEvalHostRunewords({ ...host, relicStones: effStones });
+      for (const rw of rws) {
+        if (usedRunewordIds.has(rw.id)) {
+          rc.dupWarnings.push(`重複符文之語【${rw.name}】已略過（每種組合全身限生效 1 組）`);
+          continue;
+        }
+        usedRunewordIds.add(rw.id);
+        rc.runewords[rw.id] = rw;
+        rc.runewordList.push(rw);
+      }
+    }
+  }
+  if (rc.runewords.rw_arcane_ward) {
+    d.mr += 20;
+    rc.magicDmgReducePct = Math.min(40, rc.magicDmgReducePct + 12);
+  }
+  if (rc.runewords.rw_swift_hunt) {
+    d.atkSpdPct = (d.atkSpdPct || 0) + 12;
+  }
+  if (rc.runewords.rw_blood_pierce && rc.vampPct > 0) {
+    rc.vampPct = +(rc.vampPct * 1.5).toFixed(4);
+  }
+  if (rc.runewords.rw_plague_spread) {
+    rc.flags.dotCrit = true;
+    if ('dotCrit' in d) d.dotCrit = true;
+  }
+  ent._rsCombat = rc;
+}
+
+function rsMobMatchesRaceGroup(mob, groupKey) {
+  if (!mob || !mob.race || !RELIC_RACE_GROUPS[groupKey]) return false;
+  return RELIC_RACE_GROUPS[groupKey].races.has(mob.race);
+}
+
+// 唯一傷害乘算點：種族增傷 %(最高+60%) × 屬性增傷 %(最高+60%) × 專屬武器最終增傷 × 條件倍率
+function rsGetTargetDmgMult(attacker, target) {
+  if (!attacker || !attacker._rsCombat || !target) return 1.0;
+  let rc = attacker._rsCombat;
+  let racePct = 0;
+  for (let g in rc.racePctByGroup) {
+    if (rsMobMatchesRaceGroup(target, g)) racePct += rc.racePctByGroup[g];
+  }
+  racePct = Math.min(60, racePct);
+  let elePct = (target.e && target.e !== 'none' && rc.elePctByEle[target.e]) ? Math.min(60, rc.elePctByEle[target.e]) : 0;
+  let m = (1 + racePct / 100) * (1 + elePct / 100);
+  if (rc.exclFinalDmgPct > 0) m *= (1 + rc.exclFinalDmgPct / 100);
+
+  let hs = (typeof mobHardSkin === 'function') ? mobHardSkin(target) : (target.hardSkin || 0);
+  for (let mu of rc.mults) {
+    if (mu.fullHpMult > 1 && target.curHp === target.hp) m *= mu.fullHpMult;
+    if (mu.hardSkinMult > 1 && hs > 0) m *= mu.hardSkinMult;
+    if (mu.softMult > 1 && hs <= 0) m *= mu.softMult;
+    if (mu.raceBonus && target.race === mu.raceBonus.race) m *= mu.raceBonus.mult;
+  }
+  let nowT = (typeof state !== 'undefined' && state) ? (state.ticks || 0) : 0;
+  // ⚡ 符文之語【極寒碎雷】：對緩速／冰凍／潮濕敵人全傷害 +25%
+  if (rc.runewords && rc.runewords.rw_frost_storm) {
+    if ((target.st && (target.st.slow > 0 || target.st.freeze > 0)) || (target._wetUntil || 0) > nowT) m *= 1.25;
+  }
+  return m;
+}
+
+function rsHasWandResonance(ent) {
+  return !!(ent && ent._rsCombat && ent._rsCombat.wandResonanceScale > 0);
+}
+function rsGetWandResonanceScale(ent) {
+  return (ent && ent._rsCombat && ent._rsCombat.wandResonanceScale) || 0;
+}
+
+function rsGetHardSkinIgnorePct(ent) {
+  return (ent && ent._rsCombat && ent._rsCombat.hardSkinPenPct) ? (ent._rsCombat.hardSkinPenPct / 100) : 0;
+}
+
+function rsGetSpellIgnoreMrPct(ent) {
+  return (ent && ent._rsCombat && ent._rsCombat.spellIgnoreMrPct) ? ent._rsCombat.spellIgnoreMrPct : 0;
+}
+
+function rsGetDmgTakenMult(ent) {
+  if (!ent || !ent._rsCombat) return 1.0;
+  let rc = ent._rsCombat;
+  let m = (rc.dmgReducePct > 0) ? Math.max(0.5, 1 - rc.dmgReducePct / 100) : 1.0;
+  return Math.max(0.45, m);
+}
+
+function rsStatusResistBonus(ent, kind) {
+  if (!ent || !ent._rsCombat) return 0;
+  let rc = ent._rsCombat;
+  let b = rc.abnormalResist || 0;
+  if (kind === 'poison') b += (rc.poisonResist || 0);
+  else if (kind === 'freeze') b += (rc.freezeResist || 0);
+  else if (kind === 'paralyze') b += (rc.paralyzeResist || 0);
+  else if (kind === 'sleep') b += (rc.sleepResist || 0);
+  else if (kind === 'slow') b += (rc.slowResist || 0);
+  else if (kind === 'burn' || kind === 'scald') b += (rc.burnResist || 0);
+  else if (kind === 'blind') b += (rc.blindResist || 0);
+  else if (kind === 'silence') b += (rc.silenceResist || 0);
+  else if (kind === 'stone') b += (rc.stoneResist || 0);
+  else if (kind === 'stun') b += (rc.stunResist || 0);
+  return Math.min(100, b);
+}
+
+function rsGetVampPct(ent) {
+  return (ent && ent._rsCombat && ent._rsCombat.vampPct) ? ent._rsCombat.vampPct : 0;
+}
+
+function _rsCastFreeSkillOnTarget(ent, target, skId, en, wpnDef) {
+  if (!ent || !target || target.curHp <= 0 || target._dead) return;
+  if (typeof player !== 'undefined' && ent === player) {
+    if (typeof procFreeMagicSkill === 'function') procFreeMagicSkill(target, skId, en || 0, false, wpnDef);
+  } else if (typeof allyProcFreeMagicSkill === 'function') {
+    allyProcFreeMagicSkill(ent, target, skId, en || 0, false, wpnDef);
+  }
+}
+
+function _rsCastWeaponSpellScaled(ent, target, sp, en, dmgScale, stoneName) {
+  if (!ent || !target || target.curHp <= 0 || target._dead) return;
+  let scaledSp = Object.assign({}, sp);
+  let _s = Math.max(0.25, dmgScale || 1);
+  if (Array.isArray(sp.dice)) {
+    scaledSp.dice = [Math.max(1, Math.round(sp.dice[0] * _s)), sp.dice[1]];
+  }
+  if (sp.flat) scaledSp.flat = Math.max(1, Math.round(sp.flat * _s));
+  if (ent && ent._rsCombat && ent._rsCombat.procs.some(x => x.procs && x.procs.judgmentThunder && x.procs.judgmentThunder.requireWpn === (ent.eq && ent.eq.wpn && ent.eq.wpn.id))) {
+    let jt = ent._rsCombat.procs.find(x => x.procs && x.procs.judgmentThunder).procs.judgmentThunder;
+    scaledSp = Object.assign({}, jt, { dice: [Math.max(1, Math.round(jt.dice[0] * _s)), jt.dice[1]], flat: Math.max(1, Math.round((jt.flat || 0) * _s)) });
+  }
+  if (typeof player !== 'undefined' && ent === player) {
+    if (typeof procWeaponSpell === 'function') procWeaponSpell(target, scaledSp, en || 0);
+  } else if (typeof allyProcWeaponSpell === 'function') {
+    allyProcWeaponSpell(ent, target, scaledSp, en || 0);
+  }
+}
+
+function _rsCastDualSkillScaled(ent, target, ds, en, dmgScale, stoneName) {
+  if (!ent || !ds || !Array.isArray(ds.parts) || typeof mapState === 'undefined') return;
+  let _isPlayer = (typeof player !== 'undefined' && ent === player);
+  let _d = ent.d || {};
+  let _t = (target && target.curHp > 0 && !target._dead) ? target : mapState.mobs.find(m => m && m.curHp > 0 && !m._dead);
+  if (!_t) return;
+  let _s = Math.max(0.25, dmgScale || 1);
+  let total = 0, partLogs = [];
+  for (const part of ds.parts) {
+    let [cnt, sides, ele] = part;
+    let rolled = 0;
+    for (let i = 0; i < cnt; i++) rolled += 1 + Math.floor(Math.random() * sides);
+    let coef = (typeof magicDamageCoef === 'function') ? magicDamageCoef(_d, (typeof magicAttrDefense === 'function' ? magicAttrDefense(_t, ele) : 0), 5) : 1;
+    let mrF = (typeof mrMult === 'function') ? mrMult((_t.st && _t.st.mrhalf > 0) ? (_t.mr / 2) : (_t.mr || 0)) : 1;
+    let ecF = (typeof elementCounterMult === 'function') ? elementCounterMult(ele, _t.e) : 1;
+    let frF = (typeof fragileMult === 'function') ? fragileMult(_t) : 1;
+    let baseD = (typeof magicBaseDamage === 'function') ? magicBaseDamage(rolled, _d, 0, true) : rolled;
+    let pd = Math.max(1, Math.floor(baseD * coef * mrF * ecF * frF * _s));
+    total += pd;
+    partLogs.push(`${pd}(${ele === 'earth' ? '地' : '火'})`);
+  }
+  if (total > 0) {
+    _t.curHp -= total;
+    _t.justHit = ds.parts[1] ? ds.parts[1][2] : 'fire';
+    _t._spellHurt = true;
+    if (typeof mobWake === 'function') mobWake(_t);
+    if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(_t, total, 'magic');
+    if (typeof _dpsAdd === 'function' && !_isPlayer && typeof _dpsAllySrc === 'function') _dpsAdd(_dpsAllySrc(ent), total);
+    if (typeof logCombat === 'function') {
+      let who = _isPlayer ? '' : `協力·${ent._allyName || '傭兵'}·`;
+      logCombat(`<span class="font-bold text-amber-300">【${who}${stoneName || ds.skn}】</span>雙重元素轟擊 <span class="${typeof getMobColor === 'function' ? getMobColor(_t.lv) : ''}">${_t.n}</span> [${partLogs.join(' + ')}] 共 ${total} 點傷害！`, 'player-special');
+    }
+    if (_t.curHp <= 0 && !_t._dead && typeof killMob === 'function') {
+      let ri = mapState.mobs.findIndex(x => x && x.uid === _t.uid);
+      if (ri !== -1) killMob(ri);
+    }
+  }
+}
+
+function rsOnBasicHit(ent, target, dmg, isRanged, ctx) {
+  if (!ent || !ent._rsCombat || !target || target.curHp <= 0 || target._dead) return;
+  let rc = ent._rsCombat;
+  let isPlayer = (typeof player !== 'undefined' && ent === player);
+  let isClassic = !!(ent.classicMode || (typeof player !== 'undefined' && player && player.classicMode));
+  let nowTick = (typeof state !== 'undefined' && state) ? (state.ticks || 0) : 0;
+  let wpnInst = ent.eq && ent.eq.wpn;
+  let hostEn = (typeof capWpnEn === 'function' && wpnInst) ? capWpnEn(wpnInst.en || 0) : 0;
+  let wpnEnMult = (typeof wpnEnFinalMult === 'function' && wpnInst) ? wpnEnFinalMult(wpnInst) : 1;
+  let who = isPlayer ? '' : `協力·${ent._allyName || '傭兵'}·`;
+  let dpsSrc = isPlayer ? 'player' : (typeof _dpsAllySrc === 'function' ? _dpsAllySrc(ent) : 'mercenary');
+
+  const _checkKill = (m) => {
+    if (!m || m.curHp > 0 || m._dead) return true;
+    if (typeof killMob === 'function' && typeof mapState !== 'undefined') {
+      let ri = mapState.mobs.findIndex(x => x && x.uid === m.uid);
+      if (ri !== -1) killMob(ri);
+    }
+    return true;
+  };
+
+  for (let pRec of rc.procs) {
+    if (target.curHp <= 0 || target._dead) break;
+    let pr = pRec.procs;
+    let origDef = DB.items[pRec.id] || { n: pRec.name };
+    let rateEn = pRec.hostEn || hostEn;
+    let amp = pRec.procAmpMult || 1;
+
+    if (pr.onHitEleDmg && Math.random() * 100 < pr.onHitEleDmg.rate * amp) {
+      let ed = pr.onHitEleDmg.dmg;
+      target.curHp -= ed; target.justHit = pr.onHitEleDmg.ele;
+      if (typeof mobWake === 'function') mobWake(target);
+      if (typeof logCombat === 'function') logCombat(`<span class="text-cyan-300 font-bold">【${who}${pRec.name}】</span>觸發元素追傷 <b>${ed}</b> 點！`, 'player-special');
+      if (target.curHp <= 0) { _checkKill(target); return; }
+    }
+
+    if (pr.procSkill) {
+      let r1 = (pr.procSkill.rate + ((pr.procSkill.ratePerEn || 0) * rateEn)) * amp;
+      if (Math.random() * 100 < r1) {
+        _rsCastFreeSkillOnTarget(ent, target, pr.procSkill.skId, rateEn, origDef);
+        if (target.curHp <= 0) { _checkKill(target); return; }
+      }
+    }
+
+    if (pr.procSkill2 && pr.procSkill2.skId && Math.random() * 100 < pr.procSkill2.rate * amp) {
+      _rsCastFreeSkillOnTarget(ent, target, pr.procSkill2.skId, rateEn, origDef);
+      if (target.curHp <= 0) { _checkKill(target); return; }
+    }
+
+    if (pr.spellProc && pr.spellProc.sp) {
+      let rsRate = (pr.spellProc.rate + ((pr.spellProc.ratePerEn || 0) * rateEn)) * amp;
+      if (Math.random() * 100 < rsRate) {
+        _rsCastWeaponSpellScaled(ent, target, pr.spellProc.sp, rateEn, pr.spellProc.dmgScale, pRec.name);
+        if (target.curHp <= 0) { _checkKill(target); return; }
+      }
+    }
+
+    if (pr.procDualSkill && Math.random() * 100 < pr.procDualSkill.rate * amp) {
+      _rsCastDualSkillScaled(ent, target, pr.procDualSkill, rateEn, pr.procDualSkill.dmgScale, pRec.name);
+      if (target.curHp <= 0) { _checkKill(target); return; }
+    }
+
+    if (pr.procFireSkillRate && Math.random() * 100 < pr.procFireSkillRate * amp) {
+      let _fp = ['sk_fire_arrow', 'sk_fireball', 'sk_firestorm', 'sk_blaze'];
+      let _fPick = _fp[Math.floor(Math.random() * _fp.length)];
+      _rsCastFreeSkillOnTarget(ent, target, _fPick, rateEn, origDef);
+      if (target.curHp <= 0) { _checkKill(target); return; }
+    }
+
+    if (pr.onHitCastSkill && nowTick >= (ent['_rsOhc_' + pRec.id] || 0)) {
+      ent['_rsOhc_' + pRec.id] = nowTick + (pr.onHitCastSkill.cdSec || 5) * 10;
+      _rsCastFreeSkillOnTarget(ent, target, pr.onHitCastSkill.skId, rateEn, origDef);
+      if (target.curHp <= 0) { _checkKill(target); return; }
+    }
+
+    if (pr.procHealSkill && Math.random() * 100 < pr.procHealSkill.rate * amp) {
+      let hsk = DB.skills && DB.skills[pr.procHealSkill.skId];
+      if (hsk && typeof rollHealingSpell === 'function') {
+        let amt = Math.max(1, Math.round(rollHealingSpell(hsk, ent.d || {}, ent, ent) * (pRec.p || 1)));
+        let _curH = isPlayer ? (ent.hp || 0) : (ent.curHp || 0);
+        let _ovH = Math.max(0, _curH + amt - (ent.mhp || 1));
+        if (isPlayer) ent.hp = Math.min(ent.mhp || 1, _curH + amt);
+        else ent.curHp = Math.min(ent.mhp || 1, _curH + amt);
+        if (_ovH > 0) rsAddOverhealShield(ent, _ovH);
+        if (typeof logCombat === 'function') logCombat(`<span class="text-emerald-300 font-bold">【${who}${pRec.name}】</span>觸發【${hsk.n}】恢復 ${amt} HP。`, 'heal');
+      }
+    }
+
+    if (pr.procHealFlat && (dmg || 0) > 0 && Math.random() * 100 < pr.procHealFlat.rate * amp) {
+      let hAmt = pr.procHealFlat.hp;
+      let _curH = isPlayer ? (ent.hp || 0) : (ent.curHp || 0);
+      let _ovH = Math.max(0, _curH + hAmt - (ent.mhp || 1));
+      if (isPlayer) ent.hp = Math.min(ent.mhp || 1, _curH + hAmt);
+      else ent.curHp = Math.min(ent.mhp || 1, _curH + hAmt);
+      if (_ovH > 0) rsAddOverhealShield(ent, _ovH);
+      if (typeof logCombat === 'function') logCombat(`<span class="text-emerald-300 font-bold">【${who}${pRec.name}】</span>恢復 ${hAmt} HP。`, 'heal');
+    }
+
+    if (pr.selfBuffProc && pr.selfBuffProc.skId && Math.random() * 100 < pr.selfBuffProc.rate * amp) {
+      let bsk = DB.skills && DB.skills[pr.selfBuffProc.skId];
+      if (bsk && ent.buffs) {
+        let durTicks = (bsk.dur || 16) * 10;
+        let needRecompute = !(ent.buffs[pr.selfBuffProc.skId] > 0);
+        ent.buffs[pr.selfBuffProc.skId] = Math.max(ent.buffs[pr.selfBuffProc.skId] || 0, durTicks);
+        if (typeof logCombat === 'function') logCombat(`<span class="text-amber-300 font-bold">【${who}${pRec.name}】</span>庇護觸發【${bsk.n}】！`, 'player-special');
+        if (needRecompute && isPlayer && typeof calcStats === 'function') calcStats();
+      }
+    }
+
+    if (pr.procStatusSkill && Math.random() * 100 < pr.procStatusSkill.rate) {
+      if (typeof applyWeaponProcStatusSkill === 'function') applyWeaponProcStatusSkill(target, pr.procStatusSkill, `${who}${pRec.name}`);
+      else if (typeof applyMobStatus === 'function') {
+        let sk = DB.skills && DB.skills[pr.procStatusSkill.skId];
+        if (sk && sk.status) applyMobStatus(target, sk.status, `${who}${pRec.name}`);
+      }
+    }
+
+    if (pr.procPoison && typeof applyWeaponProcPoison === 'function') {
+      applyWeaponProcPoison(target, pr.procPoison, wpnEnMult, dpsSrc);
+    }
+
+    if (pr.procPoisonPct && (dmg || 0) > 0) {
+      if (!target.st && typeof newMobStatus === 'function') target.st = newMobStatus();
+      if (target.st) {
+        let _ppd = Math.max(1, Math.floor(dmg * (pr.procPoisonPct.pct || 50) / 100));
+        target.st.poison = (pr.procPoisonPct.dur || 6) * 10;
+        target.st.poisonTick = 10;
+        target.st.poisonStacks = 1;
+        target.st.poisonUnit = Math.max(target.st.poisonUnit || 0, _ppd);
+        target.st.poisonDmg = target.st.poisonUnit;
+        target.st.poisonSrc = dpsSrc;
+      }
+    }
+
+    if (pr.procBurn) {
+      let ok = pr.procBurn.magicHit
+        ? (isPlayer ? (typeof abnormalMagicHit === 'function' ? abnormalMagicHit(target) : true) : (typeof allyAbnormalMagicHit === 'function' ? allyAbnormalMagicHit(ent, target) : true))
+        : (pr.procBurn.rate == null || Math.random() * 100 < pr.procBurn.rate);
+      if (ok) {
+        target._burnDot = { left: (pr.procBurn.dur || 6) * 10, dmg: pr.procBurn.dmg || 10, tick: (pr.procBurn.tick || 1) * 10 };
+      }
+    }
+
+    if (pr.procInstakill && !isClassic && typeof tryInstakill === 'function' && typeof mapState !== 'undefined') {
+      let pk = pr.procInstakill;
+      let preHp = target.curHp + (dmg || 0);
+      let okLv = !pk.maxLv || (target.lv || 1) <= pk.maxLv;
+      let okHard = !pk.hardOnly || (target.hardSkinMax || 0) > 0;
+      let okBelow = !pk.hpBelow || preHp <= Math.max(1, Math.floor((target.hp || 1) * pk.hpBelow));
+      if (okLv && okHard && okBelow) {
+        let mobHpMax = target.hp || 1;
+        let ri = mapState.mobs.findIndex(m => m && m.uid === target.uid);
+        if (ri !== -1 && tryInstakill(target, { p: pk.p, tag: pk.tag || null }, `${who}${pRec.name}`, ri)) {
+          if (pk.healPct) {
+            let hAdd = Math.max(1, Math.floor(mobHpMax * pk.healPct));
+            if (isPlayer) ent.hp = Math.min(ent.mhp || 1, (ent.hp || 0) + hAdd);
+            else ent.curHp = Math.min(ent.mhp || 1, (ent.curHp || 0) + hAdd);
+          }
+          if (pk.hasteSec) ent._crushFuryTicks = pk.hasteSec * 10;
+          return;
+        }
+      }
+    }
+
+    if (pr.stoneInstakill && target.st && target.st.stone > 0 && Math.random() * 100 < pr.stoneInstakill.rate && typeof tryInstakill === 'function' && typeof mapState !== 'undefined') {
+      let ri = mapState.mobs.findIndex(m => m && m.uid === target.uid);
+      if (ri !== -1 && tryInstakill(target, { p: 1, tag: null }, `${who}${pRec.name}`, ri)) return;
+    }
+
+    if (pr.instakillFull && (target.curHp + (dmg || 0) >= target.hp) && typeof tryInstakill === 'function' && typeof mapState !== 'undefined') {
+      let ri = mapState.mobs.findIndex(m => m && m.uid === target.uid);
+      if (ri !== -1 && tryInstakill(target, { p: pr.instakillFull, tag: null }, `${who}${pRec.name}`, ri)) return;
+    }
+
+    if (pr.dragonStrike && Math.random() * 100 < pr.dragonStrike.rate && typeof mapState !== 'undefined') {
+      let _dStr = Math.max(1, Math.floor((ent.d && ent.d.str) || 1));
+      let _dsMobs = mapState.mobs.filter(m => m && m.curHp > 0 && !m._dead);
+      if (_dsMobs.length && typeof logCombat === 'function') logCombat(`<span class="font-bold text-red-300">【${who}${pRec.name}·龍的一擊】</span>龍魂咆哮！`, 'player-special');
+      _dsMobs.forEach(m => {
+        if (!m || m.curHp <= 0 || m._dead) return;
+        let _d = Math.max(1, Math.floor(((typeof roll === 'function' ? roll(3, _dStr) : (_dStr * 2)) + 30) * pr.dragonStrike.dmgScale * (typeof fragileMult === 'function' ? fragileMult(m) : 1)));
+        m.curHp -= _d; if (typeof mobWake === 'function') mobWake(m);
+        if (m.curHp <= 0) _checkKill(m);
+      });
+    }
+
+    if (pr.dragonSlayStrike && Math.random() * 100 < pr.dragonSlayStrike.rate && typeof mapState !== 'undefined') {
+      let dsc = pr.dragonSlayStrike;
+      let _dss = Math.max(1, Math.floor(((ent.d && ent.d.str) || 0) + ((ent.d && ent.d.dex) || 0) + ((ent.d && ent.d.con) || 0)));
+      let _dts = mapState.mobs.filter(m => m && m.curHp > 0 && !m._dead);
+      if (_dts.length && typeof logCombat === 'function') logCombat(`<span class="font-bold text-amber-300">【${who}${pRec.name}·滅龍的一擊】</span>龍魂斬擊橫掃！`, 'player-special');
+      _dts.forEach(m => {
+        if (!m || m.curHp <= 0 || m._dead) return;
+        let _d = (typeof roll === 'function' ? roll(dsc.dice || 5, _dss) : _dss * 3) + (dsc.flat || 60);
+        if (m.race === '龍') _d *= (dsc.dragonMult || 3);
+        _d = Math.max(1, Math.floor(_d * dsc.dmgScale * (typeof fragileMult === 'function' ? fragileMult(m) : 1)));
+        m.curHp -= _d; if (typeof mobWake === 'function') mobWake(m);
+        if (m.curHp <= 0) _checkKill(m);
+      });
+    }
+
+    if (pr.traumaProc && Math.random() * 100 < pr.traumaProc.pct) {
+      let tp = pr.traumaProc;
+      let curS = (target._trauma && target._trauma.until > nowTick) ? target._trauma.s : 0;
+      target._trauma = { s: Math.min(tp.maxStacks || 2, curS + 1), dmg: tp.dmg || 5, until: nowTick + (tp.dur || 6) * 10 };
+    }
+
+    if (pr.strawCurse && Math.random() * 100 < pr.strawCurse.rate) {
+      if (!target.st && typeof newMobStatus === 'function') target.st = newMobStatus();
+      if (target.st) target.st.strawCurse = Math.max(target.st.strawCurse || 0, pr.strawCurse.stacks || 3);
+    }
+
+    if (pr.onHitEleVuln && pr.onHitEleVuln.unlocked && pr.onHitEleVuln.ele === 'fire') {
+      target._fireVulnUntil = nowTick + 30;
+    }
+
+    if (pr.onHitWet && pr.onHitWet.unlocked) {
+      target._wetUntil = nowTick + 100;
+    }
+
+    if (pr.windbladeProc && Math.random() * 100 < pr.windbladeProc.rate) {
+      target.bleeds = target.bleeds || [];
+      target._bleedCap = Math.max(target._bleedCap || 0, 5);
+      while (target.bleeds.length >= target._bleedCap) target.bleeds.shift();
+      target.bleeds.push({ dmg: pr.windbladeProc.dmg || 10, ticksLeft: 60 });
+      target._bleedSrc = dpsSrc;
+    }
+
+    if (pr.hardskinFireProc && (target.hardSkin || 0) > 0 && Math.random() * 100 < pr.hardskinFireProc.rate) {
+      let _ec = typeof elementCounterMult === 'function' ? elementCounterMult('fire', target.e) : 1;
+      let _hf = Math.max(1, Math.floor(Math.max(1, target.curHp * 0.01 * pr.hardskinFireProc.pctScale) * _ec));
+      target.curHp -= _hf; target.justHit = 'fire'; target._spellHurt = true;
+      if (target.curHp <= 0) { _checkKill(target); return; }
+    }
+
+    if (pr.hitEchoMagic && (dmg || 0) > 0 && Math.random() * 100 < pr.hitEchoMagic.rate) {
+      let _heD = Math.max(1, Math.floor(dmg * pr.hitEchoMagic.dmgScale));
+      target.curHp -= _heD; target.justHit = pr.hitEchoMagic.ele || 'fire'; target._spellHurt = true;
+      if (typeof mobWake === 'function') mobWake(target);
+      if (typeof logCombat === 'function') logCombat(`<span class="font-bold text-orange-400">【${who}${pRec.name}·爆破】</span>追加 ${_heD} 點火魔傷！`, 'player-special');
+      if (target.curHp <= 0) { _checkKill(target); return; }
+    }
+
+    if (pr.selfBreakProc && (dmg || 0) > 0 && Math.random() * 100 < pr.selfBreakProc.rate) {
+      let _sbAdd = Math.max(1, Math.floor(dmg * 0.5));
+      target.curHp -= _sbAdd;
+      if (!ent.statuses) ent.statuses = {};
+      ent.statuses.broken = (pr.selfBreakProc.dur || 5) * 10;
+      if (target.curHp <= 0) { _checkKill(target); return; }
+    }
+
+    if (pr.dblStrikeRate && (dmg || 0) > 0 && Math.random() * 100 < pr.dblStrikeRate) {
+      target.curHp -= dmg;
+      if (typeof logCombat === 'function') logCombat(`<span class="text-amber-200 font-bold">【${who}${pRec.name}·連閃×2】</span>追加 ${dmg} 點傷害！`, 'player-special');
+      if (target.curHp <= 0) { _checkKill(target); return; }
+    }
+
+    if (pr.critFuryHaste && ctx && ctx.crit) {
+      ent._fangFuryTicks = (pr.critFuryHaste.sec || 5) * 10;
+    }
+
+    if (pr.crushInstakill && ctx && ctx.heavy && (target.lv || 0) < (ent.lv || 1) && !target.boss && !target.trollPlayer && (ent._rsScytheIkAt || 0) <= nowTick) {
+      let ri = typeof mapState !== 'undefined' ? mapState.mobs.findIndex(m => m && m.uid === target.uid) : -1;
+      if (ri !== -1 && typeof tryInstakill === 'function') {
+        ent._rsScytheIkAt = nowTick + (pr.crushInstakill.cdSec || 3) * 10;
+        if (tryInstakill(target, { p: 1, tag: null }, `${who}${pRec.name}`, ri)) {
+          let h = pr.crushInstakill.healHp || 30;
+          if (isPlayer) ent.hp = Math.min(ent.mhp || 1, (ent.hp || 0) + h);
+          else ent.curHp = Math.min(ent.mhp || 1, (ent.curHp || 0) + h);
+          return;
+        }
+      }
+    }
+
+    if (pr.crushTornado && ctx && ctx.heavy && Math.random() * 100 < pr.crushTornado.rate) {
+      _rsCastFreeSkillOnTarget(ent, target, 'sk_tornado', rateEn, origDef);
+      if (target.curHp <= 0) { _checkKill(target); return; }
+    }
+  }
+
+  if (rc.nums.hpOnHit > 0 && (dmg || 0) > 0) {
+    if (isPlayer) ent.hp = Math.min(ent.mhp || 1, (ent.hp || 0) + rc.nums.hpOnHit);
+    else ent.curHp = Math.min(ent.mhp || 1, (ent.curHp || 0) + rc.nums.hpOnHit);
+  }
+  if (ctx && ctx.isCombo && rc.nums.mpOnComboHit > 0) {
+    ent.mp = Math.min(ent.mmp || 9999, (ent.mp || 0) + rc.nums.mpOnComboHit);
+  }
+  if (rc.nums.hardWear > 0 && target.hardSkin > 0) {
+    target.hardSkin = Math.max(0, target.hardSkin - rc.nums.hardWear);
+  }
+  if (ctx && ctx.heavy && rc.effSet.cleave && !isClassic) {
+    ent._cleaveTicks = Math.max(ent._cleaveTicks || 0, 20);
+  }
+  if (rc.flags.weakExpose && !isRanged && target.curHp > 0 && Math.random() < 0.12) {
+    target.weakExpose = Math.min(3, (target.weakExpose || 0) + 1);
+  }
+  if (rc.flags.hasteStrike && ent.buffs && ent.buffs.haste > 0 && isPlayer) {
+    ent.buffs.haste = 0; if (typeof calcStats === 'function') calcStats();
+  }
+  if (rc.nums.frozenBonusDmg > 0 && target.st && target.st.freeze > 0) {
+    target.curHp -= rc.nums.frozenBonusDmg; target.justHit = 'water';
+    if (target.curHp <= 0) { _checkKill(target); return; }
+  }
+  for (let sp of rc.specials) {
+    if (sp.mpOnHitChance && Math.random() < sp.mpOnHitChance) {
+      let addMp = sp.mpOnHitAmt || 4;
+      ent.mp = Math.min(ent.mmp || 9999, (ent.mp || 0) + addMp);
+    }
+  }
+
+  // 3. 補完原典狀態／屬性／種族條件固定追傷（模組五收尾）
+  {
+    let extraFix = 0;
+    if (rc.nums.silencedBonusDmg > 0 && target.st && target.st.magicseal > 0) extraFix += rc.nums.silencedBonusDmg;
+    if (rc.nums.poisonedBonusDmg > 0 && target.st && target.st.poison > 0) extraFix += rc.nums.poisonedBonusDmg;
+    if (rc.nums.slowedBonusDmg > 0 && target.st && target.st.slow > 0) extraFix += rc.nums.slowedBonusDmg;
+    if (rc.nums.immParalyzeBonusDmg > 0 && (target.boss || target.immParalyze || target.immStun)) extraFix += rc.nums.immParalyzeBonusDmg;
+    if (rc.nums.slowScaleDmgScale > 0 && ent.d && ent.d.aspd > 0.10) {
+      extraFix += Math.floor(Math.max(0, Math.floor((ent.d.aspd - 0.10) / 0.05)) * rc.nums.slowScaleDmgScale);
+    }
+    for (const mu of rc.mults) {
+      if (mu.raceFlat && target.race === mu.raceFlat.race) extraFix += mu.raceFlat.add;
+      if (mu.eleBonusDmg && (target.e || 'none') === mu.eleBonusDmg.ele) extraFix += mu.eleBonusDmg.add;
+    }
+    if (rc.runewords && rc.runewords.rw_iron_thorns && ctx && ctx.heavy && ent.d) {
+      extraFix += Math.max(1, Math.floor(Math.max(0, 10 - (ent.d.ac || 10)) * 0.8 + (ent.d.dr || 0) * 1.5));
+    }
+    if (extraFix > 0 && target.curHp > 0) {
+      target.curHp -= extraFix;
+      if (target.curHp <= 0) { _checkKill(target); return; }
+    }
+  }
+
+  // 4. 符文之語即時戰鬥觸發
+  if (rc.runewords && rc.runewords.rw_frost_storm && target.curHp > 0 && Math.random() < 0.18) {
+    if (!target.st && typeof newMobStatus === 'function') target.st = newMobStatus();
+    if (target.st) target.st.slow = Math.max(target.st.slow || 0, 40);
+  }
+  if (rc.runewords && rc.runewords.rw_inferno_rot && target.curHp > 0 && target._burnDot && target._burnDot.left > 0 && target.st && target.st.poison > 0) {
+    let rotD = Math.min(600 + (ent.lv || 1) * 8, Math.max(25, Math.floor(target.curHp * 0.04)));
+    target.curHp -= rotD; target.justHit = 'fire'; target._spellHurt = true;
+    if (typeof logCombat === 'function') logCombat(`<span class="font-bold text-orange-400">🌋【${who}煉獄腐蝕】</span>烈焰引爆劇毒，造成 ${rotD} 點無視防禦腐蝕傷！`, 'player-special');
+    if (target.curHp <= 0) { _checkKill(target); return; }
+  }
+  if (rc.runewords && rc.runewords.rw_thunder_chain && typeof mapState !== 'undefined') {
+    ent._rsThunderCnt = (ent._rsThunderCnt || 0) + 1;
+    if (ent._rsThunderCnt >= 3) {
+      ent._rsThunderCnt = 0;
+      let chainTgts = mapState.mobs.filter(m => m && m.curHp > 0 && !m._dead).slice(0, 3);
+      if (chainTgts.length) {
+        let baseD = Math.max(45, Math.floor(((ent.lv || 1) * 2.5 + ((ent.d && ent.d.magicDmg) || 0) * 6 + (dmg || 0) * 0.45)));
+        let sumD = 0;
+        chainTgts.forEach(m => {
+          let cd = Math.max(1, Math.floor(baseD * (typeof elementCounterMult === 'function' ? elementCounterMult('wind', m.e) : 1) * (typeof fragileMult === 'function' ? fragileMult(m) : 1)));
+          m.curHp -= cd; m.justHit = 'wind'; m._spellHurt = true;
+          if (typeof mobWake === 'function') mobWake(m);
+          sumD += cd;
+          if (m.curHp <= 0) _checkKill(m);
+        });
+        if (typeof logCombat === 'function') logCombat(`<span class="font-bold text-emerald-300">⚡【${who}雷鳴連閃】</span>連鎖閃電彈射 ${chainTgts.length} 名敵人，共造成 ${sumD} 點風傷！`, 'player-special');
+        if (target.curHp <= 0) return;
+      }
+    }
+  }
+  if (rc.runewords && rc.runewords.rw_swift_hunt) {
+    ent._rsSwiftCnt = (ent._rsSwiftCnt || 0) + 1;
+    if (ent._rsSwiftCnt >= 5) {
+      ent._rsSwiftCnt = 0;
+      ent._rsSwiftNextReady = true;
+    }
+  }
+}
+
+// ----- 五、分解、自動分解、鑲嵌／拆石、雙軌洗練與爆裝退石 -----
+function rsShardYieldForStone(stoneInst) {
+  if (!stoneInst || !RELIC_STONE_META[stoneInst.id]) return 1;
+  let meta = RELIC_STONE_META[stoneInst.id];
+  const baseByTier = [0, 8, 20, 40, 75];
+  let base = baseByTier[meta.tier] || 10;
+  let pct = rsEffectivePowerPct(stoneInst);
+  let mult = pct >= 45 ? 1.6 : (pct >= 35 ? 1.3 : 1.0);
+  if (meta.exclusiveTargets) mult *= 1.25;
+  return Math.max(1, Math.round((base * mult) / 10));
+}
+
+function rsRefineCostForStone(stoneInst, mode = 'reroll') {
+  let meta = (stoneInst && RELIC_STONE_META[stoneInst.id]) || { tier: 1 };
+  let tier = meta.tier || 1;
+  if (mode === 'forge') {
+    // 定向精鑄：穩定 +2%~+5% 直達 50%
+    return { shards: [0, 35, 60, 95, 140][tier] || 60, gold: [0, 150000, 400000, 1000000, 2500000][tier] || 400000 };
+  }
+  // 重骰洗練：隨機 10%~50% 二選一＋保底
+  return { shards: [0, 10, 18, 28, 45][tier] || 18, gold: [0, 50000, 120000, 300000, 800000][tier] || 120000 };
+}
+
+function rsUnsocketCost(stoneInst) {
+  let meta = (stoneInst && RELIC_STONE_META[stoneInst.id]) || { tier: 1 };
+  return { shards: [0, 5, 10, 18, 30][meta.tier || 1] || 10, gold: [0, 50000, 150000, 400000, 1000000][meta.tier || 1] || 150000 };
+}
+
+function rsCountInvItem(itemId) {
+  if (typeof player === 'undefined' || !player || !Array.isArray(player.inv)) return 0;
+  return player.inv.reduce((s, i) => s + (i && i.id === itemId ? (i.cnt || 1) : 0), 0);
+}
+
+function rsConsumeInvItem(itemId, need) {
+  if (need <= 0) return true;
+  if (rsCountInvItem(itemId) < need) return false;
+  let rem = need;
+  for (let i = player.inv.length - 1; i >= 0 && rem > 0; i--) {
+    let it = player.inv[i];
+    if (!it || it.id !== itemId) continue;
+    let take = Math.min(rem, it.cnt || 1);
+    it.cnt = (it.cnt || 1) - take;
+    rem -= take;
+    if (it.cnt <= 0) player.inv.splice(i, 1);
+  }
+  return rem === 0;
+}
+
+function rsCountShards() { return rsCountInvItem(RELIC_SHARD_ID); }
+function rsConsumeShards(need) { return rsConsumeInvItem(RELIC_SHARD_ID, need); }
+
+function rsRecordDexBest(id, pct) {
+  if (typeof player === 'undefined' || !player || !id) return;
+  if (!player.relicDexBest) player.relicDexBest = {};
+  if ((player.relicDexBest[id] || 0) < pct) player.relicDexBest[id] = pct;
+}
+
+// 由 gainItem 攔截：生成帶 10%~50% 效能之遺物石（含掛機自動分解）
+function rsHandleGainRelicStone(id, cnt, silent, forceNormal) {
+  let meta = RELIC_STONE_META[id];
+  if (!meta) return false;
+  let totalCnt = Math.max(1, Math.floor(Number(cnt) || 1));
+  let autoThresh = Math.max(0, Math.min(49, Math.floor(Number(player.rsAutoDismantleBelow) || 0)));
+  let hqBoost = (!forceNormal && typeof _lootMobInfo !== 'undefined' && _lootMobInfo && _lootMobInfo.squadQualityBoostPct > 0)
+    ? _lootMobInfo.squadQualityBoostPct : 0;
+  let lastPush = null;
+
+  for (let n = 0; n < totalCnt; n++) {
+    let pct = (typeof window !== 'undefined' && window._egStonePowerOverride >= 10) ? Math.min(50, Math.round(window._egStonePowerOverride)) : rsRollDropPowerPct(hqBoost);
+    rsRecordDexBest(id, pct);
+    if (!forceNormal && autoThresh > 0 && pct < autoThresh) {
+      let sh = rsShardYieldForStone({ id, relicPowerPct: pct });
+      gainItem(RELIC_SHARD_ID, sh, true, true);
+      if (!silent && typeof logSys === 'function') {
+        logSys(`<span class="text-cyan-300">♻️ 自動分解【${meta.stoneName} ${pct}%】→ 遺物碎片 ×${sh}</span>`);
+      }
+      continue;
+    }
+    let stObj = {
+      id, uid: (typeof uid === 'function' ? uid() : ('rs_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7))),
+      cnt: 1, en: 0, bless: false, anc: false, attr: false, seteff: false, lock: false, junk: false,
+      relicPowerPct: pct, relicRefines: 0, relicStar: 0
+    };
+    player.inv.push(stObj);
+    lastPush = stObj;
+    if (!silent && pct >= 48 && typeof logSys === 'function') {
+      logSys(`<span class="text-yellow-300 font-bold">💎✨ 完美掉落！【${meta.stoneName}】效能高達 <b>${pct}%</b>！</span>`);
+    }
+  }
+  return lastPush || true;
+}
+
+// 強化爆裝時自動回收鑲嵌於該裝備的遺物石（絕不隨裝備消失）
+function rsRecoverStonesOnDestroy(destroyedEquip) {
+  if (!destroyedEquip || !Array.isArray(destroyedEquip.relicStones) || !destroyedEquip.relicStones.length) return 0;
+  let recovered = 0;
+  for (let st of destroyedEquip.relicStones) {
+    if (!st || !RELIC_STONE_META[st.id]) continue;
+    let copy = {
+      ...st,
+      uid: st.uid || (typeof uid === 'function' ? uid() : ('rs_rec_' + Math.random().toString(36).slice(2, 8))),
+      cnt: 1, lock: !!st.lock
+    };
+    player.inv.push(copy);
+    recovered++;
+  }
+  destroyedEquip.relicStones = [];
+  if (recovered > 0 && typeof logSys === 'function') {
+    logSys(`<span class="text-cyan-300 font-bold">💎【爆裝保石】已將鑲嵌中的 ${recovered} 顆遺物石安全退回背包！</span>`);
+  }
+  return recovered;
+}
+
+// 尋找裝備實例（身上或背包）
+function _rsFindHostEquip(hostUid) {
+  if (!hostUid || typeof player === 'undefined' || !player) return null;
+  if (player.eq) {
+    for (let k in player.eq) {
+      if (player.eq[k] && player.eq[k].uid === hostUid) return { item: player.eq[k], where: 'eq', slot: k };
+    }
+  }
+  if (Array.isArray(player.inv)) {
+    let it = player.inv.find(i => i && i.uid === hostUid);
+    if (it) return { item: it, where: 'inv', slot: null };
+  }
+  return null;
+}
+
+// 尋找遺物石實例（背包或已鑲嵌在裝備上）
+function rsFindStoneByUid(stoneUid) {
+  if (!stoneUid || typeof player === 'undefined' || !player) return null;
+  if (Array.isArray(player.inv)) {
+    let idx = player.inv.findIndex(i => i && i.uid === stoneUid && isRelicStoneItem(i));
+    if (idx !== -1) return { stone: player.inv[idx], where: 'inv', invIdx: idx, host: null, slotIdx: -1 };
+  }
+  const scanHost = (host, loc) => {
+    if (!host || !Array.isArray(host.relicStones)) return null;
+    let si = host.relicStones.findIndex(s => s && s.uid === stoneUid);
+    if (si !== -1) return { stone: host.relicStones[si], where: loc, host, slotIdx: si };
+    return null;
+  };
+  if (player.eq) {
+    for (let k in player.eq) { let r = scanHost(player.eq[k], 'eq'); if (r) return r; }
+  }
+  if (Array.isArray(player.inv)) {
+    for (let it of player.inv) { let r = scanHost(it, 'inv_host'); if (r) return r; }
+  }
+  return null;
+}
+
+// 鑲嵌遺物石（replaceIdx >= 0 代表免費覆蓋銷毀舊石）
+function rsSocketStone(hostUid, stoneUid, replaceIdx = -1) {
+  let h = _rsFindHostEquip(hostUid);
+  let s = rsFindStoneByUid(stoneUid);
+  if (!h || !s || s.where !== 'inv') return { ok: false, reason: '找不到裝備或背包遺物石' };
+  let chk = rsCanSocketStone(h.item, s.stone, replaceIdx);
+  if (!chk.ok) return chk;
+  if (!Array.isArray(h.item.relicStones)) h.item.relicStones = [];
+
+  let stoneObj = _rsCloneStoneForSocket(s.stone);
+  let replacedName = null;
+  if (replaceIdx >= 0 && replaceIdx < h.item.relicStones.length) {
+    let oldSt = h.item.relicStones[replaceIdx];
+    replacedName = oldSt && RELIC_STONE_META[oldSt.id] ? RELIC_STONE_META[oldSt.id].stoneName : null;
+    h.item.relicStones[replaceIdx] = stoneObj;
+  } else {
+    h.item.relicStones.push(stoneObj);
+  }
+  player.inv.splice(s.invIdx, 1);
+
+  if (typeof calcStats === 'function') calcStats();
+  if (typeof renderTabs === 'function') renderTabs(true);
+  if (typeof updateUI === 'function') updateUI();
+  if (typeof saveGame === 'function') saveGame();
+
+  let meta = RELIC_STONE_META[stoneObj.id];
+  if (typeof logSys === 'function') {
+    let exMsg = chk.isExclusiveMatch ? ' <b class="text-amber-300">【古物昇華・神話共鳴啟動！】</b>' : '';
+    logSys(`<span class="text-cyan-300 font-bold">💎 鑲嵌成功：</span>【${meta.stoneName} (${rsEffectivePowerPct(stoneObj)}%)】已鑲嵌至【${DB.items[h.item.id].n}】${replacedName ? `（覆蓋銷毀 ${replacedName}）` : ''}！${exMsg}`);
+  }
+  return { ok: true, isExclusiveMatch: chk.isExclusiveMatch };
+}
+
+// 付費安全拆石（100% 完整退回背包）
+function rsSafeUnsocketStone(hostUid, slotIdx) {
+  let h = _rsFindHostEquip(hostUid);
+  if (!h || !Array.isArray(h.item.relicStones) || !h.item.relicStones[slotIdx]) {
+    return { ok: false, reason: '無效的孔位' };
+  }
+  let st = h.item.relicStones[slotIdx];
+  let cost = rsUnsocketCost(st);
+  if (rsCountShards() < cost.shards) return { ok: false, reason: `遺物碎片不足（需 ${cost.shards}）` };
+  if ((player.gold || 0) < cost.gold) return { ok: false, reason: `金幣不足（需 ${cost.gold.toLocaleString()}）` };
+  rsConsumeShards(cost.shards);
+  player.gold -= cost.gold;
+
+  h.item.relicStones.splice(slotIdx, 1);
+  player.inv.push({ ...st, cnt: 1, en: 0, bless: false, anc: false, attr: false, seteff: false, junk: false });
+
+  if (typeof calcStats === 'function') calcStats();
+  if (typeof renderTabs === 'function') renderTabs(true);
+  if (typeof updateUI === 'function') updateUI();
+  if (typeof saveGame === 'function') saveGame();
+  if (typeof logSys === 'function') {
+    logSys(`<span class="text-emerald-300 font-bold">🔧 安全拆石完成：</span>【${RELIC_STONE_META[st.id].stoneName} (${rsEffectivePowerPct(st)}%)】已完整退回背包！`);
+  }
+  return { ok: true };
+}
+
+// 分解單顆背包遺物石 -> 遺物碎片
+function rsDismantleStone(stoneUid) {
+  let s = rsFindStoneByUid(stoneUid);
+  if (!s || s.where !== 'inv') return { ok: false, reason: '僅可分解背包內未鑲嵌之遺物石' };
+  if (s.stone.lock) return { ok: false, reason: '此遺物石已上鎖，請先解鎖' };
+  let yieldAmt = rsShardYieldForStone(s.stone);
+  let name = RELIC_STONE_META[s.stone.id].stoneName;
+  let pct = rsEffectivePowerPct(s.stone);
+  player.inv.splice(s.invIdx, 1);
+  gainItem(RELIC_SHARD_ID, yieldAmt, true, true);
+  if (typeof renderTabs === 'function') renderTabs(true);
+  if (typeof updateUI === 'function') updateUI();
+  if (typeof saveGame === 'function') saveGame();
+  if (typeof logSys === 'function') {
+    logSys(`<span class="text-cyan-300">♻️ 分解【${name} (${pct}%)】獲得 <b>遺物碎片 ×${yieldAmt}</b>！</span>`);
+  }
+  return { ok: true, shards: yieldAmt };
+}
+
+// 一鍵批次分解（未鎖定且效能低於 maxPct）
+function rsBatchDismantleBelow(maxPct) {
+  let lim = Math.max(11, Math.min(50, Math.floor(Number(maxPct) || 30)));
+  let count = 0, totalShards = 0;
+  for (let i = player.inv.length - 1; i >= 0; i--) {
+    let it = player.inv[i];
+    if (!it || !isRelicStoneItem(it) || it.lock) continue;
+    if ((it.relicPowerPct || 10) < lim && !(it.relicStar > 0)) {
+      totalShards += rsShardYieldForStone(it);
+      player.inv.splice(i, 1);
+      count++;
+    }
+  }
+  if (count > 0) {
+    gainItem(RELIC_SHARD_ID, totalShards, true, true);
+    if (typeof renderTabs === 'function') renderTabs(true);
+    if (typeof updateUI === 'function') updateUI();
+    if (typeof saveGame === 'function') saveGame();
+    if (typeof logSys === 'function') {
+      logSys(`<span class="text-cyan-300 font-bold">♻️ 批次分解完成：</span>共分解 ${count} 顆低於 ${lim}% 的遺物石，獲得 <b>遺物碎片 ×${totalShards}</b>！`);
+    }
+  }
+  return { ok: count > 0, count, shards: totalShards };
+}
+
+// 雙軌洗練 ①：重骰洗練（隨機 10%~50% + 每 10 次保底 ≥35%、每 25 次保底 ≥45%，採二選一確認）
+function rsRollRefineStone(stoneUid) {
+  let s = rsFindStoneByUid(stoneUid);
+  if (!s) return { ok: false, reason: '找不到遺物石' };
+  let st = s.stone;
+  if ((st.relicPowerPct || 10) >= 50) return { ok: false, reason: '已達 50% 滿值（可至亞丁遺物祭壇進行突破覺醒）' };
+  let cost = rsRefineCostForStone(st, 'reroll');
+  if (rsCountShards() < cost.shards) return { ok: false, reason: `遺物碎片不足（需 ${cost.shards}）` };
+  if ((player.gold || 0) < cost.gold) return { ok: false, reason: `金幣不足（需 ${cost.gold.toLocaleString()}）` };
+  rsConsumeShards(cost.shards);
+  player.gold -= cost.gold;
+
+  st.relicRefines = (st.relicRefines || 0) + 1;
+  let newPct = rsRollDropPowerPct();
+  let pityMsg = '';
+  if (st.relicRefines % 25 === 0) {
+    newPct = Math.max(newPct, 45 + Math.floor(Math.random() * 6)); // 45~50%
+    pityMsg = '（25 次高階保底觸發！）';
+  } else if (st.relicRefines % 10 === 0) {
+    newPct = Math.max(newPct, 35 + Math.floor(Math.random() * 10)); // 35~44%
+    pityMsg = '（10 次保底觸發！）';
+  }
+  newPct = Math.min(50, newPct);
+  st._pendingRefinePct = newPct;
+  st._pendingPityMsg = pityMsg;
+  if (typeof saveGame === 'function') saveGame();
+  return { ok: true, oldPct: st.relicPowerPct || 10, newPct, refines: st.relicRefines, pityMsg };
+}
+
+function rsConfirmRefineStone(stoneUid, acceptNew) {
+  let s = rsFindStoneByUid(stoneUid);
+  if (!s || s.stone._pendingRefinePct == null) return { ok: false, reason: '無待確認的洗練結果' };
+  let st = s.stone;
+  let newPct = st._pendingRefinePct;
+  delete st._pendingRefinePct;
+  delete st._pendingPityMsg;
+  if (acceptNew) {
+    st.relicPowerPct = newPct;
+    rsRecordDexBest(st.id, newPct);
+    if (typeof calcStats === 'function') calcStats();
+    if (typeof logSys === 'function') logSys(`<span class="text-emerald-300 font-bold">✅【遺物洗練】</span>【${RELIC_STONE_META[st.id].stoneName}】已套用新效能 <b>${newPct}%</b>！`);
+  } else {
+    if (typeof logSys === 'function') logSys(`<span class="text-slate-300">↩【遺物洗練】已保留【${RELIC_STONE_META[st.id].stoneName}】原效能 ${st.relicPowerPct}%。</span>`);
+  }
+  if (typeof renderTabs === 'function') renderTabs(true);
+  if (typeof updateUI === 'function') updateUI();
+  if (typeof saveGame === 'function') saveGame();
+  return { ok: true, applied: !!acceptNew, finalPct: st.relicPowerPct };
+}
+
+// 雙軌洗練 ②：定向精鑄（高消耗穩定提升 +2%~+5% 直達 50% 滿值）
+function rsDirectedForgeStone(stoneUid) {
+  let s = rsFindStoneByUid(stoneUid);
+  if (!s) return { ok: false, reason: '找不到遺物石' };
+  let st = s.stone;
+  let oldPct = st.relicPowerPct || 10;
+  if (oldPct >= 50) return { ok: false, reason: '已達 50% 滿值（可至亞丁遺物祭壇進行突破覺醒）' };
+  let cost = rsRefineCostForStone(st, 'forge');
+  if (rsCountShards() < cost.shards) return { ok: false, reason: `遺物碎片不足（需 ${cost.shards}）` };
+  if ((player.gold || 0) < cost.gold) return { ok: false, reason: `金幣不足（需 ${cost.gold.toLocaleString()}）` };
+  rsConsumeShards(cost.shards);
+  player.gold -= cost.gold;
+
+  let gain = 2 + Math.floor(Math.random() * 4); // +2% ~ +5%
+  let newPct = Math.min(50, oldPct + gain);
+  st.relicPowerPct = newPct;
+  delete st._pendingRefinePct;
+  rsRecordDexBest(st.id, newPct);
+
+  if (typeof calcStats === 'function') calcStats();
+  if (typeof renderTabs === 'function') renderTabs(true);
+  if (typeof updateUI === 'function') updateUI();
+  if (typeof saveGame === 'function') saveGame();
+  if (typeof logSys === 'function') {
+    logSys(`<span class="text-amber-300 font-bold">🔨【定向精鑄】</span>【${RELIC_STONE_META[st.id].stoneName}】效能穩定提升：${oldPct}% → <b>${newPct}%</b>！`);
+  }
+  return { ok: true, oldPct, newPct, gain: newPct - oldPct };
+}
+
+// ----- 六、舊存檔無痛遷移（將既有的舊遺物裝備自動轉為遺物石） -----
+function rsMigrateLegacyRelics() {
+  if (typeof player === 'undefined' || !player) return 0;
+  let migrated = 0;
+
+  function _toStone(it) {
+    let star = Math.max(0, Math.min(3, Math.floor(Number(it.relicStar) || 0)));
+    let pct = star > 0 ? 50 : (it.relicPowerPct != null ? it.relicPowerPct : 40);
+    rsRecordDexBest(it.id, pct);
+    return {
+      id: it.id, uid: it.uid || (typeof uid === 'function' ? uid() : ('rs_mig_' + Math.random().toString(36).slice(2, 8))),
+      cnt: 1, en: 0, bless: false, anc: false, attr: false, seteff: false, lock: !!it.lock, junk: false,
+      relicPowerPct: pct, relicRefines: it.relicRefines || 0, relicStar: star
+    };
+  }
+
+  // 1. 玩家身上裝備欄若仍穿著舊遺物裝備 → 卸下並轉為 40%/50% 遺物石入袋
+  if (player.eq) {
+    for (let slot in player.eq) {
+      let it = player.eq[slot];
+      if (it && isRelicStoneItem(it)) {
+        player.inv.push(_toStone(it));
+        player.eq[slot] = null;
+        migrated++;
+      }
+    }
+  }
+  // 2. 背包內既有舊遺物裝備（缺少 relicPowerPct）→ 補齊為遺物石
+  if (Array.isArray(player.inv)) {
+    for (let i = 0; i < player.inv.length; i++) {
+      let it = player.inv[i];
+      if (it && isRelicStoneItem(it) && it.relicPowerPct == null) {
+        let cnt = Math.max(1, it.cnt || 1);
+        player.inv[i] = _toStone(it);
+        for (let k = 1; k < cnt; k++) player.inv.push(_toStone({ ...it, uid: null }));
+        migrated += cnt;
+      }
+    }
+  }
+  // 3. 傭兵身上若穿著舊遺物裝備 → 轉為遺物石退回玩家背包
+  if (Array.isArray(player.allies)) {
+    for (let a of player.allies) {
+      if (!a || !a.eq) continue;
+      for (let slot in a.eq) {
+        let it = a.eq[slot];
+        if (it && isRelicStoneItem(it)) {
+          player.inv.push(_toStone(it));
+          a.eq[slot] = null;
+          migrated++;
+        }
+      }
+    }
+  }
+  if (migrated > 0) {
+    if (typeof calcStats === 'function') calcStats();
+    if (typeof logSys === 'function') {
+      logSys(`<span class="text-cyan-300 font-bold">💎【系統遷移】已將舊存檔中 ${migrated} 件遺物無損轉換為「遺物石」（保底 40%～50%），請至奇岩【遺物工匠 · 歐林】鑲嵌至裝備！</span>`);
+    }
+  }
+  return migrated;
+}
+
+// ----- 七、Tooltip 與描述產生器（遺物石本體 + 已鑲嵌裝備孔位預覽） -----
+function rsFormatStoneBriefEffects(sc) {
+  if (!sc) return [];
+  let lines = [];
+  const LABELS = {
+    hit:'命中', dmgBonus:'傷害', ac:'AC', dr:'DR', mr:'MR', er:'ER',
+    str:'力量', dex:'敏捷', con:'體質', int:'智力', wis:'精神', cha:'魅力',
+    atkSpdPct:'攻速', mdmg:'魔傷', extraMp:'SP', mhp:'HP', mmp:'MP', hpR:'回血', mpR:'回魔',
+    meleeHit:'近命', rangedHit:'遠命', meleeDmg:'近傷', rangedDmg:'遠傷',
+    meleeDmgPct:'近傷%', rangedDmgPct:'遠傷%', extraHit:'命中', extraDmg:'傷害',
+    mcrit:'爆率', mcritDmg:'爆傷', rcrit:'遠爆', rcritDmg:'遠爆傷',
+    resFire:'火抗', resWater:'水抗', resWind:'風抗', resEarth:'地抗', resNone:'無抗',
+    block:'格檔', weightCap:'負重', moveSpeedPct:'移速', magicHit:'魔命',
+    thorns:'反傷', dmgReflect:'魔反', dotMpRefund:'異常回魔', statusHealHp:'異常回血',
+    physDrGated:'隔減傷%', abnormalResist:'全異常抗', freezeResist:'冰凍抗',
+    sleepResist:'睡眠抗', stunResist:'暈眩抗', potionBonus:'藥水%',
+    petDmgAll:'寵傷', petHitAll:'寵命', petHpAll:'寵血', petMdmgAll:'寵魔', petMpRAll:'寵回魔',
+    summonDmg:'召傷', summonHit:'召命', summonMdmg:'召魔', weakHitBonus:'弱點洞察',
+    heavyBonusDmg:'重擊固傷', frozenBonusDmg:'冰傷追加', poisonedBonusDmg:'毒傷追加',
+    slowedBonusDmg:'緩傷追加', silencedBonusDmg:'默傷追加'
+  };
+  let statParts = [];
+  for (let k in sc.stats) {
+    let v = sc.stats[k];
+    if (!v) continue;
+    let disp = (k === 'ac') ? -v : v;
+    let unit = /Pct|crit|res|block|moveSpeed|Resist|DrGated|potionBonus/.test(k) ? '%' : '';
+    statParts.push(`${LABELS[k] || k} ${disp > 0 ? '+' : ''}${disp}${unit}`);
+  }
+  if (statParts.length) lines.push(statParts.join(' / '));
+  if (sc.raceDmg) lines.push(`🎯 對【${sc.raceDmg.label}】傷害 +${sc.raceDmg.pct}%`);
+  if (sc.eleDmg)  lines.push(`✨ 對【${sc.eleDmg.label}】怪物傷害 +${sc.eleDmg.pct}%`);
+  if (sc.vampPct > 0) lines.push(`🩸 命中吸血 +${+(sc.vampPct * 100).toFixed(1)}%`);
+  if (sc.specials.hardSkinPenPct) lines.push(`🗡️ 穿透硬皮 ${sc.specials.hardSkinPenPct}%`);
+  if (sc.specials.spellIgnoreMrPct) lines.push(`🔮 無視魔抗 ${sc.specials.spellIgnoreMrPct}%`);
+  if (sc.specials.poisonResist) lines.push(`🛡️ 毒抗 +${sc.specials.poisonResist}%`);
+  if (sc.specials.freezeResist) lines.push(`❄️ 冰抗 +${sc.specials.freezeResist}%`);
+  if (sc.specials.paralyzeResist) lines.push(`⚡ 麻痺抗性 +${sc.specials.paralyzeResist}%`);
+  if (sc.specials.comboForceCritChance) lines.push(`💥 雙擊必爆機率 ${Math.round(sc.specials.comboForceCritChance * 100)}%`);
+  if (sc.specials.counterBarrierX2Chance) lines.push(`🛡️ 反擊屏障×2 機率 ${Math.round(sc.specials.counterBarrierX2Chance * 100)}%`);
+  if (sc.specials.eleConvert) {
+    let el = RELIC_ELE_LABELS[sc.specials.eleConvert.ele] || sc.specials.eleConvert.ele;
+    lines.push(sc.specials.eleConvert.unlocked ? `🔥 普攻轉為${el}（已解鎖）` : `🔒 普攻轉為${el}（需洗練至 30% 解鎖）`);
+  }
+  if (sc.specials.morphUnlocked !== undefined) {
+    lines.push(sc.specials.morphUnlocked ? `👑 專屬變身姿態（已解鎖）` : `🔒 專屬變身姿態（需洗練至 30% 解鎖）`);
+  }
+  if (sc.procs.procSkill) {
+    let sn = (DB.skills && DB.skills[sc.procs.procSkill.skId] && DB.skills[sc.procs.procSkill.skId].n) || '法術';
+    lines.push(`⚡ 攻擊 ${sc.procs.procSkill.rate}% 觸發【${sn}】`);
+  }
+  if (sc.procs.procSkill2) {
+    let sn2 = (DB.skills && DB.skills[sc.procs.procSkill2.skId] && DB.skills[sc.procs.procSkill2.skId].n) || '法術';
+    lines.push(`✨ 攻擊 ${sc.procs.procSkill2.rate}% 雙重觸發【${sn2}】`);
+  }
+  if (sc.procs.spellProc) lines.push(`🌪️ 攻擊 ${sc.procs.spellProc.rate}% 觸發【${sc.procs.spellProc.sp.skn || '武器魔法'}】`);
+  if (sc.procs.procDualSkill) lines.push(`☄️ 攻擊 ${sc.procs.procDualSkill.rate}% 觸發【${sc.procs.procDualSkill.skn}】`);
+  if (sc.procs.selfBuffProc) {
+    let sb = (DB.skills && DB.skills[sc.procs.selfBuffProc.skId] && DB.skills[sc.procs.selfBuffProc.skId].n) || '庇護';
+    lines.push(`🛡️ 攻擊 ${sc.procs.selfBuffProc.rate}% 觸發自身【${sb}】`);
+  }
+  if (sc.procs.procHealSkill) {
+    let hb = (DB.skills && DB.skills[sc.procs.procHealSkill.skId] && DB.skills[sc.procs.procHealSkill.skId].n) || '治癒';
+    lines.push(`💚 攻擊 ${sc.procs.procHealSkill.rate}% 觸發【${hb}】`);
+  }
+  if (sc.procs.procStatusSkill) {
+    let ss = (DB.skills && DB.skills[sc.procs.procStatusSkill.skId] && DB.skills[sc.procs.procStatusSkill.skId].n) || '異常';
+    lines.push(`🌀 攻擊 ${sc.procs.procStatusSkill.rate}% 觸發【${ss}】`);
+  }
+  if (sc.procs.procPoison) lines.push(`☠️ 攻擊 ${sc.procs.procPoison.rate}% 施毒（${Array.isArray(sc.procs.procPoison.dmg) ? sc.procs.procPoison.dmg[0] : sc.procs.procPoison.dmg}點）`);
+  if (sc.procs.procBurn) lines.push(`🔥 攻擊附帶灼燒（每跳 ${sc.procs.procBurn.dmg} 點）`);
+  if (sc.procs.dragonStrike) lines.push(`🐉 攻擊 ${sc.procs.dragonStrike.rate}% 觸發【龍的一擊】`);
+  if (sc.procs.dragonSlayStrike) lines.push(`🐲 攻擊 ${sc.procs.dragonSlayStrike.rate}% 觸發【滅龍的一擊】`);
+  if (sc.procs.comboRate) lines.push(`⚔️ 雙擊機率 +${sc.procs.comboRate}%`);
+  if (sc.procs.rapidfire) lines.push(`🏹 連射機率 +${sc.procs.rapidfire}%`);
+  if (sc.procs.pierceChance) lines.push(`🔱 穿透機率 +${sc.procs.pierceChance}%`);
+  if (sc.procs.onHitEleDmg) lines.push(`💥 命中 ${sc.procs.onHitEleDmg.rate}% 追加 ${sc.procs.onHitEleDmg.dmg} 元素傷`);
+  if (sc.procs.onHitCastSkill) {
+    let oh = (DB.skills && DB.skills[sc.procs.onHitCastSkill.skId] && DB.skills[sc.procs.onHitCastSkill.skId].n) || '法術';
+    lines.push(`💠 命中觸發【${oh}】(${sc.procs.onHitCastSkill.cdSec}s冷卻)`);
+  }
+  if (sc.procs.auraDmg) lines.push(`☣️ 每 ${(sc.procs.auraDmg.interval/10).toFixed(1)}s 全場脈衝 ${sc.procs.auraDmg.dmg} 傷`);
+  if (sc.procs.auraSkill) {
+    let ak = (DB.skills && DB.skills[sc.procs.auraSkill.skId] && DB.skills[sc.procs.auraSkill.skId].n) || '雷暴';
+    lines.push(`⛈️ 每 ${(sc.procs.auraSkill.interval/10).toFixed(1)}s 自動施放【${ak}】`);
+  }
+  if (sc.procs.castOnHurt) lines.push(`⚡ 受擊 ${sc.procs.castOnHurt.rate}% 反擊施法`);
+  if (sc.procs.onDmgHeal) lines.push(`🩹 受擊自動施放治癒 (${sc.procs.onDmgHeal.cd}s冷卻)`);
+  if (sc.procs.procInstakill) lines.push(`☠️ 非首領即死機率 ${+(sc.procs.procInstakill.p * 100).toFixed(2)}%`);
+  if (sc.mults.fullHpMult) lines.push(`🏹 對滿血敵人傷害 ×${sc.mults.fullHpMult}`);
+  if (sc.mults.hardSkinMult) lines.push(`🔨 對硬皮敵人傷害 ×${sc.mults.hardSkinMult}`);
+  if (sc.mults.skillDmgMultMap) {
+    for (let sid in sc.mults.skillDmgMultMap) {
+      let snm = (DB.skills && DB.skills[sid] && DB.skills[sid].n) || sid;
+      lines.push(`✨ 【${snm}】傷害 ×${sc.mults.skillDmgMultMap[sid]}`);
+    }
+  }
+  if (sc.specials.bossLegendPower) {
+    lines.push(`✦ 王魂傳奇【${sc.specials.bossLegendPower.name}】：${sc.specials.bossLegendPower.desc}`);
+  }
+  return lines;
+}
+
+function rsBuildStoneDescHTML(stoneInst) {
+  let meta = stoneInst && RELIC_STONE_META[stoneInst.id];
+  if (!meta) return '';
+  let effPct = rsEffectivePowerPct(stoneInst);
+  let qm = rsQualityMeta(stoneInst.relicPowerPct || 10, stoneInst.relicStar || 0);
+  let sc = rsComputeScaledStone(stoneInst);
+  let lines = rsFormatStoneBriefEffects(sc);
+  let starTxt = (stoneInst.relicStar || 0) > 0 ? ` <span style="color:#fbbf24;">${'★'.repeat(stoneInst.relicStar)}</span>` : '';
+  let tagBadges = rsFormatTagBadgesHtml(stoneInst);
+  let html = `<div style="margin-top:4px;padding:6px 8px;border-radius:6px;border:1px solid ${qm.border};background:${qm.bg};">`;
+  html += `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">${_rsTierBadgeHtml(meta.tier, true)}<span style="font-weight:bold;color:${qm.color};">💎 【${meta.slotLabel}遺物石】效能 ${effPct}%（${qm.label}）${starTxt}</span></div>`;
+  if (tagBadges) {
+    html += `<div style="margin-top:3px;">${tagBadges}<span style="color:#94a3b8;font-size:10px;margin-left:2px;">（可組成單件裝備符文之語）</span></div>`;
+  }
+  if (meta.exclusiveTargets) {
+    html += `<div style="color:#fde047;font-size:12px;margin-top:2px;">⭐ <b>專屬限定：</b>僅可鑲嵌於【${meta.exclusiveNames.join('／')}】<br><span class="text-amber-200">（鑲嵌啟動【古物昇華・神話共鳴】，舊裝戰力貼近神話級！）</span></div>`;
+  } else {
+    html += `<div style="color:#94a3b8;font-size:11px;margin-top:2px;">可鑲嵌於任意【${meta.slotLabel}】裝備之遺物孔位</div>`;
+  }
+  if (lines.length) {
+    html += `<div style="color:#e2e8f0;font-size:12px;margin-top:4px;line-height:1.5;">${lines.map(l => '・' + l).join('<br>')}</div>`;
+  }
+  html += `<div style="color:#94a3b8;font-size:10px;margin-top:3px;">🔒 全身唯一法則：同遺物石／同符文之語全身限裝 1 個</div>`;
+  html += `<div style="color:#67e8f9;font-size:11px;margin-top:3px;">♻️ 分解可得：遺物碎片 ×${rsShardYieldForStone(stoneInst)} ｜ 可於奇岩【遺物工匠 · 歐林】洗練、鑲嵌與分解</div>`;
+  html += `</div>`;
+  return html;
+}
+
+function rsBuildHostSocketsHTML(hostItem) {
+  let maxSlots = rsGetMaxSockets(hostItem);
+  if (maxSlots <= 0) return '';
+  let stones = Array.isArray(hostItem.relicStones) ? hostItem.relicStones : [];
+  let rws = rsEvalHostRunewords(hostItem);
+  let html = `<div style="margin-top:6px;padding:6px 8px;border-radius:6px;border:1px solid rgba(56,189,248,.45);background:rgba(15,23,42,.65);">`;
+  html += `<div style="color:#38bdf8;font-weight:bold;font-size:12px;">💎 遺物石孔位（${stones.length} / ${maxSlots}）</div>`;
+  for (let i = 0; i < maxSlots; i++) {
+    let st = stones[i];
+    if (!st || !RELIC_STONE_META[st.id]) {
+      html += `<div style="color:#64748b;font-size:11px;margin-top:2px;">◇ 孔位 ${i + 1}：空（可鑲嵌遺物石）</div>`;
+      continue;
+    }
+    let meta = RELIC_STONE_META[st.id];
+    let effPct = rsEffectivePowerPct(st);
+    let qm = rsQualityMeta(st.relicPowerPct || 10, st.relicStar || 0);
+    let sc = rsComputeScaledStone(st);
+    let brief = rsFormatStoneBriefEffects(sc).slice(0, 3).join('；');
+    let tagBadges = rsFormatTagBadgesHtml(st);
+    html += `<div style="font-size:11px;margin-top:3px;color:${qm.color};">◆ ${_rsTierBadgeHtml(meta.tier, false)} <b>${meta.stoneName} (${effPct}%・${qm.label})</b> ${tagBadges} <span class="text-slate-300">${brief}</span></div>`;
+    let asc = rsComputeExclusiveAscension(hostItem, st);
+    if (asc) {
+      html += `<div style="font-size:11px;color:#fde047;margin-left:10px;">⭐ 【古物昇華・神話共鳴】：${asc.summary}</div>`;
+    }
+  }
+  if (rws.length) {
+    html += `<div style="margin-top:5px;padding-top:4px;border-top:1px solid rgba(250,204,21,0.35);">`;
+    for (const rw of rws) {
+      html += `<div style="font-size:11px;color:${rw.color};margin-top:2px;">🔮 <b>符文之語【${rw.icon}${rw.name}】</b>：<span style="color:#fef3c7;">${rw.desc}</span></div>`;
+    }
+    html += `</div>`;
+  }
+  html += `</div>`;
+  return html;
+}
+
+// ----- 八、快速鑲嵌彈窗（在背包點選遺物石時直接開） & 奇岩 NPC【遺物工匠 · 歐林】完整工坊介面 -----
+let _rsNpcTab = 'socket'; // 'socket' | 'refine' | 'mods' | 'fusion' | 'corrupt' | 'presets' | 'dismantle' | 'exchange'
+let _rsSelHostUid = null;
+let _rsReplaceIdx = 0;
+let _rsSelForgeUid = null;
+let _rsSelRefineUid = null;
+let _rsSelModUid = null;
+let _rsSelFuseMainUid = null;
+let _rsSelFuseSacUid = null;
+let _rsSelCorruptUid = null;
+let _rsArtSearch = '';
+let _rsArtFilter = 'all'; // 'all' | 'excl' | 'under50' | 'wpn' | 'arm' | 'acc'
+let _rsArtTagFilter = null; // 依流派標籤快篩背包遺物石（符文之語配方助手用）
+let _rsArtSort = 'pct_desc'; // 'pct_desc' | 'pct_asc' | 'star_desc'
+let _rsArtBanner = null; // { tone: 'ok'|'warn'|'err', title, detail }
+let _rsPendingConfirm = null; // { type: 'overwrite'|'fuse'|'corrupt', ... }
+let _rsArtGuideOpen = false;
+
+const _RS_ARM_SLOTS = new Set(['helm', 'tshirt', 'armor', 'cloak', 'gloves', 'boots', 'shin', 'shield']);
+const _RS_ACC_SLOTS = new Set(['amulet', 'ear', 'ring', 'belt']);
+
+function _rsEscHtml(s) {
+  return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function _rsIsClassicMode() {
+  if (typeof isClassicDeSherine === 'function') return !!isClassicDeSherine();
+  return !!(typeof player !== 'undefined' && player && player.classicMode);
+}
+
+// 取得結晶／高階材料兌換遺物碎片清單（依模式隔離席琳材料）
+function rsGetExchangeOffers() {
+  if (_rsIsClassicMode()) {
+    return [
+      { id: 'mat_grade_legend_core', name: '傳說神兵精粹', shardsPerUnit: 40, icon: '🔶', note: '經典神兵核心材料轉化遺物碎片' },
+      { id: 'mat_grade_hero_soul',   name: '英雄武器之魂', shardsPerUnit: 10, icon: '⚔️', note: '經典英雄魂魄轉化遺物碎片' },
+      { id: 'aden_holy_emblem',      name: '亞丁聖徽',     shardsPerUnit: 35, icon: '⚜️', note: '高階聖徽轉化遺物碎片' },
+      { id: 'gold',                  name: '金幣 2,000,000', shardsPerUnit: 10, goldCost: 2000000, icon: '💰', note: '溢流金幣精煉成遺物碎片' }
+    ];
+  }
+  return [
+    { id: 'sherine_crystal_relic', name: '遺物席琳結晶', shardsPerUnit: 40, icon: '🔮', note: '遺物領域結晶高效轉化' },
+    { id: 'sherine_crystal',       name: '席琳結晶',     shardsPerUnit: 8,  icon: '💠', note: '溢出結晶轉化遺物碎片' },
+    { id: 'aden_holy_emblem',      name: '亞丁聖徽',     shardsPerUnit: 35, icon: '⚜️', note: '高階聖徽結晶轉化' },
+    { id: 'gold',                  name: '金幣 2,000,000', shardsPerUnit: 10, goldCost: 2000000, icon: '💰', note: '溢流金幣精煉成遺物碎片' }
+  ];
+}
+
+// 執行結晶／材料／金幣兌換遺物碎片
+function rsExchangeCurrencyForShards(currencyId, qty = 1) {
+  if (typeof player === 'undefined' || !player) return { ok: false, reason: '玩家資料尚未載入' };
+  let offers = rsGetExchangeOffers();
+  let offer = offers.find(o => o.id === currencyId);
+  if (!offer) {
+    let classicBlock = _rsIsClassicMode() && (currencyId === 'sherine_crystal' || currencyId === 'sherine_crystal_relic');
+    return { ok: false, reason: classicBlock ? '經典無席琳模式不可使用席琳結晶' : '不支援的兌換項目' };
+  }
+  let maxAvail = offer.goldCost
+    ? Math.floor((Number(player.gold) || 0) / offer.goldCost)
+    : rsCountInvItem(offer.id);
+  if (maxAvail <= 0) return { ok: false, reason: `${offer.name}不足，無法兌換` };
+
+  let count = (qty === 'all') ? maxAvail : Math.floor(Number(qty) || 0);
+  if (count <= 0) return { ok: false, reason: '無效的兌換數量' };
+  if (count > maxAvail) return { ok: false, reason: `${offer.name}不足（僅有 ${maxAvail} 可用）` };
+
+  if (offer.goldCost) {
+    let totalGold = count * offer.goldCost;
+    if ((Number(player.gold) || 0) < totalGold) return { ok: false, reason: '金幣不足' };
+    player.gold -= totalGold;
+  } else {
+    if (!rsConsumeInvItem(offer.id, count)) return { ok: false, reason: `${offer.name}扣除失敗` };
+  }
+
+  let gainShards = count * offer.shardsPerUnit;
+  if (typeof gainItem === 'function') gainItem(RELIC_SHARD_ID, gainShards, true, true);
+  if (typeof logSys === 'function') {
+    let usedDesc = offer.goldCost ? `${(count * offer.goldCost).toLocaleString()} 金幣` : `${offer.name} ×${count}`;
+    logSys(`<span class="text-cyan-300 font-bold">✨【遺物工坊】消耗 ${usedDesc} ➔ 獲得【遺物碎片】×${gainShards}</span>`);
+  }
+  if (typeof renderTabs === 'function') renderTabs(true);
+  if (typeof UI !== 'undefined' && UI && typeof UI.updateHud === 'function') UI.updateHud();
+  if (typeof saveGame === 'function') saveGame();
+  return { ok: true, usedCount: count, gainedShards: gainShards };
+}
+
+function _rsMatchesStoneQuery(st, qLower, filterKey) {
+  let meta = RELIC_STONE_META[st && st.id];
+  if (!meta) return false;
+  if (filterKey === 'excl' && !meta.exclusiveTargets) return false;
+  if (filterKey === 'under50' && (Number(st.relicPowerPct) || 10) >= 50) return false;
+  if (filterKey === 'wpn' && meta.slot !== 'wpn') return false;
+  if (filterKey === 'arm' && !_RS_ARM_SLOTS.has(meta.slot)) return false;
+  if (filterKey === 'acc' && !_RS_ACC_SLOTS.has(meta.slot)) return false;
+  if (!qLower) return true;
+  let dbN = (typeof DB !== 'undefined' && DB.items && DB.items[st.id] && DB.items[st.id].n) || '';
+  let exclN = Array.isArray(meta.exclusiveNames) ? meta.exclusiveNames.join(' ') : '';
+  let hay = `${meta.stoneName} ${meta.slotLabel || ''} ${dbN} ${exclN}`.toLowerCase();
+  return hay.includes(qLower);
+}
+
+function _rsSortStoneList(list, sortMode) {
+  return list.slice().sort((a, b) => {
+    let sa = a.st ? a.st : a;
+    let sb = b.st ? b.st : b;
+    let starA = Number(sa.relicStar) || 0, starB = Number(sb.relicStar) || 0;
+    let pctA = rsEffectivePowerPct(sa), pctB = rsEffectivePowerPct(sb);
+    if (sortMode === 'pct_asc') {
+      if (pctA !== pctB) return pctA - pctB;
+      if (starA !== starB) return starA - starB;
+    } else if (sortMode === 'star_desc') {
+      if (starB !== starA) return starB - starA;
+      if (pctB !== pctA) return pctB - pctA;
+    } else {
+      if (pctB !== pctA) return pctB - pctA;
+      if (starB !== starA) return starB - starA;
+    }
+    let ta = (RELIC_STONE_META[sa.id] && RELIC_STONE_META[sa.id].tier) || 1;
+    let tb = (RELIC_STONE_META[sb.id] && RELIC_STONE_META[sb.id].tier) || 1;
+    return tb - ta;
+  });
+}
+
+let _rsPreviewStoneUid = null;
+let _rsLastSocketDiff = null; // { actionLabel, stoneName, targetName, rows }
+
+const _RS_DIFF_FIELDS = [
+  { key: 'ac',           label: '防禦 AC',    invertGood: true },
+  { key: 'dr',           label: '減免 DR' },
+  { key: 'mr',           label: '魔防 MR' },
+  { key: 'er',           label: '遠閃 ER' },
+  { key: 'mhp',          label: '最大 HP',    fromEnt: 'mhp' },
+  { key: 'mmp',          label: '最大 MP',    fromEnt: 'mmp' },
+  { key: 'meleeDmg',     label: '近戰傷害' },
+  { key: 'meleeHit',     label: '近戰命中' },
+  { key: 'rangedDmg',    label: '遠距傷害' },
+  { key: 'rangedHit',    label: '遠距命中' },
+  { key: 'extraMp',      label: '魔攻 SP' },
+  { key: 'magicDmg',     label: '魔法傷害' },
+  { key: 'magicHit',     label: '魔法命中' },
+  { key: 'meleeCrit',    label: '近戰爆率',   unit: '%' },
+  { key: 'rangedCrit',   label: '遠距爆率',   unit: '%' },
+  { key: 'magicCrit',    label: '魔法爆率',   unit: '%' },
+  { key: 'meleeCritDmg', label: '近戰爆傷',   unit: '%' },
+  { key: 'rangedCritDmg',label: '遠距爆傷',   unit: '%' },
+  { key: 'magicCritDmg', label: '魔法爆傷',   unit: '%' },
+  { key: 'atkSpdPct',    label: '攻擊速度',   unit: '%' },
+  { key: 'moveSpeedPct', label: '移動速度',   unit: '%' },
+  { key: 'str',          label: '力量 STR' },
+  { key: 'dex',          label: '敏捷 DEX' },
+  { key: 'con',          label: '體質 CON' },
+  { key: 'int',          label: '智力 INT' },
+  { key: 'wis',          label: '精神 WIS' },
+  { key: 'cha',          label: '魅力 CHA' },
+  { key: 'hpR',          label: 'HP回復' },
+  { key: 'mpR',          label: 'MP回復' },
+  { key: 'resFire',      label: '火抗',       unit: '%' },
+  { key: 'resWater',     label: '水抗',       unit: '%' },
+  { key: 'resWind',      label: '風抗',       unit: '%' },
+  { key: 'resEarth',     label: '地抗',       unit: '%' },
+  { key: 'meleeDmgPct',  label: '近傷倍率',   unit: '%' },
+  { key: 'rangedDmgPct', label: '遠傷倍率',   unit: '%' }
+];
+
+const _RS_COMBAT_DIFF_FIELDS = [
+  { key: 'exclFinalDmgPct',  label: '專屬最終傷', unit: '%' },
+  { key: 'dmgReducePct',     label: '承受減傷',   unit: '%' },
+  { key: 'hardSkinPenPct',   label: '破硬皮',     unit: '%' },
+  { key: 'spellIgnoreMrPct', label: '破魔抗',     unit: '%' },
+  { key: 'vampPct',          label: '攻擊吸血',   unit: '%' },
+  { key: 'poisonResist',     label: '抗毒',       unit: '%' },
+  { key: 'freezeResist',     label: '抗凍',       unit: '%' },
+  { key: 'paralyzeResist',   label: '抗麻',       unit: '%' }
+];
+
+function _rsBuildZeroD() {
+  let o = { _rsWeightCap: 0 };
+  for (let f of _RS_DIFF_FIELDS) o[f.key] = 0;
+  return o;
+}
+
+function rsCapturePlayerStatSnapshot() {
+  let d = (typeof player !== 'undefined' && player && player.d) ? player.d : {};
+  let rc = (typeof player !== 'undefined' && player && player._rsCombat) ? player._rsCombat : {};
+  let snap = { vals: {}, race: {}, ele: {} };
+  for (let f of _RS_DIFF_FIELDS) {
+    let raw = f.fromEnt ? (player && player[f.fromEnt]) : d[f.key];
+    snap.vals[f.key] = Math.round((Number(raw) || 0) * 10) / 10;
+  }
+  for (let f of _RS_COMBAT_DIFF_FIELDS) {
+    snap.vals[f.key] = Math.round((Number(rc[f.key]) || 0) * 10) / 10;
+  }
+  if (rc.racePctByGroup) for (let g in rc.racePctByGroup) snap.race[g] = rc.racePctByGroup[g] || 0;
+  if (rc.elePctByEle) for (let e in rc.elePctByEle) snap.ele[e] = rc.elePctByEle[e] || 0;
+  return snap;
+}
+
+function _rsDiffSnapshots(beforeSnap, afterSnap) {
+  let rows = [];
+  const pushRow = (label, unit, b, a, invertGood) => {
+    let bv = Math.round((Number(b) || 0) * 10) / 10;
+    let av = Math.round((Number(a) || 0) * 10) / 10;
+    let delta = Math.round((av - bv) * 10) / 10;
+    if (delta === 0) return;
+    rows.push({ label, unit: unit || '', before: bv, after: av, delta, good: invertGood ? delta < 0 : delta > 0 });
+  };
+  for (let f of _RS_DIFF_FIELDS) pushRow(f.label, f.unit, beforeSnap.vals[f.key], afterSnap.vals[f.key], f.invertGood);
+  for (let f of _RS_COMBAT_DIFF_FIELDS) pushRow(f.label, f.unit, beforeSnap.vals[f.key], afterSnap.vals[f.key], false);
+  for (let g in RELIC_RACE_GROUPS) {
+    pushRow(`對${RELIC_RACE_GROUPS[g].label}增傷`, '%', beforeSnap.race[g] || 0, afterSnap.race[g] || 0, false);
+  }
+  for (let el in RELIC_ELE_LABELS) {
+    pushRow(`對${RELIC_ELE_LABELS[el]}增傷`, '%', beforeSnap.ele[el] || 0, afterSnap.ele[el] || 0, false);
+  }
+  return rows;
+}
+
+// 計算將 newStone 鑲嵌至 hostItem（或覆蓋 replaceIdx）後的角色數值前後差異
+function rsPreviewSocketStatDiff(hostItem, newStone, replaceIdx = -1) {
+  if (!hostItem || !newStone || typeof player === 'undefined' || !player) return [];
+  let eqBefore = {};
+  let eqAfter = {};
+  let matchedHost = false;
+  if (player.eq) {
+    for (let slot in player.eq) {
+      let item = player.eq[slot];
+      if (!item) { eqBefore[slot] = null; eqAfter[slot] = null; continue; }
+      eqBefore[slot] = item;
+      if (item.uid === hostItem.uid) {
+        matchedHost = true;
+        let nextList = Array.isArray(item.relicStones) ? item.relicStones.slice() : [];
+        let stObj = _rsCloneStoneForSocket(newStone);
+        if (replaceIdx >= 0 && replaceIdx < nextList.length) nextList[replaceIdx] = stObj;
+        else nextList.push(stObj);
+        eqAfter[slot] = { ...item, relicStones: nextList };
+      } else {
+        eqAfter[slot] = item;
+      }
+    }
+  }
+  if (!matchedHost) return [];
+
+  let dBefore = _rsBuildZeroD(), dAfter = _rsBuildZeroD();
+  let entBefore = { eq: eqBefore, mhp: 0, mmp: 0 }, entAfter = { eq: eqAfter, mhp: 0, mmp: 0 };
+  rsApplyAllSocketedStats(entBefore, dBefore);
+  rsApplyAllSocketedStats(entAfter, dAfter);
+
+  let realSnap = rsCapturePlayerStatSnapshot();
+  let rows = [];
+  const collectDelta = (label, unit, aggBefore, aggAfter, realVal, invertGood) => {
+    let delta = Math.round(((Number(aggAfter) || 0) - (Number(aggBefore) || 0)) * 10) / 10;
+    if (delta === 0) return;
+    let b = Math.round((Number(realVal) || 0) * 10) / 10;
+    let a = Math.round((b + delta) * 10) / 10;
+    rows.push({ label, unit: unit || '', before: b, after: a, delta, good: invertGood ? delta < 0 : delta > 0 });
+  };
+  for (let f of _RS_DIFF_FIELDS) {
+    let vb = f.fromEnt ? entBefore[f.fromEnt] : dBefore[f.key];
+    let va = f.fromEnt ? entAfter[f.fromEnt] : dAfter[f.key];
+    collectDelta(f.label, f.unit, vb, va, realSnap.vals[f.key], f.invertGood);
+  }
+  let rcB = entBefore._rsCombat || {}, rcA = entAfter._rsCombat || {};
+  for (let f of _RS_COMBAT_DIFF_FIELDS) {
+    collectDelta(f.label, f.unit, rcB[f.key] || 0, rcA[f.key] || 0, realSnap.vals[f.key], false);
+  }
+  for (let g in RELIC_RACE_GROUPS) {
+    let gb = (rcB.racePctByGroup && rcB.racePctByGroup[g]) || 0;
+    let ga = (rcA.racePctByGroup && rcA.racePctByGroup[g]) || 0;
+    collectDelta(`對${RELIC_RACE_GROUPS[g].label}增傷`, '%', gb, ga, realSnap.race[g] || 0, false);
+  }
+  for (let el in RELIC_ELE_LABELS) {
+    let eb = (rcB.elePctByEle && rcB.elePctByEle[el]) || 0;
+    let ea = (rcA.elePctByEle && rcA.elePctByEle[el]) || 0;
+    collectDelta(`對${RELIC_ELE_LABELS[el]}增傷`, '%', eb, ea, realSnap.ele[el] || 0, false);
+  }
+  return rows;
+}
+
+function _rsRenderDiffSummaryHtml(rows, compact = false) {
+  if (!rows || !rows.length) {
+    return `<span class="text-[11px] text-slate-500">數值無變動（可能為機率／特技效果，或同名上限達標）</span>`;
+  }
+  let fmt = (v, u) => `${Number.isInteger(v) ? v.toLocaleString() : v}${u}`;
+  let shown = compact ? rows.slice(0, 5) : rows;
+  let pills = shown.map(r => {
+    let dSign = r.delta > 0 ? `+${r.delta}` : `${r.delta}`;
+    let cls = r.good ? 'text-emerald-300 border-emerald-700 bg-emerald-950' : 'text-red-300 border-red-700 bg-red-950';
+    return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[11px] ${cls}">
+      <span class="text-slate-300">${r.label}</span>
+      <span>${fmt(r.before, r.unit)} ➔ <b>${fmt(r.after, r.unit)}</b></span>
+      <span class="font-bold">(${dSign}${r.unit})</span>
+    </span>`;
+  }).join('');
+  let more = (compact && rows.length > shown.length) ? `<span class="text-[10px] text-cyan-300 self-center">+另外 ${rows.length - shown.length} 項</span>` : '';
+  return `<div class="flex flex-wrap gap-1 mt-1">${pills}${more}</div>`;
+}
+
+function rsCloseStoneQuickModal() {
+  if (typeof document === 'undefined') return;
+  let modal = document.getElementById('rs-quick-modal');
+  if (modal) {
+    modal.classList.add('hidden');
+    modal.style.display = 'none';
+  }
+}
+
+if (typeof document !== 'undefined' && !window._rsQuickEscBound) {
+  window._rsQuickEscBound = true;
+  document.addEventListener('keydown', ev => {
+    if (ev && ev.key === 'Escape') {
+      let m = document.getElementById('rs-quick-modal');
+      if (m && !m.classList.contains('hidden')) rsCloseStoneQuickModal();
+    }
+  });
+}
+
+function rsOpenStoneQuickModal(stoneUid) {
+  let s = rsFindStoneByUid(stoneUid);
+  if (!s || typeof document === 'undefined') return false;
+  let modal = document.getElementById('rs-quick-modal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'rs-quick-modal';
+    modal.className = 'fixed inset-0 hidden items-center justify-center p-4';
+    modal.style.cssText = 'position:fixed;inset:0;z-index:160;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.75);padding:16px;';
+    modal.onclick = ev => { if (ev.target === modal) rsCloseStoneQuickModal(); };
+    document.body.appendChild(modal);
+  }
+  let st = s.stone;
+  let meta = RELIC_STONE_META[st.id];
+  // 收集身上所有可鑲嵌的候選裝備
+  let hosts = [];
+  if (player.eq) {
+    for (let k in player.eq) {
+      let e = player.eq[k];
+      if (!e || rsGetMaxSockets(e) <= 0) continue;
+      let canEmpty = rsCanSocketStone(e, st, -1);
+      let canReplace = !canEmpty.ok && Array.isArray(e.relicStones) && e.relicStones.length > 0 && rsCanSocketStone(e, st, 0).ok;
+      if (canEmpty.ok || canReplace) hosts.push({ slot: k, item: e, canEmpty: canEmpty.ok });
+    }
+  }
+  let hostHtml = hosts.length ? hosts.map(h => {
+    let d = DB.items[h.item.id];
+    let cur = Array.isArray(h.item.relicStones) ? h.item.relicStones : [];
+    let maxS = rsGetMaxSockets(h.item);
+    let rIdx = cur.length < maxS ? -1 : 0;
+    let diffRows = rsPreviewSocketStatDiff(h.item, st, rIdx);
+    let diffHtml = _rsRenderDiffSummaryHtml(diffRows, true);
+    let btns = '';
+    if (cur.length < maxS) {
+      btns += `<button onclick="rsQuickDoSocket('${h.item.uid}','${st.uid}',-1)" class="btn px-2.5 py-1 text-xs bg-cyan-700 hover:bg-cyan-600 text-white font-bold">鑲嵌至空孔 (${cur.length}/${maxS})</button>`;
+    } else {
+      btns += cur.map((old, idx) => `<button onclick="rsQuickDoSocket('${h.item.uid}','${st.uid}',${idx})" class="btn px-2 py-1 text-xs bg-amber-800 hover:bg-amber-700 text-amber-100">覆蓋孔${idx+1}(${RELIC_STONE_META[old.id]?.stoneName||''})</button>`).join(' ');
+    }
+    return `<div class="p-2 rounded bg-slate-800 border border-slate-700">
+      <div class="flex items-center justify-between gap-2">
+        <div class="text-xs"><b class="text-slate-100">${typeof getItemFullName === 'function' ? getItemFullName(h.item) : d.n}</b> <span class="text-cyan-300">[孔位 ${cur.length}/${maxS}]</span></div>
+        <div class="flex gap-1 flex-wrap shrink-0">${btns}</div>
+      </div>
+      ${diffHtml}
+    </div>`;
+  }).join('') : `<div class="text-xs text-slate-400 p-2 bg-slate-900 rounded">目前身上沒有可鑲嵌此遺物石的已裝備物品${meta.exclusiveTargets ? `（需先裝備：${meta.exclusiveNames.join('／')}）` : `（需先裝備【${meta.slotLabel}】）`}。</div>`;
+
+  modal.innerHTML = `
+    <div style="width:min(92vw,520px);max-width:520px;max-height:85vh;display:flex;flex-direction:column;background:#090d16;border:2px solid rgba(34,211,238,0.65);border-radius:12px;padding:16px;box-shadow:0 24px 60px rgba(0,0,0,0.82);color:#f1f5f9;">
+      <div class="flex items-center justify-between border-b border-slate-700 pb-2 mb-3 shrink-0">
+        <div class="font-bold text-base text-cyan-300 flex items-center gap-1.5">${_rsTierBadgeHtml(meta.tier, true)}<span>💎 ${meta.stoneName}</span></div>
+        <button type="button" onclick="rsCloseStoneQuickModal()" class="btn px-2.5 py-0.5 text-xs bg-slate-800 hover:bg-slate-700 text-slate-200">✕ 關閉</button>
+      </div>
+      <div style="overflow-y:auto;flex:1 1 auto;min-height:0;padding-right:2px;">
+        ${rsBuildStoneDescHTML(st)}
+        <div class="mt-3 text-xs font-bold text-slate-300" style="margin-bottom:6px;">選擇要鑲嵌的已裝備物品：</div>
+        <div style="display:flex;flex-direction:column;gap:6px;max-height:190px;overflow-y:auto;">${hostHtml}</div>
+      </div>
+      <div class="mt-3 pt-2 border-t border-slate-800 flex items-center justify-between gap-2 shrink-0">
+        <button type="button" onclick="rsQuickDismantle('${st.uid}')" class="btn px-3 py-1.5 text-xs bg-red-900 hover:bg-red-800 text-red-100 border-red-700 font-bold">♻️ 直接分解（+${rsShardYieldForStone(st)} 碎片）</button>
+        <button type="button" onclick="rsQuickToggleLock('${st.uid}')" class="btn px-3 py-1.5 text-xs bg-slate-800 hover:bg-slate-700 text-slate-200">${st.lock ? '🔓 解除鎖定' : '🔒 上鎖保護'}</button>
+      </div>
+    </div>`;
+  modal.classList.remove('hidden');
+  modal.style.display = 'flex';
+  return true;
+}
+
+function rsQuickDoSocket(hostUid, stoneUid, replaceIdx) {
+  let res = rsSocketStone(hostUid, stoneUid, replaceIdx);
+  if (!res.ok && typeof logSys === 'function') logSys(`<span class="text-red-400">❌ 鑲嵌失敗：${res.reason}</span>`);
+  rsCloseStoneQuickModal();
+}
+function rsQuickDismantle(stoneUid) {
+  let res = rsDismantleStone(stoneUid);
+  if (!res.ok && typeof logSys === 'function') logSys(`<span class="text-red-400">❌ ${res.reason}</span>`);
+  rsCloseStoneQuickModal();
+}
+function rsQuickToggleLock(stoneUid) {
+  let s = rsFindStoneByUid(stoneUid);
+  if (s) { s.stone.lock = !s.stone.lock; if (typeof renderTabs === 'function') renderTabs(true); if (typeof saveGame === 'function') saveGame(); }
+  rsOpenStoneQuickModal(stoneUid);
+}
+
+function _rsGetStoneIconUrl(id) {
+  if (!id || typeof DB === 'undefined' || !DB.items || !DB.items[id]) return '';
+  if (typeof getIconUrl === 'function') return getIconUrl(DB.items[id]) || '';
+  return DB.items[id].img || '';
+}
+
+function _rsCollectAllArtisanStones() {
+  let list = [];
+  if (typeof player === 'undefined' || !player) return list;
+  if (player.eq) {
+    for (let k in player.eq) {
+      let e = player.eq[k];
+      if (e && Array.isArray(e.relicStones)) {
+        e.relicStones.forEach(st => {
+          if (st && RELIC_STONE_META[st.id]) {
+            let eName = (DB.items[e.id] && DB.items[e.id].n) || e.id;
+            list.push({ st, where: 'eq', host: e, tag: `[已鑲嵌於 ${eName}]` });
+          }
+        });
+      }
+    }
+  }
+  (player.inv || []).forEach(st => {
+    if (isRelicStoneItem(st)) list.push({ st, where: 'inv', host: null, tag: '[背包]' });
+  });
+  return list;
+}
+
+function _rsSyncForgeSelection(uid) {
+  _rsSelForgeUid = uid;
+  _rsSelRefineUid = uid;
+  _rsSelModUid = uid;
+  _rsSelFuseMainUid = uid;
+  _rsSelCorruptUid = uid;
+  _rsSelFuseSacUid = null;
+  _rsPendingConfirm = null;
+}
+
+function _rsRenderFilterToolbar(showTagPill = false) {
+  const fBtn = (fk, fl) => `<button onclick="window._rsSetArtFilter('${fk}')" class="btn px-2 py-0.5 text-[11px] ${_rsArtFilter === fk ? 'bg-cyan-800 text-cyan-100 border-cyan-500 font-bold' : 'bg-slate-800 text-slate-300 border-slate-700'}">${fl}</button>`;
+  const sOpt = (sk, sl) => `<option value="${sk}" ${_rsArtSort === sk ? 'selected' : ''}>${sl}</option>`;
+  let tagBadge = '';
+  if (showTagPill && _rsArtTagFilter && RELIC_STONE_TAGS[_rsArtTagFilter]) {
+    let tg = RELIC_STONE_TAGS[_rsArtTagFilter];
+    tagBadge = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold" style="color:${tg.color};background:${tg.bg};border:1px solid ${tg.border};">🏷️ 標籤：${tg.icon}${tg.label} <button type="button" onclick="window._rsSetArtTagFilter(null)" class="text-white hover:text-amber-300 ml-1">✕</button></span>`;
+  }
+  return `<div class="flex flex-wrap items-center gap-1.5 p-2 rounded bg-slate-900 border border-slate-700 text-xs">
+    <input id="rs-art-search" type="text" value="${_rsEscHtml(_rsArtSearch)}" oninput="window._rsSetArtSearch(this.value)" placeholder="🔍 搜尋石名／部位／專屬裝..." class="bg-slate-950 text-slate-100 border border-slate-600 rounded px-2 py-1 text-xs outline-none" style="width:176px;">
+    <div class="flex flex-wrap gap-1">${fBtn('all','全部')}${fBtn('excl','⭐專屬')}${fBtn('under50','<50%')}${fBtn('wpn','武器')}${fBtn('arm','防具')}${fBtn('acc','飾品')}</div>
+    ${tagBadge}
+    <select onchange="window._rsSetArtSort(this.value)" class="bg-slate-800 text-slate-200 border border-slate-600 rounded px-1.5 py-0.5 text-[11px] ml-auto">
+      ${sOpt('pct_desc','效能 高→低')}
+      ${sOpt('pct_asc','效能 低→高')}
+      ${sOpt('star_desc','突破星級優先')}
+    </select>
+  </div>`;
+}
+
+function _rsHostDotsHtml(e) {
+  let mx = rsGetMaxSockets(e), cur = Array.isArray(e.relicStones) ? e.relicStones : [];
+  let d = '';
+  for (let i = 0; i < mx; i++) {
+    let st = cur[i];
+    if (!st) d += '<span class="text-slate-500">◇</span>';
+    else if (rsComputeExclusiveAscension(e, st)) d += '<span class="text-yellow-300">✦</span>';
+    else d += `<span style="color:${rsQualityMeta(st.relicPowerPct || 10, st.relicStar || 0).color}">◆</span>`;
+  }
+  return d;
+}
+
+// 工作區 ①：裝備鑲嵌＆符文之語配方助手
+function _rsRenderArtisanSocketWorkspace(qLower, shards) {
+  let hosts = [];
+  if (player.eq) {
+    for (let k in player.eq) {
+      let e = player.eq[k];
+      if (e && rsGetMaxSockets(e) > 0) hosts.push({ slot: k, item: e });
+    }
+  }
+  if (!_rsSelHostUid || !hosts.some(h => h.item.uid === _rsSelHostUid)) {
+    _rsSelHostUid = hosts[0] ? hosts[0].item.uid : null;
+  }
+  let selH = hosts.find(h => h.item.uid === _rsSelHostUid);
+
+  let lastDiffHtml = '';
+  if (_rsLastSocketDiff && _rsLastSocketDiff.rows && _rsLastSocketDiff.rows.length) {
+    lastDiffHtml = `<div class="p-2 rounded-lg bg-slate-900 border border-emerald-500 text-xs">
+      <div class="flex items-center justify-between gap-2">
+        <span class="font-bold text-emerald-300">✨ ${_rsLastSocketDiff.actionLabel}實際能力變化（${_rsLastSocketDiff.stoneName} ➔ ${_rsLastSocketDiff.targetName}）</span>
+        <button onclick="window._rsClearLastDiff()" class="text-slate-400 hover:text-white px-1">✕</button>
+      </div>
+      ${_rsRenderDiffSummaryHtml(_rsLastSocketDiff.rows, false)}
+    </div>`;
+  }
+
+  let hostBtns = hosts.map(h => {
+    let cur = Array.isArray(h.item.relicStones) ? h.item.relicStones.length : 0;
+    let mx = rsGetMaxSockets(h.item);
+    let active = h.item.uid === _rsSelHostUid;
+    let itemName = (typeof DB !== 'undefined' && DB.items[h.item.id]) ? DB.items[h.item.id].n : h.item.id;
+    let plus = (h.item.en || 0) > 0 ? `+${h.item.en} ` : '';
+    return `<button onclick="window._rsSelectHost('${h.item.uid}')" class="btn px-2 py-1 text-xs ${active ? 'bg-amber-700 text-white border-amber-400' : 'bg-slate-800 text-slate-300 border-slate-700'}">${plus}${itemName} ${_rsHostDotsHtml(h.item)} (${cur}/${mx})</button>`;
+  }).join('');
+
+  if (!selH) {
+    return `${lastDiffHtml}${_rsRenderFilterToolbar(true)}<div class="text-xs text-slate-400 p-3 rounded bg-slate-900 border border-slate-700">身上尚未穿戴可開孔的實體武器／防具／飾品。</div>`;
+  }
+
+  let e = selH.item;
+  let hostDef = (typeof DB !== 'undefined' && DB.items[e.id]) || {};
+  let mx = rsGetMaxSockets(e);
+  let cur = Array.isArray(e.relicStones) ? e.relicStones : [];
+  let isFull = cur.length >= mx;
+  let targetReplaceIdx = isFull ? Math.max(0, Math.min(cur.length - 1, _rsReplaceIdx || 0)) : -1;
+  if (isFull) _rsReplaceIdx = targetReplaceIdx;
+
+  let activeRws = rsEvalHostRunewords(e);
+  let activeRwIds = new Set(activeRws.map(r => r.id));
+
+  let slotsHtml = '';
+  for (let idx = 0; idx < mx; idx++) {
+    let st = cur[idx];
+    if (st && RELIC_STONE_META[st.id]) {
+      let meta = RELIC_STONE_META[st.id];
+      let uc = rsUnsocketCost(st);
+      let asc = rsComputeExclusiveAscension(e, st);
+      let qm = rsQualityMeta(st.relicPowerPct || 10, st.relicStar || 0);
+      let tagBadges = rsFormatTagBadgesHtml(st);
+      let ico = _rsGetStoneIconUrl(st.id);
+      let isTarget = isFull && targetReplaceIdx === idx;
+      let targetCtrl = isFull
+        ? (isTarget
+          ? `<span class="px-1.5 py-0.5 rounded bg-amber-950 border border-amber-500 text-amber-200 text-[10px] font-bold">🎯 將覆蓋此孔</span>`
+          : `<button onclick="window._rsSelectReplaceIdx(${idx})" class="btn px-2 py-0.5 text-[11px] bg-slate-700 hover:bg-slate-600 text-amber-200">🎯 設為覆蓋目標</button>`)
+        : '';
+      let canUnsocket = shards >= uc.shards && (player.gold || 0) >= uc.gold;
+      slotsHtml += `<div class="flex flex-wrap items-center justify-between gap-2 p-2 rounded bg-slate-800 border ${isTarget ? 'rs-slot-card-target' : 'border-cyan-500/70'}">
+        <div class="flex items-center gap-2 text-xs min-w-0">
+          ${ico ? `<img src="${ico}" class="rs-stone-ico ${rsGetStoneFrameClass(st)}" alt="">` : ''}
+          <div>
+            <div>${_rsTierBadgeHtml(meta.tier, false)} <b style="color:${qm.color}">孔位 ${idx + 1}：${meta.stoneName} (${rsEffectivePowerPct(st)}%・${qm.label})</b> ${tagBadges}</div>
+            ${asc ? `<div class="text-amber-300 text-[11px]">⭐ 古物昇華：${asc.summary}</div>` : ''}
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-1 shrink-0 items-center">
+          ${targetCtrl}
+          <button onclick="window._rsJumpRefine('${st.uid}')" class="btn px-2 py-1 text-[11px] bg-purple-700 hover:bg-purple-600 text-white">⚒️ 去洗練</button>
+          <button onclick="window._rsDoUnsocket('${e.uid}',${idx})" ${!canUnsocket ? 'disabled' : ''} title="${canUnsocket ? '安全取下並完整退回背包' : `需要 ${uc.shards} 碎片與 ${uc.gold.toLocaleString()} 金幣`}" class="btn px-2 py-1 text-[11px] bg-emerald-800 hover:bg-emerald-700 text-emerald-100">🛡️ 安全拆石(${uc.shards}片)</button>
+        </div>
+      </div>`;
+    } else {
+      slotsHtml += `<div class="p-2 rounded bg-slate-950 border border-dashed border-slate-700 text-xs text-slate-400">◇ 孔位 ${idx + 1}：空置中（從下方挑選相容遺物石即可直接鑲嵌）</div>`;
+    }
+  }
+
+  let rwCandidates = RELIC_RUNEWORDS.filter(rw => rw.hostTypes.includes(hostDef.type));
+  let rwHelperRows = rwCandidates.map(rw => {
+    let active = activeRwIds.has(rw.id);
+    let canFit = rw.reqTags.length <= mx;
+    let curTagsFlat = cur.map(st => rsGetStoneTags(st));
+    let missingTags = [];
+    let usedIdx = new Set();
+    for (const reqT of rw.reqTags) {
+      let foundI = curTagsFlat.findIndex((tArr, ti) => !usedIdx.has(ti) && tArr.includes(reqT));
+      if (foundI >= 0) usedIdx.add(foundI);
+      else missingTags.push(reqT);
+    }
+    let reqHtml = rw.reqTags.map(t => {
+      let tg = RELIC_STONE_TAGS[t];
+      return tg ? `<span style="color:${tg.color}">${tg.icon}${tg.label}</span>` : t;
+    }).join('＋');
+    let statusBadge = active
+      ? `<span class="px-1.5 py-0.5 rounded bg-amber-950 border border-amber-500 text-amber-300 text-[10px] font-bold">✅ 已啟動</span>`
+      : (!canFit
+        ? `<span class="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-500 text-[10px]">需 ${rw.reqTags.length} 孔裝備</span>`
+        : (missingTags.length === 1 && RELIC_STONE_TAGS[missingTags[0]]
+          ? `<button onclick="window._rsSetArtTagFilter('${missingTags[0]}')" class="btn px-2 py-0.5 text-[10px] bg-cyan-900 hover:bg-cyan-700 text-cyan-100 border-cyan-500">⚡ 差1顆！篩選【${RELIC_STONE_TAGS[missingTags[0]].icon}${RELIC_STONE_TAGS[missingTags[0]].label}】石</button>`
+          : missingTags.map(mt => {
+            let tg = RELIC_STONE_TAGS[mt];
+            return tg ? `<button onclick="window._rsSetArtTagFilter('${mt}')" class="btn px-1.5 py-0.5 text-[10px] bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-600">🔍 缺${tg.icon}${tg.label}</button>` : '';
+          }).join(' ')));
+    return `<div class="p-1.5 rounded bg-slate-950 border ${active ? 'border-amber-500/80' : 'border-slate-800'} text-[11px] flex flex-wrap items-center justify-between gap-1.5">
+      <div><b style="color:${rw.color}">${rw.icon}${rw.name}</b> <span class="text-slate-400">[${reqHtml}]</span>：<span class="text-slate-200">${rw.desc}</span></div>
+      <div class="flex gap-1 shrink-0">${statusBadge}</div>
+    </div>`;
+  }).join('');
+
+  let rwSection = `<div class="mt-2 p-2 rounded bg-slate-950/70 border border-amber-500/40 text-xs">
+    ${activeRws.length
+      ? `<div class="mb-1.5">${activeRws.map(rw => `<div style="color:${rw.color};">🔮 <b>已啟動符文之語【${rw.icon}${rw.name}】</b>：<span class="text-amber-100">${rw.desc}</span></div>`).join('')}</div>`
+      : `<div class="text-[11px] text-amber-200 font-bold mb-1">🔮 本裝備可湊【符文之語】配方（點右側「缺／篩選」可直接過濾背包對應流派石頭）：</div>`}
+    <details class="rs-ref-details" ${activeRws.length ? '' : 'open'}>
+      <summary>📖 展開／收合本部位 ${rwCandidates.length} 組符文之語配方（${activeRws.length}/${rwCandidates.length} 已啟動）</summary>
+      <div class="flex flex-col gap-1 mt-1.5" style="max-height:145px;overflow-y:auto;">${rwHelperRows}</div>
+    </details>
+  </div>`;
+
+  let compatAll = (player.inv || []).filter(i => isRelicStoneItem(i) && (rsCanSocketStone(e, i, -1).ok || (cur.length > 0 && rsCanSocketStone(e, i, targetReplaceIdx).ok)));
+  let compatFiltered = compatAll.filter(st => _rsMatchesStoneQuery(st, qLower, _rsArtFilter) && (!_rsArtTagFilter || rsGetStoneTags(st).includes(_rsArtTagFilter)));
+  let compatSorted = _rsSortStoneList(compatFiltered, _rsArtSort).sort((a, b) => {
+    let ma = RELIC_STONE_META[a.id], mb = RELIC_STONE_META[b.id];
+    let ea = ma && ma.exclusiveTargets && ma.exclusiveTargets.includes(e.id) ? 1 : 0;
+    let eb = mb && mb.exclusiveTargets && mb.exclusiveTargets.includes(e.id) ? 1 : 0;
+    return eb - ea;
+  });
+  if (compatSorted.length && (!_rsPreviewStoneUid || !compatSorted.some(s => s.uid === _rsPreviewStoneUid))) {
+    _rsPreviewStoneUid = compatSorted[0].uid;
+  } else if (!compatSorted.length) {
+    _rsPreviewStoneUid = null;
+  }
+
+  let previewBoxHtml = '';
+  let prevStone = compatSorted.find(s => s.uid === _rsPreviewStoneUid);
+  if (prevStone) {
+    let prevMeta = RELIC_STONE_META[prevStone.id];
+    let prevRows = rsPreviewSocketStatDiff(e, prevStone, targetReplaceIdx);
+    let rwPrev = rsPreviewNearRunewords(e, prevStone, targetReplaceIdx);
+    let repNote = (targetReplaceIdx >= 0 && cur[targetReplaceIdx] && RELIC_STONE_META[cur[targetReplaceIdx].id])
+      ? `（將覆蓋銷毀孔 ${targetReplaceIdx + 1}「${RELIC_STONE_META[cur[targetReplaceIdx].id].stoneName}」）`
+      : '';
+    let rwHintHtml = '';
+    if (rwPrev.newlyActivated && rwPrev.newlyActivated.length) {
+      rwHintHtml += rwPrev.newlyActivated.map(rw => `<div class="mt-1" style="color:${rw.color};">✨ <b>鑲嵌後將觸發符文之語【${rw.icon}${rw.name}】</b>：${rw.desc}</div>`).join('');
+    }
+    if (rwPrev.near && rwPrev.near.length) {
+      let nearStr = rwPrev.near.map(x => {
+        let tg = RELIC_STONE_TAGS[x.missingTag];
+        return `【${x.rw.icon}${x.rw.name}】(缺 ${tg ? tg.icon + tg.label : x.missingTag})`;
+      }).join('、');
+      rwHintHtml += `<div class="mt-1 text-[11px] text-amber-200">💡 再嵌 1 顆可湊成：${nearStr}</div>`;
+    }
+    previewBoxHtml = `<div class="p-2 mt-2 rounded bg-slate-950 border border-cyan-500 text-xs">
+      <div class="font-bold text-cyan-300">📊 鑲嵌前後數值預覽：${_rsTierBadgeHtml(prevMeta.tier, false)} <b>${prevMeta.stoneName} (${rsEffectivePowerPct(prevStone)}%)</b> ${rsFormatTagBadgesHtml(prevStone)}<span class="text-amber-300">${repNote}</span></div>
+      ${_rsRenderDiffSummaryHtml(prevRows, false)}
+      ${rwHintHtml}
+    </div>`;
+  }
+
+  let overwriteConfirmHtml = '';
+  if (_rsPendingConfirm && _rsPendingConfirm.type === 'overwrite' && _rsPendingConfirm.hostUid === e.uid) {
+    overwriteConfirmHtml = `<div class="rs-confirm-box">
+      <div class="font-bold">⚠️ 確認覆蓋高階遺物石？</div>
+      <div class="mt-1">免費覆蓋孔位 ${_rsPendingConfirm.replaceIdx + 1} 將會<b>永久銷毀</b>「${_rsEscHtml(_rsPendingConfirm.oldName)}」，改鑲嵌「${_rsEscHtml(_rsPendingConfirm.newName)}」。若想保留舊石，請先點上方綠色「🛡️ 安全拆石」。</div>
+      <div class="flex gap-2 mt-2">
+        <button onclick="window._rsConfirmPendingAction()" class="btn px-3 py-1 text-xs bg-amber-700 hover:bg-amber-600 text-white font-bold">✅ 確認覆蓋並銷毀舊石</button>
+        <button onclick="window._rsCancelPendingAction()" class="btn px-3 py-1 text-xs bg-slate-700 text-slate-200">取消</button>
+      </div>
+    </div>`;
+  }
+
+  let bagListHtml = compatSorted.length
+    ? `<div class="flex flex-col gap-1" style="max-height:224px;overflow-y:auto;">` + compatSorted.slice(0, 120).map(st => {
+      let meta = RELIC_STONE_META[st.id];
+      let qm = rsQualityMeta(st.relicPowerPct || 10, st.relicStar || 0);
+      let isExclMatch = !!(meta.exclusiveTargets && meta.exclusiveTargets.includes(e.id));
+      let isSel = st.uid === _rsPreviewStoneUid;
+      let diffRows = rsPreviewSocketStatDiff(e, st, targetReplaceIdx);
+      let ico = _rsGetStoneIconUrl(st.id);
+      let actBtn = !isFull
+        ? `<button onclick="event.stopPropagation();window._rsArtisanSocket('${e.uid}','${st.uid}',-1)" class="btn px-2.5 py-1 text-xs bg-cyan-700 hover:bg-cyan-600 text-white font-bold shrink-0">💎 鑲嵌</button>`
+        : `<button onclick="event.stopPropagation();window._rsTryArtisanSocket('${e.uid}','${st.uid}',${targetReplaceIdx})" class="btn px-2.5 py-1 text-xs bg-amber-800 hover:bg-amber-700 text-amber-100 shrink-0" title="免費覆蓋將會銷毀孔${targetReplaceIdx + 1}的舊石">🔄 覆蓋孔${targetReplaceIdx + 1}</button>`;
+      return `<div onclick="window._rsSelectPreviewStone('${st.uid}')" class="p-2 rounded cursor-pointer ${isSel ? 'bg-slate-900 border-cyan-500' : (isExclMatch ? 'bg-amber-950/40 border-amber-500/60' : 'bg-slate-800 border-slate-700')} border text-xs">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5 min-w-0">
+            ${ico ? `<img src="${ico}" class="${rsGetStoneFrameClass(st)}" style="width:20px;height:20px;object-fit:contain;flex-shrink:0;" alt="">` : ''}
+            <span style="color:${qm.color};font-weight:bold;">${_rsTierBadgeHtml(meta.tier, false)} ${isExclMatch ? '✦' : '💎'} ${meta.stoneName} (${rsEffectivePowerPct(st)}%・${qm.label}) ${rsFormatTagBadgesHtml(st)}${meta.exclusiveTargets ? (isExclMatch ? ' [⭐專屬契合]' : ' [專屬]') : ''}</span>
+          </div>
+          ${actBtn}
+        </div>
+        ${_rsRenderDiffSummaryHtml(diffRows, true)}
+      </div>`;
+    }).join('') + `</div>`
+    : `<div class="text-xs text-slate-400 p-2 rounded bg-slate-950">目前背包沒有符合篩選與裝備條件的遺物石${_rsArtTagFilter ? `（可點上方「✕」清除標籤篩選）` : ''}。</div>`;
+
+  return `${lastDiffHtml}
+    ${_rsRenderFilterToolbar(true)}
+    <div class="flex flex-wrap gap-1.5" style="max-height:110px;overflow-y:auto;">${hostBtns}</div>
+    <div class="p-3 rounded-lg bg-slate-900 border border-slate-700">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+        <div class="font-bold text-sm text-amber-300">⚔️ [已穿戴] ${typeof getItemFullName === 'function' ? getItemFullName(e) : hostDef.n}（孔位 ${cur.length}/${mx} ${_rsHostDotsHtml(e)}）</div>
+        <div class="text-[11px] text-slate-400">${isFull ? `⚠️ 孔位已滿：目前瞄準 <b class="text-amber-300">孔位 ${targetReplaceIdx + 1}</b>（覆蓋會銷毀舊石，想保留請按「安全拆石」）` : '💡 尚有空孔，點擊下方石頭即可直接鑲嵌'}</div>
+      </div>
+      <div class="flex flex-col gap-1.5">${slotsHtml}</div>
+      ${rwSection}
+      ${previewBoxHtml}
+      ${overwriteConfirmHtml}
+      <div class="text-xs font-bold text-slate-300 mt-3 mb-1">背包中可鑲嵌遺物石（符合 ${compatSorted.length} / 總相容 ${compatAll.length} 顆${compatSorted.length > 120 ? '，顯示前 120 顆' : ''}｜點列預覽上方詳細增減）：</div>
+      ${bagListHtml}
+    </div>`;
+}
+
+// 工作區 ②：遺物石洗練（效能洗練 10%~50% ＋ 保底機制）
+function _rsRenderArtisanForgeWorkspace(qLower, shards) {
+  let allStones = _rsCollectAllArtisanStones();
+  let filtered = _rsSortStoneList(allStones.filter(x => _rsMatchesStoneQuery(x.st, qLower, _rsArtFilter)), _rsArtSort);
+
+  let activeUid = _rsSelRefineUid || _rsSelForgeUid;
+  if (!activeUid || !allStones.some(x => x.st.uid === activeUid)) {
+    activeUid = filtered[0] ? filtered[0].st.uid : (allStones[0] ? allStones[0].st.uid : null);
+  }
+  _rsSelForgeUid = activeUid;
+  if (activeUid) {
+    _rsSelRefineUid = activeUid;
+  }
+
+  let selEntry = allStones.find(x => x.st.uid === activeUid);
+  let gold = Number(player.gold) || 0;
+
+  let leftListHtml = filtered.length
+    ? `<div class="rs-stone-list">` + filtered.slice(0, 120).map(x => {
+      let st = x.st;
+      let m = RELIC_STONE_META[st.id];
+      let act = st.uid === activeUid;
+      let eff = rsEffectivePowerPct(st);
+      let qm = rsQualityMeta(st.relicPowerPct || 10, st.relicStar || 0);
+      let curP = st.relicPowerPct || 10;
+      let ico = _rsGetStoneIconUrl(st.id);
+      return `<button onclick="window._rsSelectForgeStone('${st.uid}')" class="rs-stone-card ${act ? 'is-selected' : ''}">
+        ${ico ? `<img src="${ico}" class="rs-stone-ico ${rsGetStoneFrameClass(st)}" alt="">` : ''}
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center justify-between gap-1 text-xs">
+            <span class="flex items-center gap-1 min-w-0">${_rsTierBadgeHtml(m.tier, false)}<b class="truncate" style="color:${qm.color}">${m.stoneName}</b></span>
+            <span class="font-bold shrink-0" style="color:${qm.color}">${eff}%${st.lock ? ' 🔒' : ''}</span>
+          </div>
+          <div class="text-[10px] text-slate-400 truncate">${qm.label} ｜ ${x.tag}</div>
+          <div class="rs-mini-pills">
+            <span class="rs-mini-pill ${curP >= 50 ? 'is-done' : ''}">🔨${curP >= 50 ? '50%滿' : curP + '%'}</span>
+            ${(st.relicStar || 0) > 0 ? `<span class="rs-mini-pill is-done">${'★'.repeat(st.relicStar)}</span>` : ''}
+          </div>
+        </div>
+      </button>`;
+    }).join('') + `</div>`
+    : `<div class="p-3 rounded bg-slate-900 border border-slate-700 text-xs text-slate-400">沒有符合搜尋條件的遺物石。</div>`;
+
+  let rightPanelHtml = '';
+  if (!selEntry) {
+    rightPanelHtml = `<div class="p-4 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-300">
+      <div class="font-bold text-sm text-amber-300 mb-1">尚未選擇或持有任何遺物石</div>
+      <div>前往冒險地圖擊殺怪物即可掉落遺物石，或先到 <button onclick="window._rsSwitchArtisanTab('dismantle')" class="btn px-2 py-0.5 text-[11px] bg-cyan-800 text-white">♻️ ① 碎片與分解</button> 準備洗練資源。</div>
+    </div>`;
+  } else {
+    let st = selEntry.st;
+    let meta = RELIC_STONE_META[st.id];
+    let curP = st.relicPowerPct || 10;
+    let effP = rsEffectivePowerPct(st);
+    let qm = rsQualityMeta(curP, st.relicStar || 0);
+    let ico = _rsGetStoneIconUrl(st.id);
+
+    let cRoll = rsRefineCostForStone(st, 'reroll');
+    let refCnt = st.relicRefines || 0;
+    let toPity10 = 10 - (refCnt % 10);
+    let toPity25 = 25 - (refCnt % 25);
+    let progW = Math.max(0, Math.min(100, Math.round(((curP - 10) / 40) * 100)));
+    let canPayRoll = curP < 50 && shards >= cRoll.shards && gold >= cRoll.gold;
+
+    const reasonHint = (cost) => {
+      if (curP >= 50) return `<div class="text-[11px] text-emerald-300 mt-1">✅ 已達 50% 滿值（無須再洗練）</div>`;
+      let miss = [];
+      if (shards < cost.shards) miss.push(`缺 ${cost.shards - shards} 遺物碎片`);
+      if (gold < cost.gold) miss.push(`缺 ${(cost.gold - gold).toLocaleString()} 金幣`);
+      return miss.length ? `<div class="rs-reason-hint">❌ ${miss.join('、')}</div>` : '';
+    };
+
+    let pendingHtml = '';
+    if (st._pendingRefinePct != null) {
+      pendingHtml = `<div class="p-3 rounded-lg bg-amber-950 border-2 border-amber-400 my-2">
+        <div class="text-sm font-bold text-amber-200">🎲 重骰結果出爐！${st._pendingPityMsg || ''}</div>
+        <div class="text-base my-1">原效能 <b class="text-slate-200">${curP}%</b> ➔ 新效能 <b class="${st._pendingRefinePct > curP ? 'text-emerald-300' : 'text-red-300'}">${st._pendingRefinePct}%</b></div>
+        <div class="flex gap-2 mt-2">
+          <button onclick="window._rsConfirmRefine('${st.uid}', true)" class="btn px-3 py-1.5 text-xs bg-emerald-700 hover:bg-emerald-600 text-white font-bold">✅ 套用新效能 (${st._pendingRefinePct}%)</button>
+          <button onclick="window._rsConfirmRefine('${st.uid}', false)" class="btn px-3 py-1.5 text-xs bg-slate-700 hover:bg-slate-600 text-slate-200">↩ 保留原數值 (${curP}%)</button>
+        </div>
+      </div>`;
+    }
+
+    let maxDoneBanner = curP >= 50 ? `<div class="p-2.5 rounded-lg bg-emerald-950/60 border border-emerald-500 text-xs flex flex-wrap items-center justify-between gap-2 mt-2">
+      <span class="text-emerald-200">🎉 <b>效能已達 50% 滿值！</b>可前往亞丁城突破至 ★55%～★★★70%，或直接鑲嵌湊齊符文之語。</span>
+      <button onclick="window._rsSwitchArtisanTab('socket')" class="btn px-2.5 py-1 text-xs bg-cyan-700 hover:bg-cyan-600 text-white font-bold">💎 前往裝備鑲嵌 ➔</button>
+    </div>` : '';
+
+    let rwCatalog = RELIC_RUNEWORDS.map(rw => {
+      let reqTxt = rw.reqTags.map(t => (RELIC_STONE_TAGS[t] ? RELIC_STONE_TAGS[t].icon + RELIC_STONE_TAGS[t].label : t)).join('+');
+      let hostTxt = rw.hostTypes.map(h => h === 'wpn' ? '武器' : (h === 'arm' ? '防具' : '飾品')).join('/');
+      return `<div class="p-1.5 rounded bg-slate-950 border border-slate-800 text-[11px]"><b style="color:${rw.color}">${rw.icon}${rw.name}</b> <span class="text-amber-300">[${hostTxt}｜${reqTxt}]</span>：${rw.desc}</div>`;
+    }).join('');
+
+    let stageBodyHtml = `
+      <div class="p-2.5 rounded-lg bg-slate-950 border border-slate-800">
+        <div class="flex justify-between text-[11px] text-slate-300 mb-1">
+          <span>🔨 <b>效能洗練</b>：當前基礎效能 <b>${curP}% / 50%</b></span>
+          <span>累計重骰：<b>${refCnt}</b> 次</span>
+        </div>
+        <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
+          <div class="h-full ${curP >= 50 ? 'bg-amber-400' : 'bg-cyan-500'}" style="width:${progW}%"></div>
+        </div>
+        <div class="text-[11px] text-slate-400 mt-1">保底機制：再骰 <b class="text-cyan-300">${toPity10}</b> 次必出 ≥35% ｜ 再骰 <b class="text-amber-300">${toPity25}</b> 次必出 ≥45%</div>
+      </div>
+      ${pendingHtml}
+      ${maxDoneBanner}
+      <div class="mt-2">
+        <div class="rs-strategy-card">
+          <div>
+            <div class="text-xs font-bold text-purple-300">🎲 賭運重骰（10%～50%）</div>
+            <div class="text-[11px] text-slate-400 mt-1">低消耗重抽數值，出爐後可自由選擇「套用」或「保留原值」，滿 50% 後可於亞丁城進一步突破覺醒！</div>
+          </div>
+          <div>
+            <button onclick="window._rsDoRollRefine('${st.uid}')" ${!canPayRoll ? 'disabled' : ''} class="btn w-full px-3 py-1.5 text-xs bg-purple-700 hover:bg-purple-600 text-white font-bold">🎲 重骰（${cRoll.shards} 片 + ${cRoll.gold.toLocaleString()} 金）</button>
+            ${reasonHint(cRoll)}
+          </div>
+        </div>
+      </div>
+      <details class="rs-ref-details mt-2">
+        <summary>📖 查看 12 組單件裝備符文之語配方</summary>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-1 mt-2" style="max-height:165px;overflow-y:auto;">${rwCatalog}</div>
+      </details>`;
+
+    rightPanelHtml = `<div class="flex flex-col gap-2">
+      <div class="p-3 rounded-lg bg-slate-900 border border-slate-700">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800">
+          <div class="flex items-center gap-2 min-w-0">
+            ${ico ? `<img src="${ico}" class="rs-stone-ico ${rsGetStoneFrameClass(st)}" alt="">` : ''}
+            <div>
+              <div class="text-sm font-bold flex flex-wrap items-center gap-1.5" style="color:${qm.color}">${_rsTierBadgeHtml(meta.tier, true)}<span>${meta.stoneName} (${effP}%・${qm.label})</span> <span class="text-xs font-normal text-slate-400">${selEntry.tag}</span></div>
+              <div class="mt-0.5">${rsFormatTagBadgesHtml(st)}</div>
+            </div>
+          </div>
+          <div class="flex gap-1.5 shrink-0">
+            <button onclick="window._rsToggleStoneLock('${st.uid}')" class="btn px-2.5 py-1 text-[11px] bg-slate-800 hover:bg-slate-700 text-slate-200">${st.lock ? '🔓 解除上鎖' : '🔒 上鎖保護'}</button>
+            ${selEntry.where === 'inv' ? `<button onclick="window._rsSwitchArtisanTab('socket')" class="btn px-2.5 py-1 text-[11px] bg-cyan-800 hover:bg-cyan-700 text-white">💎 去鑲嵌</button>` : ''}
+          </div>
+        </div>
+        <details class="mt-1.5 text-xs">
+          <summary class="cursor-pointer text-cyan-300 font-bold select-none">📋 查看目前石頭完整屬性明細</summary>
+          ${rsBuildStoneDescHTML(st)}
+        </details>
+      </div>
+      <div class="p-3 rounded-lg bg-slate-900 border border-slate-700">${stageBodyHtml}</div>
+    </div>`;
+  }
+
+  return `${_rsRenderFilterToolbar(false)}
+    <div class="rs-forge-grid">
+      <div class="p-2 rounded-lg bg-slate-900 border border-slate-700">
+        <div class="text-[11px] text-slate-400 mb-1.5 font-bold">選擇要洗練的遺物石（符合 ${filtered.length} / 總計 ${allStones.length} 顆${filtered.length > 120 ? '，顯示前 120' : ''}）</div>
+        ${leftListHtml}
+      </div>
+      <div>${rightPanelHtml}</div>
+    </div>`;
+}
+
+// 工作區 ③：碎片與分解（合併「分解多餘石頭」＋「材料／金幣換碎片」）
+function _rsRenderArtisanShardsWorkspace(qLower, autoTh) {
+  let isSubEx = (_rsNpcTab === 'exchange');
+  let subSwitcher = `<div class="flex flex-wrap gap-2 mb-2">
+    <button onclick="window._rsSwitchArtisanTab('dismantle')" class="btn px-3 py-1.5 text-xs font-bold ${!isSubEx ? 'bg-red-800 text-white border-red-500' : 'bg-slate-800 text-slate-300 border-slate-700'}">♻️ 分解多餘遺物石（可調自動分解＆鎖定）</button>
+    <button onclick="window._rsSwitchArtisanTab('exchange')" class="btn px-3 py-1.5 text-xs font-bold ${isSubEx ? 'bg-cyan-700 text-white border-cyan-500' : 'bg-slate-800 text-slate-300 border-slate-700'}">✨ 結晶／材料／金幣 換遺物碎片</button>
+  </div>`;
+
+  if (isSubEx) {
+    let isClassic = _rsIsClassicMode();
+    let offers = rsGetExchangeOffers();
+    let offerRows = offers.map(o => {
+      let avail = o.goldCost ? Math.floor((Number(player.gold) || 0) / o.goldCost) : rsCountInvItem(o.id);
+      let ownText = o.goldCost ? `${(Number(player.gold) || 0).toLocaleString()} 金幣（可換 ${avail} 次）` : `持有 <b>${avail.toLocaleString()}</b> 個`;
+      return `<div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg bg-slate-900 border border-slate-700">
+        <div>
+          <div class="text-sm font-bold text-slate-100">${o.icon} ${o.name} <span class="text-cyan-300 text-xs ml-1">➔ 遺物碎片 ×${o.shardsPerUnit}</span></div>
+          <div class="text-[11px] text-slate-400">${o.note} ｜ 目前${ownText}</div>
+        </div>
+        <div class="flex gap-1.5 shrink-0">
+          <button onclick="window._rsDoExchange('${o.id}', 1)" ${avail < 1 ? 'disabled' : ''} class="btn px-2.5 py-1 text-xs bg-cyan-800 hover:bg-cyan-600 text-white font-bold">兌換 ×1</button>
+          <button onclick="window._rsDoExchange('${o.id}', 5)" ${avail < 5 ? 'disabled' : ''} class="btn px-2.5 py-1 text-xs bg-cyan-700 hover:bg-cyan-600 text-white font-bold">×5</button>
+          <button onclick="window._rsDoExchange('${o.id}', 'all')" ${avail < 1 ? 'disabled' : ''} class="btn px-2.5 py-1 text-xs bg-amber-700 hover:bg-amber-600 text-white font-bold">全部(${avail})</button>
+        </div>
+      </div>`;
+    }).join('');
+    return `${subSwitcher}
+      <div class="p-3 rounded-lg bg-slate-900 border ${isClassic ? 'border-amber-700' : 'border-cyan-700'} mb-2 text-xs flex items-center justify-between flex-wrap gap-2">
+        <span>✨ 歐林工坊可將多餘結晶、進階材料或金幣高純度精煉為【遺物碎片】，加速遺物石效能洗練與安全拆石。</span>
+        <span class="px-2 py-0.5 rounded font-bold ${isClassic ? 'bg-amber-950 text-amber-300 border border-amber-600' : 'bg-cyan-950 text-cyan-300 border border-cyan-500'}">${isClassic ? '🛡️ 經典無席琳專屬配方' : '🔮 標準席琳結晶配方'}</span>
+      </div>
+      <div class="flex flex-col gap-2">${offerRows}</div>`;
+  }
+
+  let bagStones = (player.inv || []).filter(i => isRelicStoneItem(i));
+  let filteredDism = bagStones.filter(st => _rsMatchesStoneQuery(st, qLower, _rsArtFilter))
+    .sort((a, b) => rsEffectivePowerPct(a) - rsEffectivePowerPct(b));
+  let autoOpts = [0, 20, 25, 30, 35, 40, 45].map(v => `<option value="${v}" ${autoTh === v ? 'selected' : ''}>${v === 0 ? '關閉自動分解' : `低於 ${v}% 自動分解為碎片`}</option>`).join('');
+
+  const batchSummary = lim => {
+    let list = bagStones.filter(it => !it.lock && (it.relicPowerPct || 10) < lim && !(it.relicStar > 0));
+    let total = list.reduce((s, it) => s + rsShardYieldForStone(it), 0);
+    return { cnt: list.length, total };
+  };
+  const batchBtn = (lim, bgCls) => {
+    let st = batchSummary(lim);
+    return `<button onclick="window._rsBatchDismantle(${lim})" ${st.cnt === 0 ? 'disabled' : ''} class="btn px-2.5 py-1 text-xs ${bgCls} text-red-100 font-bold">一鍵 &lt;${lim}%（${st.cnt} 顆｜+${st.total}片）</button>`;
+  };
+  let customBatchBtn = (autoTh > 0 && autoTh !== 25 && autoTh !== 35 && autoTh !== 40) ? batchBtn(autoTh, 'bg-red-800') : '';
+
+  let rows = filteredDism.slice(0, 120).map(st => {
+    let meta = RELIC_STONE_META[st.id];
+    let qm = rsQualityMeta(st.relicPowerPct || 10, st.relicStar || 0);
+    let ico = _rsGetStoneIconUrl(st.id);
+    return `<div class="flex flex-wrap items-center justify-between gap-2 p-2 rounded bg-slate-800 border border-slate-700 text-xs">
+      <div class="flex items-center gap-1.5 min-w-0">
+        ${ico ? `<img src="${ico}" class="${rsGetStoneFrameClass(st)}" style="width:20px;height:20px;object-fit:contain;flex-shrink:0;" alt="">` : ''}
+        <span style="color:${qm.color};font-weight:bold;">${_rsTierBadgeHtml(meta.tier, false)} 💎 ${meta.stoneName} (${rsEffectivePowerPct(st)}%・${qm.label})${meta.exclusiveTargets ? ' [專屬]' : ''}${st.lock ? ' 🔒上鎖中' : ''}</span>
+      </div>
+      <div class="flex gap-1.5 shrink-0">
+        <button onclick="window._rsToggleStoneLock('${st.uid}')" class="btn px-2 py-0.5 text-[11px] bg-slate-700 hover:bg-slate-600 text-slate-200">${st.lock ? '🔓 解鎖' : '🔒 上鎖'}</button>
+        <button onclick="window._rsDoDismantle('${st.uid}')" ${st.lock ? 'disabled' : ''} title="${st.lock ? '請先點左側「解鎖」才能分解' : ''}" class="btn px-2 py-0.5 text-[11px] bg-red-800 hover:bg-red-700 text-red-100">♻️ 分解 (+${rsShardYieldForStone(st)}片)</button>
+      </div>
+    </div>`;
+  }).join('') || `<div class="text-xs text-slate-500 p-2">背包目前沒有符合條件之未鑲嵌遺物石。</div>`;
+
+  return `${subSwitcher}
+    ${_rsRenderFilterToolbar(false)}
+    <div class="p-3 rounded bg-slate-900 border border-slate-700 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div>⚙️ 掛機自動分解門檻（掉落會先登錄圖鑑，絕不漏圖鑑）：<select onchange="window._rsSetAutoDismantle(this.value)" class="bg-slate-800 text-cyan-200 border border-slate-600 rounded px-2 py-1 ml-1">${autoOpts}</select></div>
+      <div class="flex flex-wrap gap-1.5">
+        ${batchBtn(25, 'bg-red-900 hover:bg-red-800')}
+        ${batchBtn(35, 'bg-red-800 hover:bg-red-700')}
+        ${batchBtn(40, 'bg-red-700 hover:bg-red-600')}
+        ${customBatchBtn}
+      </div>
+    </div>
+    <div class="text-[11px] text-slate-400">未鑲嵌背包遺物石（由低 % 優先列出：${filteredDism.length} 顆${filteredDism.length > 120 ? '，顯示前 120 顆' : ''}｜可在此上鎖保護或解鎖分解）：</div>
+    <div class="flex flex-col gap-1" style="max-height:240px;overflow-y:auto;">${rows}</div>`;
+}
+
+// 工作區 ④：配置方案（3 組一鍵免費無損切換＋行內自訂名稱）
+function _rsRenderArtisanPresetsWorkspace() {
+  let presets = _rsEnsurePresets();
+  const defaultNames = ['掛機打寶', '打王爆發', '防禦坦裝'];
+  let cards = [0, 1, 2].map(idx => {
+    let pr = presets[idx];
+    let curName = pr ? pr.name : defaultNames[idx];
+    let summary = pr ? pr.entries.map(e => {
+      let hName = (DB.items[e.hostId] && DB.items[e.hostId].n) || e.hostId;
+      let sNames = e.stones.map(s => s.name).join('、');
+      return `<div class="text-[11px] text-slate-300">・<b>${hName}</b>：${sNames}</div>`;
+    }).join('') : `<div class="text-xs text-slate-500">尚未儲存配置（請先於「③ 裝備鑲嵌＆符文之語」裝好遺物石後再點儲存）。</div>`;
+    return `<div class="p-3 rounded-lg bg-slate-900 border ${pr ? 'border-emerald-600/70' : 'border-slate-700'} text-xs">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="font-bold text-sm ${pr ? 'text-emerald-300' : 'text-slate-400'}">📋 方案 ${idx + 1}：</span>
+          <input id="rs-preset-name-${idx}" type="text" maxlength="18" value="${_rsEscHtml(curName)}" class="bg-slate-950 text-slate-100 border border-slate-600 rounded px-2 py-0.5 text-xs outline-none" style="width:130px;">
+          <span class="text-[11px] text-slate-400">${pr ? `（已存 ${pr.stoneCount} 顆）` : '（空置）'}</span>
+        </div>
+        <div class="flex flex-wrap gap-1.5">
+          <button onclick="window._rsDoSavePreset(${idx})" class="btn px-2.5 py-1 text-xs bg-cyan-700 hover:bg-cyan-600 text-white font-bold">💾 儲存目前配置</button>
+          <button onclick="window._rsDoLoadPreset(${idx})" ${!pr ? 'disabled' : ''} class="btn px-2.5 py-1 text-xs bg-emerald-700 hover:bg-emerald-600 text-white font-bold">⚡ 一鍵套用</button>
+          <button onclick="window._rsDoClearPreset(${idx})" ${!pr ? 'disabled' : ''} class="btn px-2 py-1 text-xs bg-slate-700 hover:bg-slate-600 text-slate-300">清除</button>
+        </div>
+      </div>
+      ${summary}
+    </div>`;
+  }).join('');
+  return `<div class="p-2.5 rounded bg-slate-900 border border-emerald-700/60 text-xs text-slate-200">
+      📋 <b>遺物配置方案</b>：可直接在下方命名保存 3 組流派，切換時<b>免費無損</b>自動將身上石頭退回背包並重新鑲嵌，全程嚴格遵守全身唯一法則！
+    </div>
+    <div class="flex flex-col gap-2">${cards}</div>`;
+}
+
+// 奇岩 NPC【遺物工匠 · 歐林】完整 4 大直覺工作區入口
+function renderRelicArtisanUI(targetContainer) {
+  let container = targetContainer || document.getElementById('npc-interaction-content') || document.getElementById('interaction-content');
+  if (!container) return;
+  let searchEl = (typeof document !== 'undefined') ? document.getElementById('rs-art-search') : null;
+  let hadSearchFocus = !!(typeof document !== 'undefined' && searchEl && document.activeElement === searchEl);
+  let selStart = hadSearchFocus ? searchEl.selectionStart : null;
+  let selEnd = hadSearchFocus ? searchEl.selectionEnd : null;
+
+  let shards = rsCountShards();
+  let autoTh = Math.max(0, Math.floor(Number(player.rsAutoDismantleBelow) || 0));
+  let qLower = (_rsArtSearch || '').trim().toLowerCase();
+
+  if (_rsNpcTab === 'mods' || _rsNpcTab === 'fusion' || _rsNpcTab === 'corrupt') _rsNpcTab = 'refine';
+  const isForge = (_rsNpcTab === 'refine');
+  const isShards = (_rsNpcTab === 'dismantle' || _rsNpcTab === 'exchange');
+  const navTabBtn = (targetTab, active, title, sub) => `<button onclick="window._rsSwitchArtisanTab('${targetTab}')" class="rs-nav-btn ${active ? 'is-active' : ''}">
+    <div class="rs-nav-title">${title}</div>
+    <div class="rs-nav-sub">${sub}</div>
+  </button>`;
+
+  let bannerHtml = '';
+  if (_rsArtBanner && _rsArtBanner.title) {
+    let tCls = _rsArtBanner.tone === 'err' ? 'tone-err' : (_rsArtBanner.tone === 'warn' ? 'tone-warn' : 'tone-ok');
+    bannerHtml = `<div class="rs-banner ${tCls}">
+      <div><b>${_rsEscHtml(_rsArtBanner.title)}</b>${_rsArtBanner.detail ? `<div class="text-[11px] opacity-95 mt-0.5">${_rsArtBanner.detail}</div>` : ''}</div>
+      <button onclick="window._rsClearArtBanner()" class="text-slate-200 hover:text-white px-1 font-bold">✕</button>
+    </div>`;
+  }
+
+  let dupWarnHtml = '';
+  if (player && player._rsCombat && Array.isArray(player._rsCombat.dupWarnings) && player._rsCombat.dupWarnings.length) {
+    dupWarnHtml = `<div class="p-2 rounded bg-amber-950/60 border border-amber-500 text-xs text-amber-200">
+      ⚠️ <b>全身唯一原則提醒（偵測到重複項目已自動略過，僅保留效能最高者生效）：</b><br>${player._rsCombat.dupWarnings.slice(0, 4).map(w => '・' + _rsEscHtml(w)).join('<br>')}
+    </div>`;
+  }
+
+  let guideHtml = `<details class="rs-guide-box" ${_rsArtGuideOpen ? 'open' : ''} ontoggle="window._rsToggleGuide(this.open)">
+    <summary>❓ 30 秒看懂遺物製作順序（點擊展開／收合操作流程；步驟編號對應上方分頁 ①～④）</summary>
+    <div class="rs-guide-steps">
+      <div class="rs-guide-step cursor-pointer" onclick="window._rsSwitchArtisanTab('dismantle')"><b class="text-cyan-300">① 備齊碎片（分頁 ①）</b><br>多餘低 % 石頭或材料先至「♻️ ① 碎片與分解」換成遺物碎片。</div>
+      <div class="rs-guide-step cursor-pointer" onclick="window._rsSwitchArtisanTab('refine')"><b class="text-purple-300">② 效能洗練衝滿（分頁 ②）</b><br>至「⚒️ ② 遺物石洗練」重骰衝 <b>50% 完美</b>（滿 50% 可赴亞丁城突破覺醒至 70%）。</div>
+      <div class="rs-guide-step cursor-pointer" onclick="window._rsSwitchArtisanTab('socket')"><b class="text-amber-300">③ 鑲嵌湊符文之語（分頁 ③）</b><br>至「💎 ③ 裝備鑲嵌＆符文之語」嵌進裝備，湊齊同標籤觸發符文之語。</div>
+      <div class="rs-guide-step cursor-pointer" onclick="window._rsSwitchArtisanTab('presets')"><b class="text-emerald-300">④ 存成配置方案（分頁 ④）</b><br>至「📋 ④ 配置方案」存成「掛機／打王／坦裝」3 組，免費一鍵切換。</div>
+    </div>
+  </details>`;
+
+  let bodyHtml = '';
+  if (_rsNpcTab === 'socket') bodyHtml = _rsRenderArtisanSocketWorkspace(qLower, shards);
+  else if (isForge) bodyHtml = _rsRenderArtisanForgeWorkspace(qLower, shards);
+  else if (isShards) bodyHtml = _rsRenderArtisanShardsWorkspace(qLower, autoTh);
+  else bodyHtml = _rsRenderArtisanPresetsWorkspace();
+
+  container.innerHTML = `<div class="p-3 rs-artisan-root">
+    <div class="rs-header-bar">
+      <div>
+        <div class="text-lg font-bold text-cyan-300">💎 奇岩遺物工匠 · 歐林</div>
+        <div class="text-xs text-slate-400">效能洗練、鑲嵌符文之語、碎片精煉與方案切換（全身唯一）</div>
+      </div>
+      <div class="rs-res-pill">
+        <span>💎 遺物碎片：<b class="text-cyan-300 text-sm">${shards.toLocaleString()}</b></span>
+        <span>｜ 💰 金幣：<b class="text-amber-300">${(player.gold || 0).toLocaleString()}</b></span>
+        ${!isShards ? `<button onclick="window._rsSwitchArtisanTab('dismantle')" class="btn px-2 py-0.5 text-[11px] bg-cyan-800 hover:bg-cyan-700 text-white font-bold">➕ 賺碎片</button>` : ''}
+      </div>
+    </div>
+    <div class="rs-nav-tabs">
+      ${navTabBtn('dismantle', isShards,               '♻️ ① 碎片與分解',         '分解石頭・自動設定・換碎片')}
+      ${navTabBtn('refine',    isForge,                '⚒️ ② 遺物石洗練',         '賭運重骰・保底衝 50% 滿值')}
+      ${navTabBtn('socket',    _rsNpcTab === 'socket', '💎 ③ 裝備鑲嵌＆符文之語', '挑孔鑲嵌・安全拆石・湊套裝')}
+      ${navTabBtn('presets',   _rsNpcTab === 'presets','📋 ④ 配置方案',           '3 組免費無損流派一鍵快切')}
+    </div>
+    ${guideHtml}
+    ${bannerHtml}
+    ${dupWarnHtml}
+    ${bodyHtml}
+  </div>`;
+
+  if (hadSearchFocus) {
+    let nextSearch = document.getElementById('rs-art-search');
+    if (nextSearch) {
+      nextSearch.focus();
+      if (selStart != null && selEnd != null) {
+        try { nextSearch.setSelectionRange(selStart, selEnd); } catch (_) {}
+      }
+    }
+  }
+}
+
+// UI 事件轉發
+window._rsSwitchArtisanTab = t => { _rsNpcTab = t || 'socket'; _rsPendingConfirm = null; renderRelicArtisanUI(); };
+window._rsToggleGuide = open => { _rsArtGuideOpen = !!open; };
+window._rsClearArtBanner = () => { _rsArtBanner = null; renderRelicArtisanUI(); };
+window._rsSetArtSearch = v => { _rsArtSearch = v || ''; renderRelicArtisanUI(); };
+window._rsSetArtFilter = f => { _rsArtFilter = f || 'all'; if (_rsArtFilter === 'all') _rsArtTagFilter = null; renderRelicArtisanUI(); };
+window._rsSetArtTagFilter = tag => { _rsArtTagFilter = tag || null; renderRelicArtisanUI(); };
+window._rsSetArtSort = s => { _rsArtSort = s || 'pct_desc'; renderRelicArtisanUI(); };
+window._rsSelectHost = uid => { _rsSelHostUid = uid; _rsReplaceIdx = 0; _rsPreviewStoneUid = null; _rsPendingConfirm = null; renderRelicArtisanUI(); };
+window._rsSelectReplaceIdx = idx => { _rsReplaceIdx = Math.max(0, parseInt(idx, 10) || 0); _rsPendingConfirm = null; renderRelicArtisanUI(); };
+window._rsSelectPreviewStone = uid => { _rsPreviewStoneUid = uid; renderRelicArtisanUI(); };
+window._rsClearLastDiff = () => { _rsLastSocketDiff = null; renderRelicArtisanUI(); };
+window._rsSelectForgeStone = uid => { _rsSyncForgeSelection(uid); renderRelicArtisanUI(); };
+window._rsSelectRefine = uid => { _rsSyncForgeSelection(uid); renderRelicArtisanUI(); };
+window._rsJumpRefine = uid => { _rsSyncForgeSelection(uid); _rsNpcTab = 'refine'; renderRelicArtisanUI(); };
+window._rsCancelPendingAction = () => { _rsPendingConfirm = null; renderRelicArtisanUI(); };
+window._rsConfirmPendingAction = () => {
+  let pc = _rsPendingConfirm;
+  _rsPendingConfirm = null;
+  if (!pc) { renderRelicArtisanUI(); return; }
+  if (pc.type === 'overwrite') window._rsArtisanSocket(pc.hostUid, pc.stUid, pc.replaceIdx);
+  else renderRelicArtisanUI();
+};
+window._rsToggleStoneLock = uid => {
+  let s = rsFindStoneByUid(uid);
+  if (s && s.stone) {
+    s.stone.lock = !s.stone.lock;
+    let m = RELIC_STONE_META[s.stone.id];
+    _rsArtBanner = { tone: 'ok', title: `${s.stone.lock ? '🔒 已上鎖保護' : '🔓 已解除上鎖'}【${m ? m.stoneName : s.stone.id}】` };
+    if (typeof renderTabs === 'function') renderTabs(true);
+    if (typeof saveGame === 'function') saveGame();
+  }
+  renderRelicArtisanUI();
+};
+window._rsTryArtisanSocket = (hUid, sUid, rIdx) => {
+  let h = _rsFindHostEquip(hUid), s = rsFindStoneByUid(sUid);
+  let oldSt = (h && h.item && Array.isArray(h.item.relicStones) && rIdx >= 0) ? h.item.relicStones[rIdx] : null;
+  if (oldSt) {
+    let eff = rsEffectivePowerPct(oldSt);
+    let isValuable = eff >= 40 || (oldSt.relicStar || 0) > 0;
+    if (isValuable) {
+      let oldM = RELIC_STONE_META[oldSt.id], newM = s ? RELIC_STONE_META[s.stone.id] : null;
+      _rsPendingConfirm = {
+        type: 'overwrite', hostUid: hUid, stUid: sUid, replaceIdx: rIdx,
+        oldName: `${oldM ? oldM.stoneName : oldSt.id} (${eff}%)`,
+        newName: `${newM ? newM.stoneName : sUid} (${s ? rsEffectivePowerPct(s.stone) : 10}%)`
+      };
+      renderRelicArtisanUI();
+      return;
+    }
+  }
+  window._rsArtisanSocket(hUid, sUid, rIdx);
+};
+window._rsDoSavePreset = idx => {
+  let inp = (typeof document !== 'undefined') ? document.getElementById('rs-preset-name-' + idx) : null;
+  let nm = null;
+  if (inp && inp.value != null) nm = inp.value.trim() || `配置方案 ${idx + 1}`;
+  else nm = (typeof prompt === 'function') ? prompt('輸入此遺物配置方案名稱：', `配置方案 ${idx + 1}`) : `配置方案 ${idx + 1}`;
+  if (nm === null) return;
+  let r = rsSavePreset(idx, nm);
+  if (r.ok && r.preset) {
+    _rsArtBanner = { tone: 'ok', title: `💾 已儲存方案 ${idx + 1}【${r.preset.name}】（共 ${r.preset.stoneCount} 顆遺物石）` };
+  } else {
+    _rsArtBanner = { tone: 'err', title: `❌ 儲存失敗：${r.reason}` };
+    if (typeof logSys === 'function') logSys(`<span class="text-red-400">❌ ${r.reason}</span>`);
+  }
+  renderRelicArtisanUI();
+};
+window._rsDoLoadPreset = idx => {
+  let r = rsLoadPreset(idx);
+  if (r.ok) {
+    _rsArtBanner = { tone: 'ok', title: `⚡ 已免費無損套用方案 ${idx + 1}`, detail: `成功鑲嵌 ${r.applied} 顆${r.missing > 0 ? `、缺少 ${r.missing} 顆` : ''}${r.blocked > 0 ? `、略過重複/不相容 ${r.blocked} 顆` : ''}` };
+  } else {
+    _rsArtBanner = { tone: 'err', title: `❌ 套用失敗：${r.reason}` };
+    if (typeof logSys === 'function') logSys(`<span class="text-red-400">❌ ${r.reason}</span>`);
+  }
+  renderRelicArtisanUI();
+};
+window._rsDoClearPreset = idx => {
+  rsClearPreset(idx);
+  _rsArtBanner = { tone: 'warn', title: `🗑️ 已清除方案 ${idx + 1}` };
+  renderRelicArtisanUI();
+};
+window._rsArtisanSocket = (hUid, sUid, rIdx) => {
+  _rsPendingConfirm = null;
+  let snapBefore = rsCapturePlayerStatSnapshot();
+  let h = _rsFindHostEquip(hUid);
+  let s = rsFindStoneByUid(sUid);
+  let sName = (s && RELIC_STONE_META[s.stone.id]) ? `${RELIC_STONE_META[s.stone.id].stoneName} (${rsEffectivePowerPct(s.stone)}%)` : '';
+  let tName = (h && DB.items[h.item.id]) ? DB.items[h.item.id].n : '';
+  let r = rsSocketStone(hUid, sUid, rIdx);
+  if (r.ok) {
+    let snapAfter = rsCapturePlayerStatSnapshot();
+    _rsLastSocketDiff = { actionLabel: rIdx >= 0 ? '覆蓋鑲嵌' : '鑲嵌', stoneName: sName, targetName: tName, rows: _rsDiffSnapshots(snapBefore, snapAfter) };
+    _rsArtBanner = { tone: 'ok', title: `💎 ${rIdx >= 0 ? '覆蓋鑲嵌' : '鑲嵌'}成功：【${sName}】➔【${tName}】`, detail: r.isExclusiveMatch ? '⭐ 已觸發【古物昇華・神話共鳴】！' : '' };
+    _rsPreviewStoneUid = null;
+  } else {
+    _rsArtBanner = { tone: 'err', title: `❌ 鑲嵌失敗：${r.reason}` };
+    if (typeof logSys === 'function') logSys(`<span class="text-red-400">❌ ${r.reason}</span>`);
+  }
+  renderRelicArtisanUI();
+};
+window._rsDoUnsocket = (hUid, idx) => {
+  _rsPendingConfirm = null;
+  let snapBefore = rsCapturePlayerStatSnapshot();
+  let h = _rsFindHostEquip(hUid);
+  let oldSt = (h && Array.isArray(h.item.relicStones)) ? h.item.relicStones[idx] : null;
+  let sName = (oldSt && RELIC_STONE_META[oldSt.id]) ? `${RELIC_STONE_META[oldSt.id].stoneName} (${rsEffectivePowerPct(oldSt)}%)` : '';
+  let tName = (h && DB.items[h.item.id]) ? DB.items[h.item.id].n : '';
+  let r = rsSafeUnsocketStone(hUid, idx);
+  if (r.ok) {
+    let snapAfter = rsCapturePlayerStatSnapshot();
+    _rsLastSocketDiff = { actionLabel: '安全拆石', stoneName: sName, targetName: tName, rows: _rsDiffSnapshots(snapBefore, snapAfter) };
+    _rsArtBanner = { tone: 'ok', title: `🛡️ 安全拆石完成：【${sName}】已完整退回背包！` };
+  } else {
+    _rsArtBanner = { tone: 'err', title: `❌ 安全拆石失敗：${r.reason}` };
+    if (typeof logSys === 'function') logSys(`<span class="text-red-400">❌ ${r.reason}</span>`);
+  }
+  renderRelicArtisanUI();
+};
+window._rsDoDismantle = uid => {
+  let r = rsDismantleStone(uid);
+  if (r.ok) _rsArtBanner = { tone: 'ok', title: `♻️ 分解完成：獲得遺物碎片 ×${r.shards}！` };
+  else {
+    _rsArtBanner = { tone: 'err', title: `❌ 分解失敗：${r.reason}` };
+    if (typeof logSys === 'function') logSys(`<span class="text-red-400">❌ ${r.reason}</span>`);
+  }
+  renderRelicArtisanUI();
+};
+window._rsBatchDismantle = lim => {
+  let r = rsBatchDismantleBelow(lim);
+  if (r.ok) _rsArtBanner = { tone: 'ok', title: `♻️ 批次分解完成：共分解 ${r.count} 顆低於 ${lim}% 石頭 ➔ 獲得遺物碎片 ×${r.shards}！` };
+  else _rsArtBanner = { tone: 'warn', title: `目前背包沒有可分解的低於 ${lim}% 未上鎖遺物石` };
+  renderRelicArtisanUI();
+};
+window._rsSetAutoDismantle = val => {
+  player.rsAutoDismantleBelow = Math.max(0, Math.min(49, parseInt(val, 10) || 0));
+  _rsArtBanner = { tone: 'ok', title: player.rsAutoDismantleBelow > 0 ? `⚙️ 已設定：低於 ${player.rsAutoDismantleBelow}% 掉落自動分解為碎片（仍會登錄圖鑑）` : '⚙️ 已關閉掛機自動分解' };
+  if (typeof saveGame === 'function') saveGame();
+  renderRelicArtisanUI();
+};
+window._rsDoRollRefine = uid => {
+  let r = rsRollRefineStone(uid);
+  if (r.ok) _rsArtBanner = { tone: 'ok', title: `🎲 重骰洗練完成：${r.oldPct}% ➔ 新數值 ${r.newPct}%（請於下方選擇套用或保留原值）` };
+  else {
+    _rsArtBanner = { tone: 'err', title: `❌ 洗練失敗：${r.reason}` };
+    if (typeof logSys === 'function') logSys(`<span class="text-red-400">❌ ${r.reason}</span>`);
+  }
+  renderRelicArtisanUI();
+};
+window._rsConfirmRefine = (uid, acc) => {
+  let r = rsConfirmRefineStone(uid, acc);
+  if (r.ok) _rsArtBanner = { tone: 'ok', title: acc ? `✅ 已套用新效能：${r.finalPct}%` : `↩ 已保留原效能：${r.finalPct}%` };
+  renderRelicArtisanUI();
+};
+window._rsDoForgeRefine = uid => {
+  let r = rsDirectedForgeStone(uid);
+  if (r.ok) _rsArtBanner = { tone: 'ok', title: `🔨 定向精鑄提升：${r.oldPct}% ➔ ${r.newPct}%（+${r.gain}%）` };
+  else {
+    _rsArtBanner = { tone: 'err', title: `❌ 定向精鑄失敗：${r.reason}` };
+    if (typeof logSys === 'function') logSys(`<span class="text-red-400">❌ ${r.reason}</span>`);
+  }
+  renderRelicArtisanUI();
+};
+window._rsDoExchange = (id, qty) => {
+  let r = rsExchangeCurrencyForShards(id, qty);
+  if (r.ok) _rsArtBanner = { tone: 'ok', title: `✨ 精煉兌換成功：獲得遺物碎片 ×${r.gainedShards}！` };
+  else {
+    _rsArtBanner = { tone: 'err', title: `❌ 兌換失敗：${r.reason}` };
+    if (typeof logSys === 'function') logSys(`<span class="text-red-400">❌ ${r.reason}</span>`);
+  }
+  renderRelicArtisanUI();
+};
+
+// ----- 八、全裝備遺物石擴充執行引擎（Recompute／光環／未命中判定／受擊／擊殺／施法） -----
+function rsHasFlag(ent, key) {
+  return !!(ent && ent._rsCombat && ent._rsCombat.flags && ent._rsCombat.flags[key]);
+}
+
+function rsGetNum(ent, key, defVal = 0) {
+  if (!ent || !ent._rsCombat || !ent._rsCombat.nums) return defVal;
+  let v = ent._rsCombat.nums[key];
+  return (v != null && v !== 0) ? v : defVal;
+}
+
+function rsGetMultNum(ent, key, defVal = 1) {
+  if (!ent || !ent._rsCombat || !ent._rsCombat.multNums) return defVal;
+  let v = ent._rsCombat.multNums[key];
+  return (v != null && v > 0) ? v : defVal;
+}
+
+function rsGetSkillDmgMult(ent, skId) {
+  if (!ent || !ent._rsCombat || !ent._rsCombat.skillDmgMultMap || !skId) return 1;
+  return ent._rsCombat.skillDmgMultMap[skId] || 1;
+}
+
+function rsGetWeaponEle(ent) {
+  return (ent && ent._rsCombat && ent._rsCombat.eleConvert) ? ent._rsCombat.eleConvert : null;
+}
+
+function rsGetRapidfireChance(ent) {
+  if (!ent || !ent._rsCombat) return 0;
+  return ent._rsCombat.rapidfire || 0;
+}
+
+function rsGetPierceConfig(ent) {
+  if (!ent || !ent._rsCombat) return null;
+  let rc = ent._rsCombat;
+  if (!(rc.effSet.pierce || rc.flags.alsoPierce || rc.pierceChance > 0)) return null;
+  let mu = rc.mults || [];
+  let mainMult = 1, subMult = 1;
+  for (const m of mu) {
+    if (m.pierceMainMult > 1) mainMult = Math.max(mainMult, m.pierceMainMult);
+    if (m.pierceSubMult > 0 && m.pierceSubMult < 1) subMult = Math.min(subMult, m.pierceSubMult);
+  }
+  return {
+    chance: rc.pierceChance > 0 ? rc.pierceChance : 100,
+    classicOk: !!rc.flags.classicOk,
+    mainMult,
+    subMult
+  };
+}
+
+function rsGetCrushConfig(ent) {
+  if (!ent || !ent._rsCombat) return null;
+  let rc = ent._rsCombat;
+  let isCrush = !!rc.effSet.crush;
+  let heavyMult = 1;
+  for (const m of rc.mults) { if (m.heavyMult > 1) heavyMult = Math.max(heavyMult, m.heavyMult); }
+  return {
+    isCrush,
+    heavyRatePct: rc.heavyRatePct || 0,
+    heavyMult,
+    heavyBonusDmg: rc.nums.heavyBonusDmg || 0,
+    classicOk: !!rc.flags.classicOk
+  };
+}
+
+// Recompute 早段：注入所有鑲嵌的王魂傳奇（30 Boss 遺物）與 2/4/6 共鳴計數
+function rsSyncRecomputeEarly(p) {
+  if (!p) return;
+  let entries = _rsCollectEquippedStones(p);
+  if (!p._bossPowerMap) p._bossPowerMap = {};
+  let uniqIds = p._rsBossStoneIds = [];
+  for (const item of entries) {
+    let meta = item && item.stone && RELIC_STONE_META[item.stone.id];
+    let bp = meta && meta.origProps && meta.origProps.bossLegendPower;
+    if (bp && bp.key && !p._bossPowerMap[bp.key]) {
+      p._bossPowerMap[bp.key] = DB.items[item.stone.id] || { bossLegendPower: bp };
+      if (!uniqIds.includes(item.stone.id)) uniqIds.push(item.stone.id);
+    }
+  }
+  let baseCnt = p._bossRelicSetCount || 0;
+  let totalCnt = Math.min(6, baseCnt + uniqIds.length);
+  if (totalCnt > baseCnt) {
+    p._bossRelicSetCount = totalCnt;
+    p._bossRelicSetTier = totalCnt >= 6 ? 3 : (totalCnt >= 4 ? 2 : (totalCnt >= 2 ? 1 : 0));
+  }
+}
+
+// Recompute 晚段（在 rsApplyAllSocketedStats 之後）：mrPerWis / drPerEr / grantSkills / lvDmgDiv / swordStr / flameDkMorph / haste / pet / summon
+function rsSyncRecomputeLate(p, d) {
+  if (!p || !d || !p._rsCombat) return null;
+  let rc = p._rsCombat;
+  let n = rc.nums;
+  if (n.mrPerWisScale > 0) {
+    d.mr += Math.floor((d.wis || 0) * n.mrPerWisScale);
+  }
+  if (n.drPerEr > 0 && n.drPerErScale > 0 && typeof relicDrPerErBonus === 'function') {
+    d.dr += Math.floor(relicDrPerErBonus(d.er, n.drPerEr) * n.drPerErScale);
+  }
+  if (n.swordStr > 0 && p.eq && p.eq.wpn && typeof getWeaponTags === 'function') {
+    let tags = getWeaponTags(p.eq.wpn.id);
+    if (tags.includes('單手劍') || tags.includes('雙手劍')) d.str += n.swordStr;
+  }
+  if (n.lvDmgDiv > 0 && n.lvDmgScale > 0) {
+    d.extraDmg = (d.extraDmg || 0) + Math.floor(((p.lv || 1) / n.lvDmgDiv) * n.lvDmgScale);
+  }
+  if (n.lvHitDiv > 0 && n.lvHitScale > 0) {
+    d.extraHit = (d.extraHit || 0) + Math.floor(((p.lv || 1) / n.lvHitDiv) * n.lvHitScale);
+  }
+  if (n.extraMpPerEn > 0 && p.eq && p.eq.armor && (p.eq.armor.en || 0) > 0) {
+    d.extraMp = (d.extraMp || 0) + Math.floor(p.eq.armor.en * n.extraMpPerEn);
+  }
+  if (n.polyAllStats > 0 && (p._setPoly || (p.buffs && p.buffs.poly > 0 && p.poly))) {
+    let add = n.polyAllStats;
+    d.str += add; d.dex += add; d.con += add; d.int += add; d.wis += add; d.cha += add;
+  }
+  if (rc.flags.equipHaste && !p.buffs.haste && !d._rsHasteApplied) {
+    d.atkSpdPct = (d.atkSpdPct || 0) + 33;
+    d._rsHasteApplied = true;
+  }
+  if (Array.isArray(rc.grantSkills) && rc.grantSkills.length) {
+    p.grantedSkills = Array.isArray(p.grantedSkills) ? p.grantedSkills : [];
+    for (const skId of rc.grantSkills) {
+      if (!p.grantedSkills.includes(skId)) p.grantedSkills.push(skId);
+    }
+  }
+  if (rc.flags.flameDkMorph && !p._setPoly && typeof findPolyForm === 'function' && typeof makePolyState === 'function') {
+    let fdk = findPolyForm('烈焰的死亡騎士');
+    if (fdk && fdk.form) p._setPoly = makePolyState(fdk.form, fdk.color);
+  }
+  if (rc.flags.petReviveBuff && typeof player !== 'undefined' && p === player && p.pets) {
+    d._rsPetReviveBuff = true;
+  }
+  if (rc.flags.statArray && !(p.eq && p.eq.boots && (DB.items[p.eq.boots.id] || {}).statArray) && typeof statArrayBonus === 'function') {
+    d.atkSpdPct = (d.atkSpdPct || 0) + statArrayBonus(d.con);
+    d.meleeDmg = (d.meleeDmg || 0) + statArrayBonus(d.dex);
+    d.rangedDmg = (d.rangedDmg || 0) + statArrayBonus(d.str);
+  }
+  if (rc.flags.liningChain && p.eq && p.eq.armor && !(p.eq.tshirt && (DB.items[p.eq.tshirt.id] || {}).liningChain)) {
+    let _lca = DB.items[p.eq.armor.id];
+    if (_lca && (_lca.ac || 0) >= 0 && (_lca.ac || 0) <= 6) { d.ac -= 10; d.mr += 10; }
+  }
+  let polySpd = (p._setPoly || (p.buffs && p.buffs.poly > 0 && p.poly)) ? (n.polyAtkSpdPct || 0) : 0;
+  return { polyAtkSpdPct: polySpd, meleeHaste: n.meleeHaste || 0, equipHaste: !!rc.flags.equipHaste };
+}
+
+// Recompute 終段（安全空掛點：銘文與混沌腐化系統已封存至備忘錄，未來接回時由此還原）
+function rsSyncRecomputeFinal(p, d) {
+  return;
+}
+
+// 攻擊出手瞬間（含未命中時也可觸發的武器型遺物石法術/魔擊/火球池）
+function rsOnAttackAttempt(ent, target, attackHit) {
+  if (!ent || !ent._rsCombat || !target || target.curHp <= 0 || target._dead) return;
+  let rc = ent._rsCombat;
+  let isPlayer = (typeof player !== 'undefined' && ent === player);
+  let isClassic = !!(ent.classicMode || (typeof player !== 'undefined' && player && player.classicMode));
+  let wpnInst = ent.eq && ent.eq.wpn;
+  let hostEn = (typeof capWpnEn === 'function' && wpnInst) ? capWpnEn(wpnInst.en || 0) : 0;
+
+  if (!attackHit) {
+    for (let pRec of rc.procs) {
+      let pr = pRec.procs;
+      let origDef = DB.items[pRec.id] || { n: pRec.name };
+      let rateEn = pRec.hostEn || hostEn;
+      if (pr.procSkill && !pr.procSkill.onHit) {
+        let r1 = pr.procSkill.rate + ((pr.procSkill.ratePerEn || 0) * rateEn);
+        if (Math.random() * 100 < r1) _rsCastFreeSkillOnTarget(ent, target, pr.procSkill.skId, rateEn, origDef);
+      }
+      if (pr.spellProc && !pr.spellProc.onHit && pr.spellProc.sp) {
+        let rsRate = pr.spellProc.rate + ((pr.spellProc.ratePerEn || 0) * rateEn);
+        if (Math.random() * 100 < rsRate) _rsCastWeaponSpellScaled(ent, target, pr.spellProc.sp, rateEn, pr.spellProc.dmgScale, pRec.name);
+      }
+      if (pr.procFireSkillRate && Math.random() * 100 < pr.procFireSkillRate) {
+        let _fp = ['sk_fire_arrow', 'sk_fireball', 'sk_firestorm', 'sk_blaze'];
+        _rsCastFreeSkillOnTarget(ent, target, _fp[Math.floor(Math.random() * _fp.length)], rateEn, origDef);
+      }
+      if (pr.procHealSkill && Math.random() * 100 < pr.procHealSkill.rate) {
+        let hsk = DB.skills && DB.skills[pr.procHealSkill.skId];
+        if (hsk && typeof rollHealingSpell === 'function') {
+          let amt = Math.max(1, Math.round(rollHealingSpell(hsk, ent.d || {}, ent, ent) * (pRec.p || 1)));
+          if (isPlayer) ent.hp = Math.min(ent.mhp || 1, (ent.hp || 0) + amt);
+          else ent.curHp = Math.min(ent.mhp || 1, (ent.curHp || 0) + amt);
+        }
+      }
+      if (target.curHp <= 0 || target._dead) return;
+    }
+  }
+
+  // 魔擊（力量/60·非經典）：武器本身不是 magicstrike 時，由遺物石提供魔擊
+  let hostWpnDef = wpnInst ? DB.items[wpnInst.id] : null;
+  if (rc.effSet.magicstrike && !isClassic && (!hostWpnDef || hostWpnDef.eff !== 'magicstrike')) {
+    let _str = (ent.d && ent.d.str) || 0;
+    if (Math.random() < (_str / 60) * 0.65) {
+      if (isPlayer && typeof procMagicStrike === 'function') {
+        let res = typeof getPhysicalDmg === 'function' ? getPhysicalDmg((target.s === 'L' ? (hostWpnDef ? hostWpnDef.dmgL : 4) : (hostWpnDef ? hostWpnDef.dmgS : 4)), target, hostWpnDef, null, true) : null;
+        if (res && res.dmg > 0) {
+          target.curHp -= res.dmg; if (typeof mobWake === 'function') mobWake(target);
+          if (typeof logCombat === 'function') logCombat(`<span class="font-bold text-purple-300">【魔擊】</span>遺物石共鳴追加 ${res.dmg} 點重擊傷害！`, 'player-special');
+          if (target.curHp <= 0 && typeof killMob === 'function' && typeof mapState !== 'undefined') {
+            let ri = mapState.mobs.findIndex(m => m && m.uid === target.uid);
+            if (ri !== -1) killMob(ri);
+          }
+        }
+      } else if (!isPlayer && typeof _allyMagicStrikeHit === 'function' && hostWpnDef) {
+        _allyMagicStrikeHit(ent, target, wpnInst, hostWpnDef);
+      }
+    }
+  }
+}
+
+// 每 tick 光環（auraDmg & auraSkill）
+function rsAuraTick() {
+  if (typeof state === 'undefined' || typeof mapState === 'undefined' || !Array.isArray(mapState.mobs)) return;
+  let actors = [];
+  if (typeof player !== 'undefined' && player && !player.dead && player.hp > 0) actors.push(player);
+  if (typeof player !== 'undefined' && player && Array.isArray(player.allies)) {
+    for (const a of player.allies) { if (a && !a._downed && (a.curHp || 0) > 0) actors.push(a); }
+  }
+  for (const act of actors) {
+    let rc = act._rsCombat;
+    if (!rc) continue;
+    let isPlayer = (typeof player !== 'undefined' && act === player);
+    let prefix = isPlayer ? '' : `協力·${act._allyName || '傭兵'}·`;
+    for (const ar of rc.auraDmgs) {
+      let ad = ar.auraDmg;
+      if ((state.ticks % (ad.interval || 20)) !== 0) continue;
+      let alive = mapState.mobs.filter(m => m && m.curHp > 0 && !m._dead);
+      if (!alive.length) continue;
+      alive.forEach(m => {
+        let d = Math.max(1, Math.floor((ad.dmg || 50) * (typeof elementCounterMult === 'function' ? elementCounterMult(ad.ele || 'none', m.e) : 1) * (typeof fragileMult === 'function' ? fragileMult(m) : 1)));
+        m.curHp -= d; m.justHit = ad.ele || 'magic';
+        if (typeof mobWake === 'function') mobWake(m);
+        if (m.curHp <= 0 && !m._dead && typeof killMob === 'function') {
+          let ri = mapState.mobs.findIndex(x => x && x.uid === m.uid);
+          if (ri !== -1) killMob(ri);
+        }
+      });
+      if (typeof logCombat === 'function') logCombat(`<span class="text-purple-300 font-bold">【${prefix}${ar.name}】</span>蝕骨光環對全場造成 ${ad.dmg} 傷害。`, 'dot');
+    }
+    for (const as of rc.auraSkills) {
+      let sk = as.auraSkill;
+      if ((state.ticks % (sk.interval || 100)) !== 0) continue;
+      let tgt = mapState.mobs.find(m => m && m.curHp > 0 && !m._dead);
+      if (tgt) {
+        if (typeof logCombat === 'function') logCombat(`<span class="text-yellow-300 font-bold">【${prefix}${as.name}】</span>雷雲降臨自動施放法術！`, 'player-special');
+        _rsCastFreeSkillOnTarget(act, tgt, sk.skId, 0, DB.items[as.id] || { n: as.name });
+      }
+    }
+  }
+}
+
+// 受擊觸發（castOnHurt / hurtRapidfire / 傭兵 onDmgHeal）
+function rsOnHurt(ent, mob, dmgTaken, isPhysical) {
+  if (!ent || !ent._rsCombat || !(dmgTaken > 0)) return;
+  let rc = ent._rsCombat;
+  let isPlayer = (typeof player !== 'undefined' && ent === player);
+  let hpNow = isPlayer ? ent.hp : (ent.curHp || 0);
+  if (hpNow <= 0) return;
+
+  if (!isPlayer && rc.onDmgHeals.length && typeof state !== 'undefined' && state.ticks >= (ent._rsShellHealCd || 0)) {
+    let oh = rc.onDmgHeals[0];
+    let hsk = DB.skills && DB.skills[oh.skId];
+    if (hsk && typeof rollHealingSpell === 'function') {
+      let amt = rollHealingSpell(hsk, ent.d || {}, ent, ent);
+      ent.curHp = Math.min(ent.mhp || 1, (ent.curHp || 0) + amt);
+      ent._rsShellHealCd = state.ticks + (oh.cd || 5) * 10;
+      if (typeof logCombat === 'function') logCombat(`<span class="font-bold text-emerald-300">【協力·${ent._allyName || '傭兵'}·${oh.name}】</span>受擊自癒 ${amt} HP。`, 'heal');
+    }
+  }
+  if (isPlayer && rc.castOnHurts.length && mob && mob.curHp > 0) {
+    for (const ch of rc.castOnHurts) {
+      if (Math.random() * 100 < (ch.castOnHurt.rate || 20)) {
+        let el = (typeof document !== 'undefined') ? document.getElementById('sel-atk-skill') : null;
+        let skId = el ? el.value : '';
+        let sk = (skId && DB.skills && DB.skills[skId]) || null;
+        if (!sk || sk.dmgType === 'physical' || (!sk.dmgDice && !sk.multiDmg)) skId = 'sk_thunder';
+        _rsCastFreeSkillOnTarget(ent, mob, skId, 0, DB.items[ch.id] || { n: ch.name });
+      }
+    }
+  }
+  if (isPlayer && isPhysical && rc.hurtRapidfires.length && typeof hurtRapidfireProc === 'function') {
+    for (const hr of rc.hurtRapidfires) {
+      if (Math.random() * 100 < hr.rate) {
+        let _w = player.eq && player.eq.wpn ? DB.items[player.eq.wpn.id] : null;
+        let _ad = (player.eq && player.eq.arrow && DB.items[player.eq.arrow.id]) || null;
+        if (_w && (_w.isBow || _w.ranged) && typeof rapidfireProc === 'function') rapidfireProc(_ad, true, true);
+      }
+    }
+  }
+  // 符文之語【鐵壁反震】：將負 AC 絕對值×0.8 + DR×1.5 轉為受擊固定反擊傷
+  if (rc.runewords && rc.runewords.rw_iron_thorns && mob && mob.curHp > 0 && !mob._dead) {
+    let d = ent.d || {};
+    let acAbs = Math.max(0, -(d.ac || 0));
+    let reflectVal = Math.max(1, Math.floor(acAbs * 0.8 + Math.max(0, d.dr || 0) * 1.5));
+    mob.curHp -= reflectVal; mob.justHit = 'phys';
+    if (typeof mobWake === 'function') mobWake(mob);
+    if (typeof logCombat === 'function') logCombat(`<span class="font-bold text-sky-300">【符文之語·鐵壁反震】</span>震返敵人 <b>${reflectVal}</b> 點反擊傷害！`, 'player-special');
+    if (mob.curHp <= 0 && !mob._dead && typeof killMob === 'function' && typeof mapState !== 'undefined') {
+      let ri = mapState.mobs.findIndex(x => x && x.uid === mob.uid);
+      if (ri !== -1) killMob(ri);
+    }
+  }
+  // 符文之語【秘法聖盾】：受魔法攻擊立即回復 3% 最大 MP
+  if (!isPhysical && rc.runewords && rc.runewords.rw_arcane_ward) {
+    let mpGain = Math.max(1, Math.floor((ent.mmp || 0) * 0.03));
+    if (isPlayer) ent.mp = Math.min(ent.mmp || 0, (ent.mp || 0) + mpGain);
+    else if (ent.curMp != null) ent.curMp = Math.min(ent.mmp || 0, (ent.curMp || 0) + mpGain);
+  }
+}
+
+// 擊殺觸發（killHealHp / killTeamHealPct / necroBook / rw_plague_spread / mod_rampage）
+function rsOnKill(mob) {
+  if (!mob) return;
+  if (typeof player !== 'undefined' && player && !player.dead && player.hp > 0 && player._rsCombat) {
+    let rc = player._rsCombat;
+    let n = rc.nums;
+    let fl = rc.flags;
+    if (n.killHealHp > 0) {
+      let _ov = Math.max(0, player.hp + n.killHealHp - (player.mhp || 1));
+      player.hp = Math.min(player.mhp || 1, player.hp + n.killHealHp);
+      if (_ov > 0) rsAddOverhealShield(player, _ov);
+    }
+    if (fl.necroBook && mob.race !== '建築') {
+      let pct = Math.max(0.005, (n.killTeamHealPct || 1) / 100);
+      let ph = Math.max(1, Math.floor((player.mhp || 1) * pct));
+      let _ov = Math.max(0, player.hp + ph - (player.mhp || 1));
+      player.hp = Math.min(player.mhp || 1, player.hp + ph);
+      if (_ov > 0) rsAddOverhealShield(player, _ov);
+      if (Array.isArray(player.allies)) {
+        player.allies.forEach(a => {
+          if (a && !a._downed && (a.curHp || 0) > 0) a.curHp = Math.min(a.mhp || 1, a.curHp + Math.max(1, Math.floor((a.mhp || 1) * pct)));
+        });
+      }
+    }
+    // 符文之語【瘟疫擴散】：將死亡目標剩餘流血/中毒/灼燒 100% 傳染給另 1 名敵人
+    if (rc.runewords && rc.runewords.rw_plague_spread && mob.st && typeof mapState !== 'undefined' && Array.isArray(mapState.mobs)) {
+      let hasDot = (mob.st.poison > 0) || (mob.st.burn > 0) || (mob.st.bleed > 0);
+      if (hasDot) {
+        let nextMob = mapState.mobs.find(m => m && m !== mob && m.curHp > 0 && !m._dead);
+        if (nextMob) {
+          if (!nextMob.st && typeof newMobStatus === 'function') nextMob.st = newMobStatus();
+          if (nextMob.st) {
+            if (mob.st.poison > 0) { nextMob.st.poison = Math.max(nextMob.st.poison || 0, mob.st.poison); nextMob.st.poisonDmg = Math.max(nextMob.st.poisonDmg || 0, mob.st.poisonDmg || 0); }
+            if (mob.st.burn > 0)   { nextMob.st.burn = Math.max(nextMob.st.burn || 0, mob.st.burn);     nextMob.st.burnDmg = Math.max(nextMob.st.burnDmg || 0, mob.st.burnDmg || 0); }
+            if (mob.st.bleed > 0)  { nextMob.st.bleed = Math.max(nextMob.st.bleed || 0, mob.st.bleed);  nextMob.st.bleedDmg = Math.max(nextMob.st.bleedDmg || 0, mob.st.bleedDmg || 0); }
+            if (typeof mobWake === 'function') mobWake(nextMob);
+            if (typeof logCombat === 'function') logCombat(`<span class="font-bold text-lime-300">【符文之語·瘟疫擴散】</span>劇毒與灼燒流血傳染至【${nextMob.n || '敵人'}】！`, 'dot');
+          }
+        }
+      }
+    }
+  }
+  if (typeof player !== 'undefined' && player && Array.isArray(player.allies)) {
+    player.allies.forEach(a => {
+      if (!a || a._downed || (a.curHp || 0) <= 0 || !a._rsCombat) return;
+      let kh = a._rsCombat.nums.killHealHp || 0;
+      if (kh > 0) a.curHp = Math.min(a.mhp || 1, (a.curHp || 0) + kh);
+    });
+  }
+}
+
+// 主動法術結束後觸發（windSpellProcRate / waterFreezeProc / 魔爆 / rw_tri_element / rw_hellfire_mage / mod_splash）
+function rsOnSpellCastFinish(ent, sk, targets, burstDmg, alreadyMagicBurst, didCrit) {
+  if (!ent || !ent._rsCombat || !sk || !(burstDmg > 0)) return;
+  let rc = ent._rsCombat;
+  let isClassic = !!(ent.classicMode || (typeof player !== 'undefined' && player && player.classicMode));
+  for (const pRec of rc.procs) {
+    let pr = pRec.procs;
+    let amp = pRec.procAmpMult || 1;
+    if (pr.windSpellProcRate && sk.ele === 'wind' && Math.random() * 100 < pr.windSpellProcRate * amp && typeof mapState !== 'undefined') {
+      let wt = mapState.mobs.find(m => m && m.curHp > 0 && !m._dead);
+      if (wt) {
+        if (typeof logCombat === 'function') logCombat(`<span class="font-bold text-emerald-300">【${pRec.name}】</span>狂風共振，觸發龍捲風！`, 'player-special');
+        _rsCastFreeSkillOnTarget(ent, wt, 'sk_tornado', pRec.hostEn || 0, DB.items[pRec.id] || { n: pRec.name });
+      }
+    }
+    if (pr.waterFreezeProc && sk.ele === 'water' && !sk.freeze && !(sk.status && sk.status.kind === 'freeze') && !isClassic && Array.isArray(targets)) {
+      for (const t of targets) {
+        if (t && t.curHp > 0 && !(t.boss && typeof BOSS_IMMUNE !== 'undefined' && BOSS_IMMUNE.includes('freeze')) && Math.random() * 100 < pr.waterFreezeProc.pct * amp) {
+          if (!t.st && typeof newMobStatus === 'function') t.st = newMobStatus();
+          if (t.st) t.st.freeze = Math.max(t.st.freeze || 0, (pr.waterFreezeProc.dur || 4) * 10);
+        }
+      }
+    }
+  }
+  // 符文之語【三元天災】：傷害法術命中附加 6 秒元素易傷（+20% 魔傷），法術爆擊縮短攻擊技能 CD 1 秒
+  if (rc.runewords && rc.runewords.rw_tri_element && typeof state !== 'undefined') {
+    if (Array.isArray(targets)) {
+      for (const t of targets) {
+        if (t && t.curHp > 0 && !t._dead) t._rsTriVulnUntil = state.ticks + 60;
+      }
+    }
+    if (didCrit && ent.cds && ent.cds.atkSk > 1) {
+      ent.cds.atkSk = Math.max(1, ent.cds.atkSk - 10);
+    }
+  }
+  // 符文之語【業火魔導】：傷害法術命中 35% 附加 6 秒烈焰灼燒
+  if (rc.runewords && rc.runewords.rw_hellfire_mage && Array.isArray(targets)) {
+    let burnTickDmg = Math.max(12, Math.floor(((ent.d && ent.d.int) || 15) * 1.5));
+    for (const t of targets) {
+      if (t && t.curHp > 0 && !t._dead && Math.random() < 0.35) {
+        if (!t.st && typeof newMobStatus === 'function') t.st = newMobStatus();
+        if (t.st) {
+          t.st.burn = Math.max(t.st.burn || 0, 60);
+          t.st.burnDmg = Math.max(t.st.burnDmg || 0, burnTickDmg);
+        }
+      }
+    }
+  }
+  // 改造銘文【單體濺射】：單體傷害法術命中將 25% 傷害濺射給另 1 名敵人
+  if (rc.mods && rc.mods.mod_splash > 0 && sk.target !== 'all' && Array.isArray(targets) && targets.length === 1) {
+    rsTriggerSingleSkillSplash(ent, targets[0], burstDmg);
+  }
+  if (!alreadyMagicBurst && rc.effSet.magicburst && !isClassic && typeof mapState !== 'undefined') {
+    let _aoe = (sk.target === 'all') || (Array.isArray(targets) && targets.length > 1);
+    let _rate = ((ent.d && ent.d.int) || 0) / (_aoe ? 60 : 100);
+    if (Math.random() < _rate) {
+      let _live = mapState.mobs.filter(m => m && m.curHp > 0 && !m._dead);
+      if (_live.length) {
+        let _ex = Math.max(1, Math.floor(burstDmg * 0.3 / _live.length));
+        if (typeof logCombat === 'function') logCombat(`<span class="font-bold text-fuchsia-300">【遺物石·魔爆】</span>魔力過載爆炸，波及全場！`, 'player-special');
+        _live.forEach((m, i) => {
+          let _d = Math.max(1, Math.floor(_ex * (typeof fragileMult === 'function' ? fragileMult(m) : 1)));
+          if (typeof illusionMagicDmg === 'function' && ent === player) _d = illusionMagicDmg(_d, true, i === 0);
+          m.curHp -= _d; m.justHit = 'magic'; if (typeof mobWake === 'function') mobWake(m);
+          if (m.curHp <= 0 && !m._dead && typeof killMob === 'function') {
+            let ri = mapState.mobs.findIndex(x => x && x.uid === m.uid);
+            if (ri !== -1) killMob(ri);
+          }
+        });
+      }
+    }
+  }
+}
+
+// ----- 九、遺物石進階戰鬥／符文之語／改造銘文查詢函式 -----
+function rsRollSpecialChance(ent, key) {
+  if (!ent || !ent._rsCombat || !Array.isArray(ent._rsCombat.specials) || !key) return false;
+  let best = 0;
+  for (const sp of ent._rsCombat.specials) {
+    if (sp && sp[key] > best) best = sp[key];
+  }
+  return best > 0 && Math.random() < best;
+}
+
+function rsGetQiguProc(ent) {
+  return (ent && ent._rsCombat && ent._rsCombat.qiguProc) ? ent._rsCombat.qiguProc : null;
+}
+
+function rsGetUndeadImmune(ent) {
+  return (ent && ent._rsCombat && ent._rsCombat.undeadImmune) ? ent._rsCombat.undeadImmune : null;
+}
+
+function rsGetTripleFullHpMult(ent) {
+  if (!ent || !ent._rsCombat || !Array.isArray(ent._rsCombat.mults)) return 1;
+  let best = 1;
+  for (const mu of ent._rsCombat.mults) {
+    if (mu && mu.fullHpMultTriple > best) best = mu.fullHpMultTriple;
+  }
+  return best;
+}
+
+function rsHasOverhealShield(ent) {
+  if (!ent || !ent._rsCombat) return false;
+  let rc = ent._rsCombat;
+  return !!(rc.runewords && rc.runewords.rw_blood_aegis);
+}
+
+function rsAddOverhealShield(ent, overAmt) {
+  if (!ent || !(overAmt > 0) || !rsHasOverhealShield(ent)) return 0;
+  let cap = Math.max(1, Math.floor((ent.mhp || 0) * 0.25));
+  let cur = Math.max(0, ent._rsOverhealShield || 0);
+  let next = Math.min(cap, cur + Math.floor(overAmt));
+  ent._rsOverhealShield = next;
+  return next - cur;
+}
+
+function rsApplyOverhealShield(ent, incomingDmg) {
+  if (!ent || !(incomingDmg > 0)) return incomingDmg;
+  let sh = Math.max(0, ent._rsOverhealShield || 0);
+  if (sh <= 0) return incomingDmg;
+  let absorb = Math.min(sh, incomingDmg);
+  ent._rsOverhealShield = sh - absorb;
+  return incomingDmg - absorb;
+}
+
+function rsGetSkillCdrPct(ent) { return 0; }
+
+function rsGetSkillMpSavePct(ent) { return 0; }
+
+function rsGetCorruptNonCritMult(ent, isCrit) { return 1; }
+
+function rsGetCorruptMagicDmgMult(ent) { return 1; }
+
+function rsGetMagicDmgTakenMult(ent) {
+  if (!ent || !ent._rsCombat) return 1;
+  let pct = Math.max(0, Math.min(40, ent._rsCombat.magicDmgReducePct || 0));
+  return Math.max(0.6, 1 - pct / 100);
+}
+
+function rsGetSummonPetShare(ent) {
+  if (!ent || !ent._rsCombat || !ent._rsCombat.runewords || !ent._rsCombat.runewords.rw_soul_dominion) return null;
+  let d = ent.d || {};
+  let bestCrit = Math.max(d.meleeCrit || 0, d.rangedCrit || 0, d.magicCrit || 0);
+  let bestCritDmg = Math.max(d.meleeCritDmg || 0, d.rangedCritDmg || 0, d.magicCritDmg || 0);
+  let hsPen = ent._rsCombat.hardSkinPenPct || 0;
+  return {
+    dmgMult: 1.20,
+    shareCrit: Math.round(bestCrit * 0.25),
+    shareCritDmg: Math.round(bestCritDmg * 0.25),
+    shareHardSkinPen: Math.round(hsPen * 0.25)
+  };
+}
+
+function rsConsumeSwiftNext(ent) {
+  if (!ent || !ent._rsSwiftNextReady) return null;
+  ent._rsSwiftNextReady = false;
+  return { extraHardSkinPen: 50, forceCrit: true };
+}
+
+function rsGetBloodPierceBonusMult(ent, rawIgnPct) {
+  if (!ent || !ent._rsCombat || !ent._rsCombat.runewords || !ent._rsCombat.runewords.rw_blood_pierce) return 1;
+  let totalRaw = (rawIgnPct || 0) + (ent._rsCombat.rawHardSkinPenSum || 0);
+  let overflow = Math.max(0, totalRaw - 100);
+  if (overflow <= 0) return 1;
+  return 1 + Math.min(35, overflow) / 100;
+}
+
+function rsGetActiveSkillBonus(ent, sk, targets) {
+  let out = { mult: 1, forceCrit: false };
+  if (!ent || !ent._rsCombat || !sk) return out;
+  let rc = ent._rsCombat;
+  let tList = Array.isArray(targets) ? targets.filter(t => t && t.curHp > 0 && !t._dead) : [];
+  // 符文之語【業火魔導】：傷害法術對灼燒中目標 +22%
+  if (rc.runewords && rc.runewords.rw_hellfire_mage && sk.dmgType !== 'physical') {
+    if (tList.some(t => t.st && t.st.burn > 0)) out.mult *= 1.22;
+  }
+  // 符文之語【三元天災】：傷害法術對元素易傷目標 +20%
+  if (rc.runewords && rc.runewords.rw_tri_element && sk.dmgType !== 'physical' && typeof state !== 'undefined') {
+    if (tList.some(t => (t._rsTriVulnUntil || 0) > state.ticks)) out.mult *= 1.20;
+  }
+  return out;
+}
+
+function rsTriggerSingleSkillSplash(ent, primaryTarget, dmg) { return 0; }

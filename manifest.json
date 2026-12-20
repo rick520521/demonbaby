@@ -1,0 +1,19 @@
+{
+  "name": "放置天堂 - 神話開端 (手機/電腦雙版)",
+  "short_name": "放置天堂",
+  "description": "放置天堂 - 神話開端（支援手機版單手操作與電腦版雙 UI 共存）",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#06080f",
+  "theme_color": "#0b1120",
+  "icons": [
+    {
+      "src": "assets/favicon.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
