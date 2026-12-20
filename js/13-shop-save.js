@@ -1195,11 +1195,13 @@ function updateLoadInfo(){
     const enter = document.getElementById('load-btn-enter');
     const exportBtn = document.getElementById('load-btn-export');
     const del = document.getElementById('load-btn-delete');
+    const repairBtn = document.getElementById('load-btn-repair');
     if(create) create.classList.toggle('hidden', !empty);
     if(importBtn) importBtn.classList.toggle('hidden', !empty);
     if(enter) enter.classList.toggle('hidden', empty);
     if(exportBtn) exportBtn.classList.toggle('hidden', empty);
     if(del) del.classList.toggle('hidden', empty);
+    if(repairBtn) repairBtn.classList.toggle('hidden', empty);
 }
 function loadSelectSlot(n){
     const sum = slotSummary(n);
@@ -1232,6 +1234,408 @@ function loadEnterSelected(){
 }
 function loadImportSelected(){ importSave(_loadSelectedSlot); }
 function loadExportSelected(){ exportSave(_loadSelectedSlot); }
+function _repairModalClose(){
+    if(typeof document === 'undefined') return;
+    const old = document.getElementById('save-repair-modal');
+    if(old && old.parentNode) old.parentNode.removeChild(old);
+}
+function _showRepairWarningModal(opts){
+    if(typeof document === 'undefined' || !document.body){
+        if(opts && opts.onConfirm){
+            if(typeof confirm === 'function'){
+                if(confirm((opts.title || '修復舊存檔') + '\n\n' + (opts.plainText || ''))) opts.onConfirm();
+            }
+        } else if(typeof alert === 'function'){
+            alert((opts && opts.title ? opts.title + '\n\n' : '') + (opts && opts.plainText || ''));
+        }
+        return;
+    }
+    _repairModalClose();
+    const wrap = document.createElement('div');
+    wrap.id = 'save-repair-modal';
+    wrap.setAttribute('role', 'dialog');
+    wrap.setAttribute('aria-modal', 'true');
+    wrap.style.cssText = 'position:fixed;inset:0;z-index:10050;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,0.78);backdrop-filter:blur(3px);';
+    const card = document.createElement('div');
+    card.style.cssText = 'width:100%;max-width:440px;max-height:86vh;overflow-y:auto;background:linear-gradient(180deg,#1f1912,#120e0a);border:1px solid rgba(217,154,66,0.72);border-radius:10px;box-shadow:0 16px 42px rgba(0,0,0,0.75);padding:18px 20px;color:#f4edda;font-family:Georgia,"Microsoft JhengHei",sans-serif;line-height:1.55;';
+    const title = document.createElement('div');
+    title.style.cssText = 'font-size:17px;font-weight:700;color:' + (opts.titleColor || '#ffd89a') + ';margin-bottom:10px;display:flex;align-items:center;gap:8px;';
+    title.textContent = opts.title || '修復舊存檔';
+    card.appendChild(title);
+    if(opts.warningText){
+        const warn = document.createElement('div');
+        warn.style.cssText = 'background:rgba(180,68,36,0.22);border:1px solid rgba(235,126,74,0.75);border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:13px;color:#ffd9be;';
+        warn.textContent = opts.warningText;
+        card.appendChild(warn);
+    }
+    if(opts.bodyHtml){
+        const body = document.createElement('div');
+        body.style.cssText = 'font-size:13px;color:#e8dfd0;margin-bottom:14px;';
+        body.innerHTML = opts.bodyHtml;
+        card.appendChild(body);
+    }
+    const btns = document.createElement('div');
+    btns.style.cssText = 'display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;';
+    if(opts.onConfirm){
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.textContent = opts.cancelText || '取消';
+        cancelBtn.style.cssText = 'padding:8px 14px;border-radius:6px;border:1px solid rgba(198,156,74,0.45);background:rgba(28,23,15,0.9);color:#d8c8a2;font-size:13px;font-weight:700;cursor:pointer;';
+        cancelBtn.onclick = function(){ _repairModalClose(); };
+        const okBtn = document.createElement('button');
+        okBtn.type = 'button';
+        okBtn.textContent = opts.confirmText || '確認修復';
+        okBtn.style.cssText = 'padding:8px 16px;border-radius:6px;border:1px solid rgba(244,193,96,0.9);background:linear-gradient(180deg,#8f5c1e,#5e3a10);color:#fff3cf;font-size:13px;font-weight:700;cursor:pointer;';
+        okBtn.onclick = function(){ _repairModalClose(); opts.onConfirm(); };
+        btns.appendChild(cancelBtn);
+        btns.appendChild(okBtn);
+    } else {
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.textContent = opts.closeText || '我知道了';
+        closeBtn.style.cssText = 'padding:8px 18px;border-radius:6px;border:1px solid rgba(217,154,66,0.75);background:linear-gradient(180deg,#3d2e1a,#241a0d);color:#ffe4a8;font-size:13px;font-weight:700;cursor:pointer;';
+        closeBtn.onclick = function(){ _repairModalClose(); };
+        btns.appendChild(closeBtn);
+    }
+    card.appendChild(btns);
+    wrap.appendChild(card);
+    wrap.addEventListener('click', function(e){ if(e.target === wrap) _repairModalClose(); });
+    document.body.appendChild(wrap);
+}
+function scanAndRepairLegacySave(slot, dryRun){
+    const slotKey = 'lineage_idle_save_' + slot;
+    const rawSlot = _lzGet(slotKey);
+    if(!rawSlot) return { ok: false, error: '此存檔位目前為空或無法讀取。' };
+    const u = _saveUnwrap(rawSlot);
+    if(u.signed && !u.ok) return { ok: false, error: '此存檔的完整性校驗未通過，為避免損毀資料已中止自動修復。' };
+    let d;
+    try { d = JSON.parse(u.payload); }
+    catch(e){ return { ok: false, error: '存檔 JSON 格式損毀，無法自動修復。' }; }
+    if(!d || !d.p || !d.p.cls) return { ok: false, error: '找不到有效的角色資料，無法自動修復。' };
+
+    const p = d.p;
+    if(!Array.isArray(p.inv)) p.inv = [];
+    if(!p.eq || typeof p.eq !== 'object') p.eq = {};
+
+    const wKey = (typeof whKey === 'function') ? whKey(p) : ('lineage_idle_warehouse' + (p.classicMode ? '_classic' : ''));
+    let rawWh = null, wh = null, whError = false, whChanged = false, whTombRaw = null;
+    try {
+        rawWh = _lzGetStrict(wKey);
+        whTombRaw = _lzGetStrict(wKey + '_rm');
+        if(rawWh != null){
+            const parsedWh = JSON.parse(rawWh);
+            if(parsedWh && typeof parsedWh === 'object' && Array.isArray(parsedWh.items)){
+                wh = parsedWh;
+            } else {
+                whError = true;
+            }
+        }
+    } catch(e){
+        whError = true;
+    }
+
+    const stats = {
+        uidFixed: 0, uidFixedWh: 0,
+        legacyRelics: 0, legacyRelicsWh: 0,
+        ghostSlots: 0,
+        badSockets: 0, badSocketsWh: 0
+    };
+    const isRelic = (it) => (typeof isRelicStoneItem === 'function') && isRelicStoneItem(it);
+    const hasMeta = (id) => (typeof RELIC_STONE_META !== 'undefined') ? !!RELIC_STONE_META[id] : true;
+    const usedUids = new Set();
+    const freshSplitSet = new Set();
+    let _tmpUidSeq = 0;
+    const _genUniqueUid = () => {
+        let candidate;
+        do {
+            candidate = (typeof uid === 'function') ? uid() : ('rep_' + Date.now().toString(36) + '_' + (++_tmpUidSeq));
+        } while(!candidate || usedUids.has(candidate));
+        return candidate;
+    };
+    const _toStoneObj = (it, keepUid) => {
+        let star = Math.max(0, Math.min(3, Math.floor(Number(it.relicStar) || 0)));
+        let pct = star > 0 ? 50 : (it.relicPowerPct != null ? it.relicPowerPct : 40);
+        if(!p.relicDexBest || typeof p.relicDexBest !== 'object') p.relicDexBest = {};
+        if((p.relicDexBest[it.id] || 0) < pct) p.relicDexBest[it.id] = pct;
+        let obj = {
+            id: it.id,
+            uid: keepUid ? it.uid : null,
+            cnt: 1, en: 0, bless: false, anc: false, attr: false, seteff: false,
+            lock: !!it.lock, junk: false,
+            relicPowerPct: pct, relicRefines: it.relicRefines || 0, relicStar: star
+        };
+        if(!keepUid) freshSplitSet.add(obj);
+        return obj;
+    };
+
+    // 1. 幽靈裝備槽修復（eq.glove -> gloves, eq.neck -> amulet）
+    const _fixGhost = (owner) => {
+        if(!owner || !owner.eq || typeof owner.eq !== 'object') return;
+        const targetInv = Array.isArray(owner.inv) ? owner.inv : p.inv;
+        if(owner.eq.glove){
+            if(!owner.eq.gloves) owner.eq.gloves = owner.eq.glove;
+            else targetInv.push(owner.eq.glove);
+            delete owner.eq.glove;
+            stats.ghostSlots++;
+        }
+        if(owner.eq.neck){
+            if(!owner.eq.amulet) owner.eq.amulet = owner.eq.neck;
+            else targetInv.push(owner.eq.neck);
+            delete owner.eq.neck;
+            stats.ghostSlots++;
+        }
+    };
+    _fixGhost(p);
+    if(Array.isArray(p.allies)) p.allies.forEach(_fixGhost);
+
+    // 2. 舊版遺物裝備轉換／堆疊遺物石拆分（玩家裝備、背包、傭兵裝備、共用倉庫）
+    const _fixOwnerEqRelic = (owner) => {
+        if(!owner || !owner.eq || typeof owner.eq !== 'object') return;
+        for(let eqSlot in owner.eq){
+            let it = owner.eq[eqSlot];
+            if(it && isRelic(it)){
+                p.inv.push(_toStoneObj(it, true));
+                owner.eq[eqSlot] = null;
+                stats.legacyRelics++;
+            }
+        }
+    };
+    _fixOwnerEqRelic(p);
+    if(Array.isArray(p.allies)) p.allies.forEach(_fixOwnerEqRelic);
+
+    const _fixArrRelics = (arr, isWh) => {
+        if(!Array.isArray(arr)) return arr;
+        let out = [];
+        let changed = false;
+        for(let i = 0; i < arr.length; i++){
+            let it = arr[i];
+            if(it && isRelic(it)){
+                let cnt = Math.max(1, Math.floor(Number(it.cnt) || 1));
+                if(it.relicPowerPct == null || cnt > 1){
+                    out.push(_toStoneObj(it, true));
+                    for(let k = 1; k < cnt; k++) out.push(_toStoneObj(it, false));
+                    stats.legacyRelics += cnt;
+                    if(isWh) stats.legacyRelicsWh += cnt;
+                    changed = true;
+                    continue;
+                }
+            }
+            out.push(it);
+        }
+        if(changed && isWh) whChanged = true;
+        return out;
+    };
+    p.inv = _fixArrRelics(p.inv, false);
+    if(Array.isArray(p.allies)){
+        p.allies.forEach(a => { if(a && Array.isArray(a.inv)) a.inv = _fixArrRelics(a.inv, false); });
+    }
+    if(wh && Array.isArray(wh.items)){
+        wh.items = _fixArrRelics(wh.items, true);
+    }
+
+    // 3. 異常遺物石鑲嵌槽清理（null／非物件／未知遺物石 ID）
+    const _cleanSockets = (it, isWh) => {
+        if(!it || typeof it !== 'object') return;
+        if(it.relicStones === undefined || it.relicStones === null) return;
+        if(!Array.isArray(it.relicStones)){
+            delete it.relicStones;
+            stats.badSockets++;
+            if(isWh){ stats.badSocketsWh++; whChanged = true; }
+            return;
+        }
+        let cleaned = it.relicStones.filter(s => s && typeof s === 'object' && typeof s.id === 'string' && s.id && hasMeta(s.id));
+        let removed = it.relicStones.length - cleaned.length;
+        if(removed > 0){
+            it.relicStones = cleaned;
+            stats.badSockets += removed;
+            if(isWh){ stats.badSocketsWh += removed; whChanged = true; }
+        }
+    };
+    p.inv.forEach(it => _cleanSockets(it, false));
+    for(let eqSlot in p.eq) _cleanSockets(p.eq[eqSlot], false);
+    if(Array.isArray(p.allies)){
+        p.allies.forEach(a => {
+            if(!a) return;
+            if(a.eq) for(let eqSlot in a.eq) _cleanSockets(a.eq[eqSlot], false);
+            if(Array.isArray(a.inv)) a.inv.forEach(it => _cleanSockets(it, false));
+        });
+    }
+    if(wh && Array.isArray(wh.items)) wh.items.forEach(it => _cleanSockets(it, true));
+
+    // 4. 缺失（undefined / null / ''）與重複 UID 修復
+    const _fixUid = (it, isWh) => {
+        if(!it || typeof it !== 'object') return;
+        if(!it.uid || typeof it.uid !== 'string' || usedUids.has(it.uid)){
+            it.uid = _genUniqueUid();
+            if(!freshSplitSet.has(it)){
+                stats.uidFixed++;
+                if(isWh){ stats.uidFixedWh++; whChanged = true; }
+            }
+        }
+        usedUids.add(it.uid);
+    };
+    p.inv.forEach(it => _fixUid(it, false));
+    for(let eqSlot in p.eq) _fixUid(p.eq[eqSlot], false);
+    if(Array.isArray(p.allies)){
+        p.allies.forEach(a => {
+            if(!a) return;
+            if(a.eq) for(let eqSlot in a.eq) _fixUid(a.eq[eqSlot], false);
+            if(Array.isArray(a.inv)) a.inv.forEach(it => _fixUid(it, false));
+        });
+    }
+    if(wh && Array.isArray(wh.items)) wh.items.forEach(it => _fixUid(it, true));
+
+    const total = stats.uidFixed + stats.legacyRelics + stats.ghostSlots + stats.badSockets;
+    const slotChanged = (stats.uidFixed - stats.uidFixedWh) + (stats.legacyRelics - stats.legacyRelicsWh) + stats.ghostSlots + (stats.badSockets - stats.badSocketsWh) > 0;
+    const baseInfo = {
+        ok: true,
+        dryRun: !!dryRun,
+        total: total,
+        stats: stats,
+        name: p.name || '未命名',
+        lv: p.lv || 1,
+        cls: p.cls,
+        whSkipped: whError
+    };
+    if(dryRun || total === 0) return baseInfo;
+
+    const backupKey = 'fb5_repair_backup_slot_' + slot;
+    const whBackupKey = 'fb5_repair_backup_wh_' + (p.classicMode ? 'classic' : 'normal');
+    const savedAt = new Date().toISOString();
+
+    if(slotChanged){
+        if(!_lzSetStoredRaw(backupKey, rawSlot)){
+            return { ok: false, error: '無法建立修復前角色存檔快照（瀏覽器儲存空間可能已滿），為確保安全已取消修復。' };
+        }
+        _lsSet(backupKey + '_meta', JSON.stringify({ slot: slot, name: baseInfo.name, lv: baseInfo.lv, savedAt: savedAt }));
+    }
+    let whSaved = false, whConflict = false;
+    if(whChanged && !whError && rawWh != null){
+        if(!_lzSetStoredRaw(whBackupKey, rawWh)){
+            return { ok: false, error: '無法建立修復前共用倉庫快照（瀏覽器儲存空間可能已滿），為確保安全已取消修復。' };
+        }
+        _lsSet(whBackupKey + '_meta', JSON.stringify({ key: wKey, savedAt: savedAt }));
+    }
+
+    if(slotChanged){
+        const wrapped = _saveWrap(JSON.stringify(d));
+        if(!_lzSet(slotKey, wrapped)){
+            return { ok: false, error: '寫入修復後的角色存檔失敗，原始快照已保留於 ' + backupKey + '。' };
+        }
+    }
+    if(whChanged && !whError && wh){
+        let curRawWh = null, curTombRaw = null;
+        try { curRawWh = _lzGetStrict(wKey); curTombRaw = _lzGetStrict(wKey + '_rm'); } catch(e){ curRawWh = '__err__'; }
+        if(curRawWh !== rawWh || curTombRaw !== whTombRaw){
+            whConflict = true;
+        } else if(_lzSet(wKey, JSON.stringify(wh))){
+            whSaved = true;
+        } else {
+            return { ok: false, error: '寫入修復後的共用倉庫失敗，原始快照已保留於 ' + whBackupKey + '。' };
+        }
+    }
+    return Object.assign({}, baseInfo, {
+        backupKey: slotChanged ? backupKey : null,
+        whBackupKey: (whChanged && !whError && rawWh != null) ? whBackupKey : null,
+        whSaved: whSaved,
+        whConflict: whConflict,
+        slotChanged: slotChanged
+    });
+}
+function loadRepairSelected(){
+    const slot = _loadSelectedSlot, sum = slotSummary(slot);
+    if(!sum){ renderLoadSelect(); return; }
+    const active = _roleOtherActiveSessions();
+    if(active.length){
+        const names = Array.from(new Set(active.map(s => s.name || ('存檔 ' + s.slot)))).join('、');
+        _showRepairWarningModal({
+            title: '⚠️ 無法執行修復',
+            titleColor: '#fca5a5',
+            warningText: '偵測到其他角色分頁仍在遊戲中，為避免資料衝突覆蓋，請先關閉其他遊戲分頁後再試。',
+            bodyHtml: names ? ('目前活躍角色：<b>' + loadEsc(names) + '</b>') : ''
+        });
+        return;
+    }
+    const scan = scanAndRepairLegacySave(slot, true);
+    if(!scan.ok){
+        _showRepairWarningModal({
+            title: '⚠️ 存檔檢查失敗',
+            titleColor: '#fca5a5',
+            warningText: '建議先使用「匯出進度」備份或確認存檔來源是否完整。',
+            bodyHtml: loadEsc(scan.error || '未知錯誤')
+        });
+        return;
+    }
+    const warnBanner = '⚠️ 警示標語：修復前強烈建議先點選「匯出進度」下載備份檔！本工具執行前會自動建立本機還原快照，且只會修復缺失／重複 UID、舊遺物轉換／拆分、幽靈裝備槽與異常遺物石鑲嵌孔，不會刪除等級、金幣、強化值或任何裝備進度。';
+    const whSkipHtml = scan.whSkipped ? '<div style="margin-top:8px;color:#fcd34d;">※ 共用倉庫讀取異常，本次掃描將略過倉庫以避免覆蓋資料。</div>' : '';
+    if(scan.total === 0){
+        _showRepairWarningModal({
+            title: '✅ 修復舊存檔（檢查完成）',
+            titleColor: '#86efac',
+            warningText: '⚠️ 提醒：仍建議平時定期點選「匯出進度」下載備份檔，避免瀏覽器清除快取遺失進度。',
+            bodyHtml: '存檔 <b>' + slot + '（' + loadEsc(scan.name) + ' Lv.' + scan.lv + '）</b>檢查正常，未發現舊遺物、異常 UID、幽靈槽或異常鑲嵌孔，無需修復。' + whSkipHtml,
+            plainText: '存檔檢查正常，無需修復。'
+        });
+        return;
+    }
+    const s = scan.stats;
+    const summaryHtml =
+        '<div style="margin-bottom:8px;">對象：<b>存檔 ' + slot + ' · ' + loadEsc(scan.name) + '（Lv.' + scan.lv + '）</b></div>' +
+        '<div style="background:rgba(255,255,255,0.04);border:1px solid rgba(198,156,74,0.28);border-radius:8px;padding:10px 12px;">' +
+        '<div>• 缺失／重複 UID：<b>' + s.uidFixed + '</b> 件' + (s.uidFixedWh ? '（含倉庫 ' + s.uidFixedWh + '）' : '') + '</div>' +
+        '<div>• 舊版遺物／堆疊遺物石：<b>' + s.legacyRelics + '</b> 件' + (s.legacyRelicsWh ? '（含倉庫 ' + s.legacyRelicsWh + '）' : '') + '</div>' +
+        '<div>• 幽靈裝備槽（手套／項鍊）：<b>' + s.ghostSlots + '</b> 處</div>' +
+        '<div>• 異常遺物石鑲嵌孔：<b>' + s.badSockets + '</b> 孔' + (s.badSocketsWh ? '（含倉庫 ' + s.badSocketsWh + '）' : '') + '</div>' +
+        '</div>' + whSkipHtml;
+    _showRepairWarningModal({
+        title: '⚠️ 修復舊存檔 — 操作前警示',
+        titleColor: '#ffd166',
+        warningText: warnBanner,
+        bodyHtml: summaryHtml,
+        cancelText: '取消（先去匯出備份）',
+        confirmText: '確認建立快照並修復',
+        plainText: warnBanner + '\n待修復總數：' + scan.total,
+        onConfirm: function(){
+            if(_roleOtherActiveSessions().length){
+                _showRepairWarningModal({
+                    title: '⚠️ 已中止修復',
+                    titleColor: '#fca5a5',
+                    warningText: '修復前偵測到其他角色分頁正在遊戲中，請先關閉後再試。'
+                });
+                return;
+            }
+            const res = scanAndRepairLegacySave(slot, false);
+            if(!res.ok){
+                _showRepairWarningModal({
+                    title: '⚠️ 修復失敗',
+                    titleColor: '#fca5a5',
+                    warningText: '請先保留目前畫面，必要時重新整理或匯入先前備份檔。',
+                    bodyHtml: loadEsc(res.error || '未知錯誤')
+                });
+                return;
+            }
+            renderLoadSelect();
+            const r = res.stats;
+            const noteWh = res.whConflict
+                ? '<div style="margin-top:8px;color:#fcd34d;">※ 修復期間偵測到共用倉庫被其他操作更新，本次僅更新角色存檔，未覆蓋倉庫。</div>'
+                : (res.whSaved ? '<div style="margin-top:8px;color:#93c5fd;">※ 共用倉庫已完成同步修復並建立本機快照。</div>' : '');
+            _showRepairWarningModal({
+                title: '✅ 舊存檔修復完成',
+                titleColor: '#86efac',
+                warningText: '已自動保留修復前本機快照；建議修復完成後立即點選「匯出進度」保存最新備份。',
+                bodyHtml:
+                    '<div style="margin-bottom:8px;">已修復 <b>存檔 ' + slot + ' · ' + loadEsc(res.name) + '（Lv.' + res.lv + '）</b> 共 <b>' + res.total + '</b> 項異常：</div>' +
+                    '<div style="background:rgba(255,255,255,0.04);border:1px solid rgba(134,239,172,0.3);border-radius:8px;padding:10px 12px;">' +
+                    '<div>• 缺失／重複 UID：<b>' + r.uidFixed + '</b> 件</div>' +
+                    '<div>• 舊版遺物／堆疊遺物石：<b>' + r.legacyRelics + '</b> 件</div>' +
+                    '<div>• 幽靈裝備槽：<b>' + r.ghostSlots + '</b> 處</div>' +
+                    '<div>• 異常遺物石鑲嵌孔：<b>' + r.badSockets + '</b> 孔</div>' +
+                    '</div>' + noteWh +
+                    '<div style="margin-top:8px;font-size:12px;color:#b8aa8f;">等級、金幣、經驗、強化值與其餘裝備進度皆完整保留。</div>'
+            });
+        }
+    });
+}
 function loadDeleteSelected(){
     const slot = _loadSelectedSlot, sum = slotSummary(slot);
     if(!sum){ renderLoadSelect(); return; }
@@ -2286,8 +2690,12 @@ function loadGame() {
         player.inv.forEach(i => { if(i.junk === undefined) i.junk = false; });
         // 🔧 v2.6.91 功能1：娃娃為系統保護物品——修復舊存檔殘留的廢品標記與規則記憶
         player.inv.forEach(i => { let _d=DB.items[i.id]; if(_d&&(_d.doll||_d.slot==='doll')){i.junk=false;delete i.junkSince;delete i._autoSellQty;delete i._ruleJunk;delete i._userKeep;} });
-        // 修復重複 uid：強化裝備曾因共用 uid 互相覆蓋/消失，載入時確保 inv+eq 所有物品 uid 唯一
-        { let _seen = new Set(); let _fix = (it) => { if(!it) return; if(it.uid === undefined || _seen.has(it.uid)) it.uid = uid(); _seen.add(it.uid); }; player.inv.forEach(_fix); if(player.eq) Object.values(player.eq).forEach(_fix); }
+        // 修復缺失（undefined/null/空字串）或重複 uid：強化裝備曾因共用 uid 互相覆蓋/消失，載入時確保 inv+eq+傭兵裝備+共用倉庫所有物品 uid 唯一
+        let _seenUids = new Set();
+        let _fixUid = (it) => { if(!it) return false; if(!it.uid || _seenUids.has(it.uid)){ it.uid = uid(); _seenUids.add(it.uid); return true; } _seenUids.add(it.uid); return false; };
+        player.inv.forEach(_fixUid);
+        if(player.eq) Object.values(player.eq).forEach(_fixUid);
+        (player.allies || []).forEach(a => { if(a && a.eq) Object.values(a.eq).forEach(_fixUid); if(a && Array.isArray(a.inv)) a.inv.forEach(_fixUid); });
         // 廢品記憶（依完整簽章）：舊存檔初始化，並把目前已標記為廢品的物品轉成記憶
         if(!player.junkPrefs) {
             player.junkPrefs = {};
@@ -2320,6 +2728,11 @@ function loadGame() {
         // 避免首次進角連續完整解碼多次；資料仍由既有的 saveWarehouse 安全流程回寫。
         let _loadWarehouse = null, _loadWarehouseReady = false;
         try { if (typeof loadWarehouse === 'function') { _loadWarehouse = loadWarehouse(); _loadWarehouseReady = true; } } catch (e) {}
+        if (_loadWarehouseReady && _loadWarehouse && Array.isArray(_loadWarehouse.items)) {
+            let _whUidChg = false;
+            _loadWarehouse.items.forEach(it => { if (_fixUid(it)) _whUidChg = true; });
+            if (_whUidChg && typeof saveWarehouse === 'function') saveWarehouse(_loadWarehouse);
+        }
         try { purgeOrphanItems(_loadWarehouseReady ? _loadWarehouse : undefined); } catch (e) { console.warn('purgeOrphanItems', e); }   // 🧹 v3.2.62 清除已停用舊物品（DB 無定義的孤兒·背包+倉庫·排除待轉換的舊項圈）
         // 相容舊存檔：返生術改為被動技能，清除先前施放殘留的無作用 buff；初始化復活卷軸冷卻
         if(player.buffs) player.buffs.sk_resurrection = 0;
@@ -2365,7 +2778,7 @@ function loadGame() {
             try { let _w = _loadWarehouseReady ? _loadWarehouse : loadWarehouse(); let _chg = false; _w.items.forEach(it => { if (it && it.seteff) { let dd = DB.items[it.id]; if (dd && dd.slot === 'amulet') { it.seteff = false; _chg = true; } } }); if (_chg) saveWarehouse(_w); } catch (e) {}
         }
         consolidateInventory();   // 相容舊存檔：合併修復前被拆分的相同卷軸/物品堆疊
-    if (typeof rsMigrateLegacyRelics === 'function') rsMigrateLegacyRelics();   // 💎 v7.0 舊存檔無損遷移：既有遺物裝備轉為遺物石
+    if (typeof rsMigrateLegacyRelics === 'function') rsMigrateLegacyRelics(_loadWarehouseReady ? _loadWarehouse : undefined);   // 💎 v7.0 舊存檔無損遷移：既有遺物裝備（含共用倉庫）轉為遺物石
         purgeCompletedElfWhisper();   // 🔥 載入時：若已交付完成精靈的私語階段，自動清除身上殘留的精靈的私語
         if(!player.statuses) player.statuses = { stun: 0, freeze: 0, stone: 0, poison: 0, poisonDmg: 0, poisonTick: 0, burn: 0, burnDmg: 0, burnTick: 0, scald: 0, scaldDmg: 0, scaldTick: 0, bleed: 0, bleedDmg: 0, bleedTick: 0, sleep: 0, silence: 0, paralyze: 0 };
         if (player.eq.arrow === undefined) player.eq.arrow = null; // 相容舊存檔

@@ -2809,6 +2809,7 @@ button.classic-skill-cell { cursor:pointer; }
     #load-btn-export,
     #load-btn-delete { grid-column: 1 / -1; }
     #load-btn-back { grid-column: 1 / -1; }
+    #load-btn-repair { grid-column: 1 / -1; }
 
     /* Character creation (Lineage R responsive mobile fallback) */
     #creation-panel:not(.hidden) {

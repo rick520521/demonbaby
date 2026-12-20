@@ -33,7 +33,7 @@
       }
     </script>
 
-    <link rel="stylesheet" href="css/style.css?v=v4.18u-qa-ui-fixes">
+    <link rel="stylesheet" href="css/style.css?v=v4.25-save-repair">
     <link rel="stylesheet" href="css/floating-ui.css?v=v4.17b-audit-fixes">
     <link rel="stylesheet" href="css/tailwind-built.css"><!-- 🔧 預編譯 Tailwind（取代執行期 JIT tailwind.js）：只含實際用到的 class，省 407KB runtime + 移除持續掃描 DOM 的成本。置於 style.css 之後以保留原 cascade（utility 平手時勝過自訂 class，與舊 JIT 注入順序一致） -->
     <link rel="stylesheet" href="css/mobile.css?v=v4.20a-mob-qslot-cd">
@@ -131,6 +131,7 @@
                 <button onclick="loadExportSelected()" id="load-btn-export" type="button" class="hidden">匯出進度</button>
                 <button onclick="loadDeleteSelected()" id="load-btn-delete" type="button" class="hidden" style="color:#e7a09a;border-color:rgba(151,61,52,.82);">刪除角色</button>
                 <button onclick="loadBackToMenu()" id="load-btn-back" type="button">返回</button>
+                <button onclick="loadRepairSelected()" id="load-btn-repair" type="button" class="hidden" style="color:#ffd89a;border-color:rgba(217,154,66,.78);">修復舊存檔</button>
             </div>
           </div>
         </div>
@@ -792,7 +793,7 @@
     <script src="js/10-ui-tabs.js?v=v4.19-ancient-2"></script>
 <script src="js/11-world-map.js?v=v4.19a-anc-whitelist"></script>
 <script src="js/12-npc-quests.js?v=v4.18p-rs-slot-badge"></script>
-<script src="js/13-shop-save.js?v=v4.18g-mob-candle-fix"></script>
+<script src="js/13-shop-save.js?v=v4.25-save-repair"></script>
 <script src="js/14-craft-pandora.js?v=v4.19-ancient-2"></script>
 <script src="js/15-cards.js?v=v7.9.11-codex-sync"></script>
 <script src="js/16-equip-book.js?v=v7.9.11-codex-sync"></script>
@@ -823,7 +824,7 @@
 <script src="js/41-classic-pack.js?v=v4.22-giltas-domain-2"></script>
 <script src="js/42-antqueen-wyvernking.js?v=v7.7-endgame-rebalance-p3"></script>
 <script src="js/43-lineage-r-skills.js?v=v4.18n-frost-comet-align"></script>
-<script src="js/44-relic-stones.js?v=v4.24-rs-filter"></script>
+<script src="js/44-relic-stones.js?v=v4.25-save-repair"></script>
 <script src="js/45-endgame-affixes.js?v=v4.22-giltas-domain-2"></script>
 <script src="js/46-lineage-r-morphs.js?v=v4.18u-qa-ui-fixes"></script>
 <script src="js/48-main-story.js?v=v4.18b-arena-badge-fix"></script>

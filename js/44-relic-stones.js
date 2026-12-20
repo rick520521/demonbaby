@@ -2297,7 +2297,7 @@ function rsDirectedForgeStone(stoneUid) {
 }
 
 // ----- 六、舊存檔無痛遷移（將既有的舊遺物裝備自動轉為遺物石） -----
-function rsMigrateLegacyRelics() {
+function rsMigrateLegacyRelics(optWarehouse) {
   if (typeof player === 'undefined' || !player) return 0;
   let migrated = 0;
 
@@ -2323,15 +2323,17 @@ function rsMigrateLegacyRelics() {
       }
     }
   }
-  // 2. 背包內既有舊遺物裝備（缺少 relicPowerPct）→ 補齊為遺物石
+  // 2. 背包內既有舊遺物裝備（缺少 relicPowerPct 或堆疊 cnt > 1）→ 補齊／拆分為單顆遺物石
   if (Array.isArray(player.inv)) {
     for (let i = 0; i < player.inv.length; i++) {
       let it = player.inv[i];
-      if (it && isRelicStoneItem(it) && it.relicPowerPct == null) {
-        let cnt = Math.max(1, it.cnt || 1);
-        player.inv[i] = _toStone(it);
-        for (let k = 1; k < cnt; k++) player.inv.push(_toStone({ ...it, uid: null }));
-        migrated += cnt;
+      if (it && isRelicStoneItem(it)) {
+        let cnt = Math.max(1, Math.floor(Number(it.cnt) || 1));
+        if (it.relicPowerPct == null || cnt > 1) {
+          player.inv[i] = _toStone(it);
+          for (let k = 1; k < cnt; k++) player.inv.push(_toStone({ ...it, uid: null }));
+          migrated += cnt;
+        }
       }
     }
   }
@@ -2349,10 +2351,42 @@ function rsMigrateLegacyRelics() {
       }
     }
   }
+  // 4. 共用倉庫內既有舊遺物裝備（缺少 relicPowerPct 或堆疊 cnt > 1）→ 補齊／拆分為單顆遺物石（僅於有變更時回寫）
+  let whMigrated = 0;
+  try {
+    let wh = (optWarehouse && typeof optWarehouse === 'object') ? optWarehouse
+      : (typeof loadWarehouse === 'function' ? loadWarehouse() : null);
+    if (wh && Array.isArray(wh.items)) {
+      let nextItems = [];
+      let whChanged = false;
+      for (let i = 0; i < wh.items.length; i++) {
+        let it = wh.items[i];
+        if (it && isRelicStoneItem(it)) {
+          let cnt = Math.max(1, Math.floor(Number(it.cnt) || 1));
+          if (it.relicPowerPct == null || cnt > 1) {
+            nextItems.push(_toStone(it));
+            for (let k = 1; k < cnt; k++) nextItems.push(_toStone({ ...it, uid: null }));
+            whMigrated += cnt;
+            whChanged = true;
+            continue;
+          }
+        }
+        nextItems.push(it);
+      }
+      if (whChanged && typeof saveWarehouse === 'function') {
+        wh.items = nextItems;
+        saveWarehouse(wh);
+        migrated += whMigrated;
+      }
+    }
+  } catch (e) {
+    if (typeof console !== 'undefined' && console.warn) console.warn('rsMigrateLegacyRelics warehouse', e);
+  }
   if (migrated > 0) {
     if (typeof calcStats === 'function') calcStats();
     if (typeof logSys === 'function') {
-      logSys(`<span class="text-cyan-300 font-bold">💎【系統遷移】已將舊存檔中 ${migrated} 件遺物無損轉換為「遺物石」（保底 40%～50%），請至奇岩【遺物工匠 · 歐林】鑲嵌至裝備！</span>`);
+      let whNote = whMigrated > 0 ? `（含共用倉庫 ${whMigrated} 件）` : '';
+      logSys(`<span class="text-cyan-300 font-bold">💎【系統遷移】已將舊存檔中 ${migrated} 件遺物${whNote}無損轉換為「遺物石」（保底 40%～50%），請至奇岩【遺物工匠 · 歐林】鑲嵌至裝備！</span>`);
     }
   }
   return migrated;
