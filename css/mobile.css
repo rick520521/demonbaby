@@ -164,9 +164,39 @@ body.ui-mobile .mhud-btn.is-rev  { border-color: #ef4444; background: rgba(153, 
 
 body.ui-mobile .mhud-bars {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: center;
   gap: 5px;
 }
+body.ui-mobile .mhud-def-chips {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+body.ui-mobile .mhud-def-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 15px;
+  padding: 0 5px;
+  border-radius: 3px;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid rgba(100, 116, 139, 0.6);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  color: #94a3b8;
+  white-space: nowrap;
+}
+body.ui-mobile .mhud-def-chip b {
+  font-weight: 800;
+  color: #f8fafc;
+}
+body.ui-mobile .mhud-def-chip.is-ac { border-color: rgba(148, 163, 184, 0.72); }
+body.ui-mobile .mhud-def-chip.is-ac b { color: #e2e8f0; }
+body.ui-mobile .mhud-def-chip.is-mr { border-color: rgba(168, 85, 247, 0.65); }
+body.ui-mobile .mhud-def-chip.is-mr b { color: #e9d5ff; }
 body.ui-mobile .mhud-bar-wrap {
   position: relative;
   height: 15px;

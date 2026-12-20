@@ -168,6 +168,10 @@
       <div class="mhud-bars">
         <div class="mhud-bar-wrap"><div id="mhud-hp-fill" class="mhud-bar-fill" style="background:linear-gradient(90deg,#b91c1c,#ef4444);width:100%;"></div><span id="mhud-hp-txt" class="mhud-bar-txt">HP 0/0</span></div>
         <div class="mhud-bar-wrap"><div id="mhud-mp-fill" class="mhud-bar-fill" style="background:linear-gradient(90deg,#1d4ed8,#3b82f6);width:100%;"></div><span id="mhud-mp-txt" class="mhud-bar-txt">MP 0/0</span></div>
+        <div class="mhud-def-chips" aria-label="防禦與魔防">
+          <span class="mhud-def-chip is-ac" title="防禦力 AC">AC <b id="mhud-ac">10</b></span>
+          <span class="mhud-def-chip is-mr" title="魔法防禦 MR">MR <b id="mhud-mr">0</b></span>
+        </div>
       </div>
       <div class="mhud-exp-track"><div id="mhud-exp-fill" class="mhud-exp-fill" style="width:0%;"></div></div>
     `;
@@ -805,6 +809,8 @@
     const hpT = document.getElementById('mhud-hp-txt');
     const mpF = document.getElementById('mhud-mp-fill');
     const mpT = document.getElementById('mhud-mp-txt');
+    const acEl = document.getElementById('mhud-ac');
+    const mrEl = document.getElementById('mhud-mr');
     const expF = document.getElementById('mhud-exp-fill');
 
     if (lvEl) lvEl.textContent = 'Lv.' + (player.lv || 1);
@@ -819,6 +825,14 @@
     if (hpT) hpT.textContent = `HP ${hp}/${mhp}`;
     if (mpF) mpF.style.width = Math.min(100, (mp / mmp) * 100) + '%';
     if (mpT) mpT.textContent = `MP ${mp}/${mmp}`;
+    if (acEl) {
+      const acVal = (player.d && player.d.ac != null) ? player.d.ac : (document.getElementById('st-ac')?.textContent || '10');
+      acEl.textContent = String(acVal);
+    }
+    if (mrEl) {
+      const mrVal = (player.d && player.d.mr != null) ? player.d.mr : (document.getElementById('st-mr')?.textContent || '0');
+      mrEl.textContent = String(mrVal);
+    }
     if (expF) {
       const barExp = document.getElementById('bar-exp');
       if (barExp && barExp.style.width) expF.style.width = barExp.style.width;
