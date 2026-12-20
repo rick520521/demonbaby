@@ -834,8 +834,8 @@ function tick() {
             continue; // 延遲期間不扣減冷卻，跳過此回合行動
         }
 
-        // 🌅 三段變身頭目（玉藻→九尾→殺生石）：HP 低於門檻即強制變身、原槽位換下一階滿血（被一擊打到 0 的情況由 killMob 頂端攔截·js/05 doMobTransform）
-        if (m.transformTo && m.curHp > 0 && !m._dead && m.curHp < m.hp * (m.transformHpPct || 0.5)) { doMobTransform(i); continue; }
+        // 🌅 三段變身頭目（玉藻→九尾→殺生石；六大副本龍 25% 鎖血變身）：HP 達門檻或觸發鎖血標記即強制變身、原槽位換下一階滿血
+        if (m.transformTo && m.curHp > 0 && !m._dead && (m._needTransform || m.curHp <= m.hp * (m.transformHpPct || 0.5))) { doMobTransform(i); continue; }
 
         // --- 異常狀態處理（倒數、中毒 DoT），死亡則跳過 ---
         if (processMobStatusTick(m, i)) continue;
@@ -2068,6 +2068,7 @@ function spawnMob(idx) {
             applySherineBuff(idx);   // 🐉 v3.7.61 初始區域頭目也套用席琳世界，與後續變身階段一致
             if (_ab.hard) initHardSkin(mapState.mobs[idx]);
             if (typeof egOnMobSpawn === 'function') egOnMobSpawn(mapState.mobs[idx], mapState.current);
+            if (typeof installMobPhaseHpLock === 'function') installMobPhaseHpLock(mapState.mobs[idx]);   // 🛡️ v4.18z 副本龍 25% 鎖血保護（防單擊爆傷直接打死跳過階段）
             if (_ab.boss && typeof vfxBossEntrance === 'function') vfxBossEntrance(mapState.mobs[idx]);
             renderMobs(); return;
         }

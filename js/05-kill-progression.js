@@ -710,17 +710,51 @@ function partyExpBonusPct() { return 0; }   // 🚫 組隊經驗加成已移除�
 //  ① js/03 tick：HP 低於門檻即變身；② killMob 頂端攔截：被一擊打到 0 也「不會死亡而是強制變身」（在 vfxKill/經驗/金幣/掉落/擊殺特效之前 return → 中間階段完全不發獎勵）。
 //  原槽位換成下一階滿血新物件：uid 新發（動畫引擎視為新怪 → 無 _animSpawned 自動播 spawn 登場動畫）、_born/_bornMs 沿用（保留最早出生鎖敵優先序）、
 //  targetIdx 是槽位索引 → 鎖敵自然轉移到新階段；respawn 讀 DB.maps 池（只放第一階）→ 擊殺最終階後重生必回第一階。
+function installMobPhaseHpLock(mob) {
+    if (!mob || mob._phaseLockInstalled) return;
+    let hasNext = !!(mob.transformTo && typeof DB !== 'undefined' && DB.mobs && DB.mobs[mob.transformTo]);
+    let nowT = (typeof state !== 'undefined' && state) ? (state.ticks || 0) : 0;
+    let hasShield = (mob._transformShieldUntil || 0) > nowT;
+    if (!hasNext && !hasShield) return;
+    mob._phaseLockInstalled = true;
+    let _hpVal = mob.curHp;
+    Object.defineProperty(mob, 'curHp', {
+        enumerable: true,
+        configurable: true,
+        get() { return _hpVal; },
+        set(v) {
+            let nv = Number(v);
+            if (!Number.isFinite(nv)) nv = _hpVal;
+            let curT = (typeof state !== 'undefined' && state) ? (state.ticks || 0) : 0;
+            // 🛡️ 變身後 2 秒無敵窗：防止同幀連擊／暴擊／隊友瞬間把新階段直接打穿跳階
+            if (this._transformShieldUntil && curT < this._transformShieldUntil && nv < _hpVal) return;
+            // 🔒 鎖血門檻：只要仍有下一階段，扣血絕對不會跌破 transformHpPct（副本龍為 25%），並立即標記變身
+            if (this.transformTo && !this._dead && typeof DB !== 'undefined' && DB.mobs && DB.mobs[this.transformTo] && nv < _hpVal) {
+                let pct = (typeof this.transformHpPct === 'number' && this.transformHpPct > 0) ? this.transformHpPct : 0.25;
+                let floor = Math.max(1, Math.ceil((this.hp || 1) * pct));
+                if (nv <= floor) {
+                    _hpVal = floor;
+                    this._needTransform = true;
+                    return;
+                }
+            }
+            _hpVal = nv;
+        }
+    });
+}
 function doMobTransform(idx) {
     let mob = mapState.mobs[idx];
     if (!mob || mob._dead || !mob.transformTo) return;
     let base = DB.mobs[mob.transformTo];
     if (!base) return;
+    mob._needTransform = false;
     // 🎴 v3.5.2 變身中間階不掉卡：整鏈三張卡（玉藻/九尾/殺生石）全由最終階 殺生石 擲中時隨機選一張（js/15 rollCardDrops 的 transformTo 閘＋CARD_CHAIN_BY_FINAL 隨機池）。
-    let next = { ...base, curHp: base.hp, uid: uid(), _born: mob._born, _magCd: {}, justHit: false, st: newMobStatus(), _bornMs: mob._bornMs || Date.now(), _justTransformedTick: state.ticks };
+    let next = { ...base, curHp: base.hp, uid: uid(), _born: mob._born, _magCd: {}, justHit: false, st: newMobStatus(), _bornMs: mob._bornMs || Date.now(), _justTransformedTick: state.ticks, _transformShieldUntil: state.ticks + 20 };
     mapState.mobs[idx] = next;
     if (typeof applySherineBuff === 'function') { try { applySherineBuff(idx); } catch (e) {} }   // 🔮 審查修：席琳的世界強化跨變身沿用（與 spawnMob/spawnRiftMob 同序·須在 initHardSkin 之前）
     if (base.hard) initHardSkin(next);
     if (typeof egOnMobSpawn === 'function') egOnMobSpawn(next, mapState.current);
+    installMobPhaseHpLock(next);   // 🛡️ v4.18z 續裝鎖血＋2 秒變身無敵窗
     logCombat(mob.transformLogText
         ? `<span class="${getMobColor(mob.lv)}">${mob.n}</span> ${mob.transformLogText}！`
         : `<span class="${getMobColor(mob.lv)}">${mob.n}</span> 的身軀迸發妖力——變身為 <span class="${getMobColor(next.lv)} font-bold">${next.n}</span>！`, 'enemy');   // 🐉 v3.7.59 transformLogText＝前一階自訂變身訊息（完整述句·不接次階名：安塔「受到黑龍之力更深的侵蝕而狂暴」／狂怒「陷入瘋狂，完全失去理智」）；未設者維持通用文
@@ -751,6 +785,7 @@ function monsterGoldRange(mob) {
 function killMob(idx) {
     let mob = mapState.mobs[idx];
     if (!mob || mob._dead) return;        // 冪等保護：同一隻怪只結算一次獎勵
+    if (mob._transformShieldUntil && state.ticks < mob._transformShieldUntil) return;   // 🛡️ v4.18z 變身後 2 秒無敵保護窗，禁止任何來源擊殺
     if (mob._justTransformedTick != null && state.ticks - mob._justTransformedTick <= 5 && mob.curHp > 0) return;   // 🌅 審查修：同一擊內的過時二次 killMob（on-hit 特效先殺→主判定又用舊 target.curHp 呼叫同槽位）→剛變身的滿血新階段不吃這種幽靈擊殺（真死亡 curHp<=0 不受影響）
     if (mob.transformTo && DB.mobs[mob.transformTo]) { doMobTransform(idx); return; }   // 🌅 三段變身：即使 HP=0 也不會死亡而是強制變身（先於 _dead/特效/獎勵）
     let _dLair = (typeof DRAGON_RAID_LAIRS !== 'undefined') ? DRAGON_RAID_LAIRS[mapState.current] : null;
