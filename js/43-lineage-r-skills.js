@@ -4753,7 +4753,7 @@ function lrCastPhase9Skill(skId, sk, cost, isFreeCast) {
     if (!isFreeCast) player.cds.atkSk = getAutoCastInterval(player, false, player.cds.atkSk);
     if (typeof playSpellFx === 'function') playSpellFx(sk.n, live[0], false);
     if (typeof playSpellFxBurstOnMob === 'function' && live.length > 1) {
-      live.slice(1, 6).forEach((m, idx) => playSpellFxBurstOnMob('冰裂術', m, 185 + idx * 35, 1.05));
+      live.slice(1, 6).forEach((m, idx) => playSpellFxBurstOnMob('冰裂術', m, 190 + idx * 35, 1.05, { ax: 0.49, ay: 0.72, targetVc: 0.72, nw: 106, nh: 96 }));
     }
     let totalHit = 0, killed = 0;
     live.slice().forEach(m => {

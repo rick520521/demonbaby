@@ -238,10 +238,11 @@ const SPELL_FX = {
     '闇黑波動':       { dir: 'lr_破壞盔甲',     prefix: 'lr', n: 17, fps: 16, blend: 'screen', h: 1.30, ax: 0.50, ay: 0.80 },
     '弱化屬性':       { dir: 'lr_弱化屬性',     prefix: 'lr', n: 13, fps: 16, blend: 'screen', h: 1.15, ax: 0.50, ay: 0.65 },
     '精靈打擊':       { dir: 'lr_精靈打擊',     prefix: 'lr', n: 13, fps: 16, blend: 'screen', h: 1.30, ax: 0.305, ay: 0.74 },
-    // ☄️ v4.18m 冰霜彗星＝流星雨冰霜異變版（原 lr_冰霜彗星 誤用屏障護罩球體圖，不改動原圖改複用流星雨＋冰藍濾鏡＋落地寒冰尖刺碎冰爆裂）
-    '冰霜彗星':       { dir: '流星雨',         prefix: '762-0', n: 20, fps: 16, blend: 'screen', h: 1.95, ax: 0.50, ay: 0.88,
+    // ☄️ v4.18n 冰霜彗星＝流星雨冰霜異變版（原 lr_冰霜彗星 誤用屏障護罩球體圖，不改動原圖改複用流星雨＋冰藍濾鏡＋落地寒冰尖刺碎冰爆裂）
+    //    實測像素對齊：流星雨 762-0_3/4 爆心在 (0.472, 0.60)；寒冰尖刺 3687-0 冰柱群中心在 (0.52, 0.66) → 兩者共用 targetVc:0.72 精準疊合於同一落點，190ms 對應第 3 幀撞擊
+    '冰霜彗星':       { dir: '流星雨',         prefix: '762-0', n: 20, fps: 16, blend: 'screen', h: 1.95, nw: 375, nh: 463, ax: 0.472, ay: 0.60, targetVc: 0.72,
                         filter: 'hue-rotate(160deg) saturate(1.45) brightness(1.16) drop-shadow(0 0 8px rgba(56,189,248,0.65))',
-                        afterBurst: { dir: '寒冰尖刺', prefix: '3687-0', shadowPrefix: '3688-0', n: 12, fps: 16, w: 1.25, ax: 0.366, ay: 0.651, targetVc: 0.90, delay: 185,
+                        afterBurst: { dir: '寒冰尖刺', prefix: '3687-0', shadowPrefix: '3688-0', n: 12, fps: 16, w: 1.25, nw: 134, nh: 109, ax: 0.52, ay: 0.66, targetVc: 0.72, delay: 190,
                                       filter: 'saturate(1.25) brightness(1.12) drop-shadow(0 0 6px rgba(125,211,252,0.75))' } },
     '冰之地裂術':     { dir: 'lr_冰之地裂術',   prefix: 'lr', n: 7,  fps: 14, blend: 'screen', h: 1.75, ax: 0.357, ay: 0.652 },
     '治癒逆行':       { dir: 'lr_治癒逆行',     prefix: 'lr', n: 20, fps: 16, blend: 'screen', h: 1.35, ax: 0.316, ay: 0.681 },
@@ -342,8 +343,8 @@ function playSpellFx(skn, mob, caster) {
         let frames = _preloadFxFrames(cfg.dir, _effPrefix, cfg.n);
         let shadowFrames = _shadowPrefix ? _preloadFxFrames(cfg.dir, _shadowPrefix, cfg.n) : null;
         let first = frames[0];
-        let _arFallback = !(first.naturalWidth && first.naturalHeight);   // 🩹 v2.7.41 首播未解碼→ar 退 0.93→解碼後 interval 重算一次(修高瘦特效如究極光裂術 395×568 首播被 0.93 撐寬)
-        let ar = _arFallback ? 0.93 : (first.naturalWidth / first.naturalHeight);
+        let _arFallback = !(first.naturalWidth && first.naturalHeight);   // 🩹 v2.7.41 首播未解碼→優先用 cfg.nw/nh，其次退 0.93→解碼後 interval 重算一次
+        let ar = _arFallback ? ((cfg.nw && cfg.nh) ? (cfg.nw / cfg.nh) : 0.93) : (first.naturalWidth / first.naturalHeight);
         let fxW, fxH, left, top;
         let _computeGeom = () => {
             let _refH = _fxBandRefH(r.height);   // 📏 v3.3.13 尺寸一律用「112 調校基準」帶高(由 #mob-list 正規化·消 v3.2.80 帶長高 112→144 的 1.286× 誤放大)；位置錨定仍用 r(追蹤目標框)
@@ -441,7 +442,7 @@ function _playFxBurstAt(cfg, ax, ay, refH, fxKey) {
         let shadowFrames = cfg.shadowPrefix ? _preloadFxFrames(cfg.dir, cfg.shadowPrefix, cfg.n || 12) : null;
         let first = frames[0];
         let _arFallback = !(first.naturalWidth && first.naturalHeight);
-        let ar = _arFallback ? 1.2 : (first.naturalWidth / first.naturalHeight);
+        let ar = _arFallback ? ((cfg.nw && cfg.nh) ? (cfg.nw / cfg.nh) : 1.2) : (first.naturalWidth / first.naturalHeight);
         let fxW, fxH, left, top;
         let _calc = () => {
             if (cfg.w != null) { fxW = (refH * SPELL_FX_REF_W_K) * cfg.w; fxH = fxW / ar; }
@@ -485,8 +486,8 @@ function _playFxBurstAt(cfg, ax, ay, refH, fxKey) {
         }, Math.round(1000 / (cfg.fps || 16)));
     } catch (e) { if (cleanup) cleanup(); }
 }
-// 捕捉怪物當下螢幕打擊點，供範圍型法術（如冰霜彗星）在秒殺目標後仍可觸發連鎖碎冰
-function playSpellFxBurstOnMob(skn, mob, delayMs, scaleMul) {
+// 捕捉怪物當下螢幕打擊點，供範圍型法術（如冰霜彗星）在秒殺目標後仍可觸發連鎖碎冰；override 可覆寫錨點 ax/ay/targetVc
+function playSpellFxBurstOnMob(skn, mob, delayMs, scaleMul, override) {
     try {
         if (_vfxMute() || !mob || typeof SPELL_FX === 'undefined') return;
         let srcCfg = SPELL_FX[skn];
@@ -499,13 +500,14 @@ function playSpellFxBurstOnMob(skn, mob, delayMs, scaleMul) {
         if (r.width === 0 || r.height === 0) return;
         let _mobImg = box.querySelector('img:not(.mob-anim-shadow):not(.mob-anim-weapon):not(.mob-anim-weapon2)');
         let _anc = _mobImgAnchor(_mobImg);
-        let _vc = (srcCfg.targetVc != null) ? srcCfg.targetVc : _anc.vc;
+        let _tvc = (override && override.targetVc != null) ? override.targetVc : srcCfg.targetVc;
+        let _vc = (_tvc != null) ? _tvc : _anc.vc;
         let ax = r.left + r.width * _anc.hc, ay = r.top + r.height * _vc;
         let refH = _fxBandRefH(r.height);
         let prefix = srcCfg.prefix || (srcCfg.dirPrefix ? (srcCfg.dirPrefix + '1') : '');
         let shadowPrefix = srcCfg.shadowPrefix || (srcCfg.shadowDirPrefix ? (srcCfg.shadowDirPrefix + '1') : null);
         if (!prefix) return;
-        let bCfg = Object.assign({}, srcCfg, { prefix, shadowPrefix });
+        let bCfg = Object.assign({}, srcCfg, { prefix, shadowPrefix }, override || null);
         if (scaleMul && scaleMul !== 1) {
             if (bCfg.w != null) bCfg.w = bCfg.w * scaleMul;
             else bCfg.h = (bCfg.h || 1.3) * scaleMul;
