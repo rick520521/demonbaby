@@ -1517,12 +1517,13 @@ function vfxBossEntrance(mob, opts) {
 // 🔥 v3.4.15 頭目狂暴爆發：沿用「頭目降臨」的戰場名條語言，改成猩紅閃光、衝擊環與火星。
 //   此函式只負責一次性視覺；持續氣焰由 .mob-raging CSS 控制，提示／進出狂暴狀態由 renderMobs 的轉場偵測負責。
 let _bossRageLast = new WeakMap();   // 怪物離場後不保留每次重生的 uid。
-function vfxBossRage(mob) {
+function vfxBossRage(mob, forceRegenRage) {
     try {
         if (!mob || window.__vfxOff) return;
         if (typeof state !== 'undefined' && state.ff && !state.ffSmall) return;   // 🩹 v3.4.97 同 vfxBossEntrance：狂暴也是傷害觸發·小補跑放行
         let cfg = BOSS_ENTRANCE_FX[mob.n];
-        if (!cfg || !(Number(mob.rageHpPct) > 0)) return;
+        if (!forceRegenRage && (!cfg || !(Number(mob.rageHpPct) > 0))) return;
+        if (!cfg) cfg = { label: mob.n };
         let now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
         if (_bossRageLast.has(mob) && now - _bossRageLast.get(mob) < 1200) return;
         _bossRageLast.set(mob, now);
@@ -1710,10 +1711,20 @@ function _renderMobsImpl() {
             m.justHit = false;
             m._spellHurt = false;
 
-            // 🔥 頭目狂暴轉場：嚴格低於門檻且仍存活才啟用。丹特斯吸血回到門檻以上會解除，之後再次跌破可重新提示。
-            let _rageNow = m.curHp > 0 && typeof mobRageActive === 'function' && mobRageActive(m);
-            if (_rageNow && !m._rageFxActive) { m._rageFxActive = true; _rageTransitions.push(m); }
-            else if (!_rageNow && m._rageFxActive) m._rageFxActive = false;
+            // 🔥 頭目狂暴轉場：嚴格低於門檻且仍存活才啟用（支援既有 hit/dmg 狂暴，以及 v4.21 終局王／瘋狂席林 HP<30% 狂暴再生）。
+            let _statRageNow = m.curHp > 0 && typeof mobRageActive === 'function' && mobRageActive(m);
+            let _regenRageNow = m.curHp > 0 && typeof isBossRegenRageActive === 'function' && isBossRegenRageActive(m);
+            let _rageNow = _statRageNow || _regenRageNow;
+            if (_rageNow && !m._rageFxActive) {
+                m._rageFxActive = true;
+                m._rageTransitionIsStat = _statRageNow;
+                m._rageTransitionIsRegen = _regenRageNow;
+                _rageTransitions.push(m);
+            } else if (!_rageNow && m._rageFxActive) {
+                m._rageFxActive = false;
+                m._rageTransitionIsStat = false;
+                m._rageTransitionIsRegen = false;
+            }
 
             let _badgeTags = '';
             let _eleBadge = (_showMobEleFlag && m.e && m.e !== 'none')
@@ -1859,12 +1870,20 @@ function _renderMobsImpl() {
     }
     // 🔥 訊息與一次性爆發只在轉場發生時觸發；持續光暈由上方 mob-raging class 維持。
     for (let m of _rageTransitions) {
+        let _isStat = !!m._rageTransitionIsStat;
+        let _isRegen = !!m._rageTransitionIsRegen;
         try {
-            let hitUp = Math.max(0, Math.round(((Number(m.rageHitMult) || 1) - 1) * 100));
-            let dmgUp = Math.max(0, Math.round(((Number(m.rageDmgMult) || 1) - 1) * 100));
-            if (typeof logCombat === 'function') logCombat(`<span class="font-bold" style="color:#fecdd3;text-shadow:0 0 7px #ef4444;">【頭目狂暴】</span><span class="${getMobColor(m.lv)}">${m.n}</span> 的力量失控！命中提升 ${hitUp}%、傷害提升 ${dmgUp}%！`, 'enemy', 'enemy');
+            if (_isStat) {
+                let hitUp = Math.max(0, Math.round(((Number(m.rageHitMult) || 1) - 1) * 100));
+                let dmgUp = Math.max(0, Math.round(((Number(m.rageDmgMult) || 1) - 1) * 100));
+                if (typeof logCombat === 'function') logCombat(`<span class="font-bold" style="color:#fecdd3;text-shadow:0 0 7px #ef4444;">【頭目狂暴】</span><span class="${getMobColor(m.lv)}">${m.n}</span> 的力量失控！命中提升 ${hitUp}%、傷害提升 ${dmgUp}%！`, 'enemy', 'enemy');
+            } else if (_isRegen && !m._regenRageVfxDone) {
+                m._regenRageVfxDone = true;
+                if (typeof logCombat === 'function') logCombat(`<span class="font-bold" style="color:#fecdd3;text-shadow:0 0 7px #ef4444;">【頭目狂暴】</span><span class="${getMobColor(m.lv)}">${m.n}</span> 陷入狂暴狀態！`, 'enemy', 'enemy');
+                try { vfxBossRage(m, true); } catch(e) {}
+            }
         } catch(e) {}
-        try { vfxBossRage(m); } catch(e) {}
+        if (_isStat) { try { vfxBossRage(m); } catch(e) {} }
     }
     try { _vfxFlush(); } catch(e){}   // ✨ VFX：格子重建後生成飄動傷害數字
 }

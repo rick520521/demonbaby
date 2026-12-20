@@ -2108,6 +2108,19 @@ function egApplySquadScaling(mob) {
     if (sc.drAdd > 0) mob.dr = (mob.dr || 0) + sc.drAdd;
 }
 
+// 🛡️ v4.20 / v4.21 終局王判定單一來源（供防禦重塑與 BOSS 分階自動回血／狂暴再生共用）
+function isEndBossMob(mob) {
+    if (!mob || !mob.boss) return false;
+    return !!(
+        (typeof egIsLightDarkDragonEndBoss === 'function' && egIsLightDarkDragonEndBoss(mob)) ||
+        /^(ant_antharas|faf_fafurion|lin_lindvior|val_valakas)_mad$/.test(mob.id || '') ||
+        /^(被侵蝕的瘋狂|毀滅的闇龍・哈爾巴斯|狂亂的光龍・奧拉奇里亞)/.test(mob.n || '') ||
+        /煉獄真身|滅世真身/.test(mob.n || '') ||
+        (typeof egIsReaperBoss === 'function' && egIsReaperBoss(mob)) ||
+        (mob.domBoss && (mob.domFloor || 0) >= 8)
+    );
+}
+
 // 🛡️ v4.20 終局怪物防禦重塑（四維抗性＋雙％減傷＋硬皮 30% 底限；不動 Lv.1~54 新手地圖）
 function applyMonsterDefenseRebalance(mob, mapId) {
     if (!mob || mob._defRebalanced) return;
@@ -2118,14 +2131,8 @@ function applyMonsterDefenseRebalance(mob, mapId) {
     let isBoss = !!mob.boss;
     let isSherine = !!mob._sherine;
     let isMad = !!(mob._sherine && mob._sherineMad);
-    let isEndBoss = !!(isBoss && (
-        (typeof egIsLightDarkDragonEndBoss === 'function' && egIsLightDarkDragonEndBoss(mob)) ||
-        /^(ant_antharas|faf_fafurion|lin_lindvior|val_valakas)_mad$/.test(mob.id || '') ||
-        /^(被侵蝕的瘋狂|毀滅的闇龍・哈爾巴斯|狂亂的光龍・奧拉奇里亞)/.test(mob.n || '') ||
-        /煉獄真身|滅世真身/.test(mob.n || '') ||
-        (typeof egIsReaperBoss === 'function' && egIsReaperBoss(mob)) ||
-        (mob.domBoss && (mob.domFloor || 0) >= 8)
-    ));
+    let isEndBoss = isEndBossMob(mob);
+    mob._isEndBoss = isEndBoss;
     if (!isSherine && !isMad && !isEndBoss && lv < 55) return;   // 👶 Lv.1~54 一般地圖完全不動
     mob._defRebalanced = true;
 

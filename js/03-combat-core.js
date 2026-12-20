@@ -842,14 +842,17 @@ function tick() {
         if (typeof egProcessSpecialAndAffixesTick === 'function' && egProcessSpecialAndAffixesTick(m, i)) continue;
         // 🛡️ v5.0 吉爾塔斯反擊／血壁空間 10 秒倒數預警與到期清理（即使受控或待命皆照常倒數，讓玩家有明確反應窗口）
         if (typeof tickMobReflectWallWarn === 'function') tickMobReflectWallWarn(m);
-        // 👑 戰鬥頭目：每 5 秒恢復 HP；近 5 秒曾被物理命中回 0.5%，否則回 2.5%。
-        if (m.boss && !m.siegeEnemy && m.race !== '建築' && state.ticks % 50 === 0 && m.curHp > 0 && m.curHp < m.hp) {
-            let recentPhysicalHit = m._lastPhysicalHitTick != null && state.ticks - m._lastPhysicalHitTick <= 50;
-            let regenPct = recentPhysicalHit ? 0.005 : 0.025;
+        // 👑 v4.21 戰鬥頭目分階自動回血：每 5 秒恢復 HP（取消物理壓制判斷，純法術／自動攻擊皆同）；
+        //    回血數值與跳字保持隱藏；終局王與瘋狂席林頭目 HP < 30% 進入狂暴再生（×1.5，狂暴氣場由 renderMobs 顯示）。
+        if (m.boss && !m.siegeEnemy && !m._pvpDuelFoe && m.race !== '建築' && state.ticks % 50 === 0 && m.curHp > 0 && m.curHp < m.hp) {
+            let regenPct = (typeof getBossRegenPct === 'function') ? getBossRegenPct(m) : 0.005;
+            if (typeof isBossRegenRageActive === 'function' && isBossRegenRageActive(m)) regenPct *= 1.5;
             if (m.st && (m.st.muddywater || 0) > 0) regenPct *= 0.5;   // 🌊 污濁之水：狀態維持中頭目 HP 自然恢復量減半
             if (typeof lrMobHealMult === 'function') regenPct *= lrMobHealMult(m);   // 🔮 v6.3 治癒逆行／致命藥水：目標回復減半
-            m.curHp = Math.min(m.hp, m.curHp + Math.max(1, Math.floor(m.hp * regenPct)));
-            if (!state.ff) renderMobs();
+            if (regenPct > 0) {
+                m.curHp = Math.min(m.hp, m.curHp + Math.max(1, Math.floor(m.hp * regenPct)));
+                if (!state.ff) renderMobs();
+            }
         }
         // 常駐被動：HP 未滿 100% 時回復（依等級 15 / 40），不受異常狀態影響；間隔由 regenEvery 決定(預設10 ticks=每1秒)
         if (m.regenHp && state.ticks % (m.regenEvery || 10) === 0 && m.curHp > 0 && m.curHp < m.hp) {
@@ -2602,7 +2605,26 @@ function getPhysicalDmg(diceStr, target, wpn, arrowData, forceHeavy, forceHit, f
     return { dmg: _outDmg, hit: true, heavy: heavy, crit: isCrit, graze: graze, crush: crush, dualx2: _dualX2, ranged: isRanged };
 }
 
-// 最近一次「物理攻擊命中」時間；屬性武器仍屬物理，法術／奇古獸／DoT 不呼叫此函式。
+// 👑 v4.21 BOSS 分階自動回血比例（每 5 秒一次；取消物理壓制差異，對所有職業與自動攻擊一致）
+function getBossRegenPct(m) {
+    if (!m || !m.boss || m.siegeEnemy || m._pvpDuelFoe || m.race === '建築') return 0;
+    let isEnd = !!(m._isEndBoss || (typeof isEndBossMob === 'function' && isEndBossMob(m)));
+    if (isEnd) return 0.020;                       // 終局副本王（四大龍瘋狂／闇龍／光龍／真身／死神／支配8F+）2.0%
+    if (m._sherine && m._sherineMad) return 0.015; // 瘋狂席林 BOSS 1.5%
+    if (m._sherine) return 0.010;                  // 席林世界 BOSS 1.0%
+    let lv = Math.max(1, Number(m.lv) || 1);
+    if (lv >= 55) return 0.008;                    // 高等一般 BOSS（Lv.55+）0.8%
+    return 0.005;                                  // 新手一般 BOSS（Lv.1~54）0.5%
+}
+function isBossRegenRageEligible(m) {
+    if (!m || !m.boss || m.siegeEnemy || m._pvpDuelFoe || m.race === '建築') return false;
+    return !!(m._isEndBoss || (typeof isEndBossMob === 'function' && isEndBossMob(m)) || (m._sherine && m._sherineMad));
+}
+function isBossRegenRageActive(m) {
+    return isBossRegenRageEligible(m) && m.hp > 0 && m.curHp > 0 && m.curHp < m.hp * 0.30;
+}
+
+// 最近一次「物理攻擊命中」時間（v4.21 已取消物理壓制回血差異，保留函式相容既有呼叫）。
 function markBossPhysicalHit(m) {
     if (m && m.boss && typeof state !== 'undefined') m._lastPhysicalHitTick = state.ticks;
 }
