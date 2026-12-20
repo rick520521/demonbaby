@@ -1471,6 +1471,8 @@ body.ui-mobile.mob-bag-list #tab-items .classic-icon-box {
   background: rgba(2, 6, 23, 0.72);
   border: 1px solid rgba(71, 85, 105, 0.5);
 }
+body.ui-mobile.mob-bag-list #tab-items .classic-icon-corner-tier { font-size: 7.5px !important; padding: 0 1.5px !important; line-height: 1.15 !important; }
+body.ui-mobile.mob-bag-list #tab-items .classic-icon-corner-value { font-size: 8.5px !important; }
 body.ui-mobile.mob-bag-list #tab-weapons .classic-name-box,
 body.ui-mobile.mob-bag-list #tab-armors .classic-name-box,
 body.ui-mobile.mob-bag-list #tab-items .classic-name-box {
