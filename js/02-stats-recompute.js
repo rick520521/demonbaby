@@ -929,7 +929,7 @@ d.mr += (baseMr + bonusMr);
     if(p.buffs.sk_fencer_rage > 0) spdMult *= (1/1.12);   // ⚔️ 劍士肆虐：攻速+12%（近傷+3、近爆+8% 由 sk.d 套用）
     if(p.buffs.sk_fencer_asura > 0) d.mpR += 12;          // ⚔️ 劍士阿修羅：12 秒魔力湧現（MP恢復 +12）
     if(p.buffs.sk_fencer_espada > 0) { spdMult *= (1/1.08); d.meleeDmgPct += 12; d.dr += 5; }   // ⚔️ 劍士艾斯帕達領域：近戰傷害+12%、攻速+8%、DR+5
-    if(p.buffs.elfcookie > 0 || (_mercPots && p.cls === 'elf')) spdMult *= (1/1.25); // 精靈餅乾：攻速+25%（全職業平衡：原+15%→+25%）；妖精傭兵常駐
+    if(p.buffs.elfcookie > 0 || (_mercPots && p.cls === 'elf')) spdMult *= (1/1.15); // 精靈餅乾：攻速+15%（v4.31 對齊巴哈經典妖精二段倍率 ×1.15）；妖精傭兵常駐
     if(p.buffs.sk_dark_walkhaste > 0) spdMult *= (1/1.25); // 🔧 行走加速：攻速+25%（全職業平衡：原+15%→+25%，改善非劇毒黑妖出手節奏）
     if(p.buffs.sk_elf_winddash > 0) { spdMult *= (1/1.15); d.er += 15; }   // 🌪️ 風之疾走（風妖平衡）：攻速+15%、ER+15
     if(p.buffs.sk_elf_stormshot > 0) { spdMult *= (1/1.20); d.rangedCrit += 10; d.rangedCritDmg += 50; }   // 🌪️ 暴風神射（風妖平衡）：遠距攻速+20%、遠爆率+10%、遠爆傷+50%
@@ -1702,26 +1702,26 @@ const POLY_TIERS = [
         { n:"賽尼斯", lv:50, atk:16, atkApm:90, wlk:18, cast:600/84, castApm:84, stun:6 },
         { n:"黑長者", lv:50, atk:18, atkApm:80, wlk:16, cast:8, stun:6 },
         { n:"克特", lv:51, atk:16, wlk:16, cast:9, stun:5 },
-        { n:"死亡騎士", lv:52, atk:15, wlk:16, cast:10, stun:5 },
+        { n:"死亡騎士", lv:52, atk:1440/85, atkApm:85, wlk:16, cast:10, stun:5 },   // v4.31 對齊實測（勇綠 ≈150 APM）
         { n:"巴列斯", lv:53, atk:1440/88, atkApm:88, wlk:12, cast:10, stun:5 },
         { n:"艾莉絲", lv:55, atk:16, wlk:16, cast:9, stun:5 },
         { n:"炎魔", lv:56, atk:17, wlk:18, cast:9, stun:3 },
         { n:"吸血鬼", lv:56, atk:16, atkApm:90, wlk:24, cast:10, stun:6 },
         { n:"黑暗巡守", lv:57, atk:19, wlk:16, cast:12, stun:5 },
-        { n:"黑暗騎士", lv:58, atk:14, wlk:16, cast:15, stun:5 },
+        { n:"黑暗騎士", lv:58, atk:1440/88.5, atkApm:88.5, wlk:16, cast:15, stun:5 },   // v4.31 對齊實測（勇綠 ≈156.6 APM）
         { n:"黑暗法師", lv:58, atk:17, wlk:16, cast:9, stun:6 },
         { n:"銀光巡守", lv:59, atk:19, wlk:16, cast:11, stun:5 },
     ]},
     { min:60, max:69, color:"text-yellow-400", forms:[
-        { n:"銀光騎士", lv:60, atk:14, wlk:16, cast:15, stun:5 },
+        { n:"銀光騎士", lv:60, atk:1440/88.5, atkApm:88.5, wlk:16, cast:15, stun:5 },   // v4.31 同黑騎系對齊實測
         { n:"騎士范德", lv:60, atk:16, wlk:16, cast:9, stun:5 },
         { n:"銀光法師", lv:60, atk:17, wlk:16, cast:9, stun:6 },
         { n:"惡魔", lv:61, atk:18, wlk:16, cast:9, stun:4 },
         { n:"黃金巡守", lv:61, apm:{ '弓':80, '十字弓':80, '單手劍':80 }, wlk:16, cast:11, stun:5 },   // 🏹 v3.5.9 用戶指定弓箭間隔 0.75s（APM 80·原 atk:19=0.79）
-        { n:"黃金騎士", lv:62, atk:14, wlk:16, cast:15, stun:4 },
+        { n:"黃金騎士", lv:62, atk:1440/88.5, atkApm:88.5, wlk:16, cast:15, stun:4 },   // v4.31 同黑騎系對齊實測
         { n:"黃金法師", lv:62, atk:17, wlk:16, cast:9, stun:6 },
         { n:"白金巡守", lv:63, apm:{ '弓':82, '十字弓':82, '單手劍':82 }, wlk:16, cast:10, stun:5 },   // 🏹 v3.5.9 用戶指定弓箭間隔 0.73s（APM 82·原 atk:19=0.79）
-        { n:"白金騎士", lv:64, atk:14, wlk:16, cast:15, stun:4 },
+        { n:"白金騎士", lv:64, atk:1440/88.5, atkApm:88.5, wlk:16, cast:15, stun:4 },   // v4.31 同黑騎系對齊實測
         { n:"白金法師", lv:64, atk:17, wlk:16, cast:9, stun:5 },
     ]},
     { min:70, max:9999, color:"text-yellow-400", forms:[
@@ -1736,7 +1736,7 @@ const POLY_TIERS = [
 // 外觀保留職業動態，只依 CSV 覆蓋當前職業性別＋武器的攻擊／硬直及兩種施法速度。
 const SHANNA_FORM = {
     n: "夏納", lv: 52, shanna: true, controlOnly: true, keepClassAppearance: true,
-    wlk: 16, castApm: 80, supportCastApm: 72, c: "text-yellow-400"
+    wlk: 16, castApm: 60, supportCastApm: 54, c: "text-yellow-400"   // v4.31 修回巴哈 snA=6443 未喝水基準（原 80/72 為綠水後數值）
 };
 // 🧝 v3.5.21 Lv85 真夏納：僅由變形控制戒指指定（同夏納），但有 16 職業性別「專屬變身動態」（assets/classanim/真夏納<avatar>·js/09 classMorph 走職業式管線·逐武器動作變體）。
 // 速度依用戶 CSV：攻擊 APM 逐武器查表（TRUE_SHANNA_APM·可用武器家族形狀與夏納 profile 一致）、自動施法 85／輔助施法 75 次/分、
@@ -1747,12 +1747,12 @@ const TRUE_SHANNA_FORM = {
 };
 const CONTROL_ONLY_POLY_FORMS = [SHANNA_FORM, TRUE_SHANNA_FORM];
 const SHANNA_APM_PROFILES = {
-    full:   { '單手劍':96, '單手鈍器':84, '雙手鈍器':84, '弓':75, '十字弓':75, '單手矛':90, '雙手矛':90, '魔杖':96, '匕首':102, '雙手劍':84 },
-    six:    { '單手劍':96, '單手鈍器':84, '雙手鈍器':84, '弓':75, '十字弓':75, '單手矛':90, '雙手矛':90, '魔杖':96, '匕首':102 },
-    dark:   { '單手劍':96, '單手鈍器':84, '雙手鈍器':84, '弓':75, '十字弓':75, '匕首':102, '雙刀':96, '鋼爪':96 },
-    dragon: { '單手劍':96, '單手鈍器':84, '雙手鈍器':84, '單手矛':90, '雙手矛':90, '雙手劍':84, '鎖鏈劍':87 },
-    illu:   { '單手鈍器':84, '雙手鈍器':84, '弓':75, '十字弓':75, '魔杖':96, '奇古獸':96 },
-    warrior:{ '單手鈍器':84, '雙手鈍器':84, '單手矛':90, '雙手矛':90, '雙手劍':84, '雙斧':96 }
+    full:   { '單手劍':74, '單手鈍器':64, '雙手鈍器':64, '弓':61, '十字弓':61, '單手矛':69, '雙手矛':69, '魔杖':74, '匕首':77, '雙手劍':64 },
+    six:    { '單手劍':74, '單手鈍器':64, '雙手鈍器':64, '弓':61, '十字弓':61, '單手矛':69, '雙手矛':69, '魔杖':74, '匕首':77 },
+    dark:   { '單手劍':74, '單手鈍器':64, '雙手鈍器':64, '弓':61, '十字弓':61, '匕首':77, '雙刀':74, '鋼爪':74 },
+    dragon: { '單手劍':74, '單手鈍器':64, '雙手鈍器':64, '單手矛':69, '雙手矛':69, '雙手劍':64, '鎖鏈劍':65 },
+    illu:   { '單手鈍器':64, '雙手鈍器':64, '弓':61, '十字弓':61, '魔杖':74, '奇古獸':74 },
+    warrior:{ '單手鈍器':64, '雙手鈍器':64, '單手矛':69, '雙手矛':69, '雙手劍':64, '雙斧':74 }
 };
 const SHANNA_PROFILE_BY_AVATAR = {
     '王子':'full', '公主':'full', '男騎士':'full', '女騎士':'full',
@@ -1863,7 +1863,7 @@ function makePolyState(form, color) { return Object.assign({ c: color }, form); 
 // 🗼 套裝專屬變身（不進入隨機變形池）：死亡騎士套裝→真‧死亡騎士、克特套裝→真‧克特、惡魔套裝→惡魔
 // 🗼 v3.0.28 套裝變身改「速度覆蓋＋保留傷害加成」：套用對應速度型變身的速度（atk/wlk/cast/stun），並保留原本傷害/命中提升（ed/eh/rd/rh/mgd 等）。舊 spd% 由速度覆蓋取代故移除。
 const SET_POLY_FORMS = {
-    dk:      { n: "真‧死亡騎士", ed: 6, eh: 6,                     atk: 15, wlk: 16, cast: 10, stun: 5, c: "text-yellow-400" },   // 速度＝死亡騎士（施法/硬直真值）
+    dk:      { n: "真‧死亡騎士", ed: 6, eh: 6,                     atk: 1440/85, atkApm: 85, wlk: 16, cast: 10, stun: 5, c: "text-yellow-400" },   // v4.31 速度＝死亡騎士（對齊勇綠 ≈150 APM）
     kurt:    { n: "真‧克特",     ed: 4, eh: 8,                     atk: 16, wlk: 16, cast: 9,  stun: 5, c: "text-yellow-400" },   // 速度＝克特（＝騎士范德·硬直真值/施法估）
     demon:   { n: "惡魔", ed: 4, eh: 4, mgd: 3, sp: 3, mpr: 3,     atk: 18, wlk: 16, cast: 9, stun: 4, c: "text-red-400" },      // 速度＝惡魔
     darkelf: { n: "高等黑暗精靈", rd: 5, rh: 5,                    atk: 19, wlk: 16, cast: 10, stun: 5, c: "text-violet-300" }     // 速度＝黑暗精靈
