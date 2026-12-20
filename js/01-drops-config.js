@@ -2891,7 +2891,7 @@ const BOSS_RELIC_POWERS = {
         power: {
             key: 'shadow_blade',
             name: '秘法劍影',
-            desc: '無視50%硬皮；單手劍【劍氣連斬】觸發率提升至50%，發動時回復3%最大HP/MP並施加3秒【暗影易傷】（受物理傷害+20%）。'
+            desc: '無視50%硬皮；劍士單手劍【劍氣連斬】觸發率提升至50%，發動時回復3%最大HP/MP並施加3秒【暗影易傷】（受物理傷害+20%）。'
         }
     },
     relic_echo_de_elder_taimas: {

@@ -1035,8 +1035,9 @@ function playerAttack() {
             logCombat(`<span class="font-bold" style="color:#f87171;">【${wpn.n}】</span><span class="${getMobColor(target.lv)}">${target.n}</span> 陷入創傷！（受物理傷害 +${(_tp.dmg || 5) * target._trauma.s}·${_tp.dur || 6} 秒·${target._trauma.s} 層）`, 'player-special');
         }
         if (target.curHp > 0 && typeof relicCharmOnHit === 'function' && relicCharmOnHit(target)) return;
-        // 🗡️ 單手劍內建特性【劍氣連斬】：命中(非擦傷) 25%（秘法劍影 50%）機率追加一道 75% 必中無視硬皮斬擊
-        if (target.curHp > 0 && !result.graze && !result.ranged && !player.classicMode && wpn && getWeaponTags(player.eq.wpn.id).includes('單手劍') && Math.random() < ((wpn.bossLegendPower && wpn.bossLegendPower.key === 'shadow_blade') ? 0.50 : 0.25)) {
+        // 🗡️ v4.30 劍士限定單手劍特性【劍氣連斬】：命中(非擦傷) 25%（秘法劍影 50%，並預留 bladeWaveRateBonus 供未來技能提升發動率）機率追加一道 75% 必中無視硬皮斬擊
+        let _bladeWaveRate = Math.min(1, (((wpn && wpn.bossLegendPower && wpn.bossLegendPower.key === 'shadow_blade') ? 0.50 : 0.25) + ((player.d && Number(player.d.bladeWaveRateBonus)) || 0)));
+        if (target.curHp > 0 && !result.graze && !result.ranged && !player.classicMode && player.cls === 'fencer' && wpn && getWeaponTags(player.eq.wpn.id).includes('單手劍') && Math.random() < _bladeWaveRate) {
             let _swEcho = Math.max(1, Math.floor((result.dmg + Math.floor(_mainHardSkin * 0.5)) * 0.75));
             target.curHp -= _swEcho;
             if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(target, _swEcho, 'melee');

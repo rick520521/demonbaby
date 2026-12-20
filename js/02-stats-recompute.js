@@ -941,7 +941,7 @@ d.mr += (baseMr + bonusMr);
     { let _aw = p.eq.wpn ? getWeaponTags(p.eq.wpn.id) : []; let _ow = p.eq.offwpn ? getWeaponTags(p.eq.offwpn.id) : []; if(p.mastery === 'k_giantaxe' && (_aw.includes('雙手鈍器') || _ow.includes('雙手鈍器'))) spdMult *= (1/1.3); else if(p.mastery === 'k_dualaxe' && _aw.includes('單手鈍器') && p.eq.offwpn && _ow.includes('單手鈍器')) spdMult *= (1/1.3); }   // ⚔️ 巨斧精通(主手或副手任一持雙手鈍器·符合「持雙手鈍器+30%」描述·含混裝)／雙斧精通(主副手皆單手鈍器)：攻速+30%
     { let _rw = p.eq.wpn ? getWeaponTags(p.eq.wpn.id) : []; if(p.mastery === 'k_royal_sword' && (_rw.includes('單手劍') || _rw.includes('雙手劍'))) { spdMult *= (1/1.5); d.meleeCrit += 12; d.meleeCritDmg += 40; } }   // 👑 劍術精通：裝單手劍／雙手劍攻速+50%、近爆率+12%、近爆傷+40%
     { let _fw = p.eq.wpn ? getWeaponTags(p.eq.wpn.id) : []; if(p.mastery === 'f_blade' && _fw.includes('單手劍')) { spdMult *= (1/1.22); d.meleeCrit += 10; d.meleeCritDmg += 35; } }   // ⚔️ 劍影精通：持單手劍攻速+22%、近爆率+10%、近爆傷+35%
-    { let _sw1 = p.eq.wpn ? getWeaponTags(p.eq.wpn.id) : []; if(!p.classicMode && _sw1.includes('單手劍')) { spdMult *= (1/1.15); d.extraHit += 5; } }   // 🗡️ 全職業平衡：單手劍內建輕巧特性（攻速+15%、額外命中+5）
+    // 🗡️ v4.30 移除非經典單手劍內建攻速+15%／額外命中+5（對齊各職業基礎攻速表，避免勇綠疊加過快）
     { let _iw = p.eq.wpn ? DB.items[p.eq.wpn.id] : null; if(p.cls === 'illusion' && _iw && !_iw.isBow && ((p.mastery === 'i_qigu' && _iw.qigu) || (p.mastery === 'i_magicsword' && !_iw.qigu && !isWandWeapon(_iw)))) spdMult *= (1/1.3); }   // 🔮 奇古獸精通(裝奇古獸)／魔劍精通(裝非奇古獸·排除魔杖)：攻速+30%
     // 🏺 v3.6.44 魔力凝聚的法陣（長靴·statArray）：每 5 體質→攻速 +1%、每 5 敏捷→近傷 +1、每 5 力量→遠傷 +1（用最終六維·置於攻速%消費前）
     if (p.eq.boots && (DB.items[p.eq.boots.id] || {}).statArray) { d.atkSpdPct += statArrayBonus(d.con); d.meleeDmg += statArrayBonus(d.dex); d.rangedDmg += statArrayBonus(d.str); }
