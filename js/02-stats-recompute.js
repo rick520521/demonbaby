@@ -1230,6 +1230,12 @@ d.mr += (baseMr + bonusMr);
         if ((p._eyeFigureInsightUntil || 0) > state.ticks) {
             d.meleeCrit += 100; d.rangedCrit += 100; d.magicCrit += 100;
         }
+        if ((p._eyeBlackWardUntil || 0) > state.ticks) {
+            d.mr += 15; d.dr += 4;   // 🌑 黑龍之魔眼【闇龍庇護】：5 秒 MR +15、減傷 +4（承受傷害 -12% 於下方乘算）
+        }
+        if ((p._eyeLightJudgmentUntil || 0) > state.ticks) {
+            d.immStone = true; d.immPoison = true; d.immSilence = true;   // ✨ 光龍之魔眼【聖光裁決】：3 秒免疫負面狀態
+        }
         if ((p._lindviorArmorUntil || 0) > state.ticks) {
             spdMult *= (1 / 1.15);
             d.er += 8;
@@ -1436,12 +1442,14 @@ function bossRelicDmgTakenMult(p) {
     if (hasBossPower(p, 'heruby_grimoire') && typeof state !== 'undefined' && state && (p._herubyWardUntil || 0) > state.ticks) {
         m *= 0.85;   // 軍王結界：受擊後 4 秒減傷 15%
     }
-    // 🐉 v3.9 魔眼常駐／觸發減傷（生命之魔眼常駐 -10%、誕生庇護 5 秒 -10%）
+    // 🐉 v3.9 魔眼常駐／觸發減傷（絕對本源 -15% 覆蓋生命本源 -10%、誕生庇護 5 秒 -10%、闇龍庇護 5 秒 -12%）
     {
         let _eyeD = (p.eq && p.eq.eye) ? DB.items[p.eq.eye.id] : null;
-        if (_eyeD && _eyeD.eyeLife) m *= 0.90;
+        if (_eyeD && _eyeD.eyeAbsolute) m *= 0.85;
+        else if (_eyeD && _eyeD.eyeLife) m *= 0.90;
         let _t2 = (typeof state !== 'undefined' && state) ? state.ticks : 0;
         if ((p._eyeBirthWardUntil || 0) > _t2) m *= 0.90;
+        if ((p._eyeBlackWardUntil || 0) > _t2) m *= 0.88;
         if ((p._einhasadWardUntil || 0) > _t2) m *= 0.85;   // 🌟 殷海薩的聖光【聖光裁決】：3 秒聖盾減傷 15%
         // 🌑✨ v3.9.5 闇龍神話甲／光龍覺醒防禦臂章／貝希摩斯七階娃娃 承受傷害減免
         let _hArm = (p.eq && p.eq.armor) ? DB.items[p.eq.armor.id] : null;
@@ -1514,8 +1522,10 @@ function bossRelicAllDmgMult(p, target, isMagic) {
         if (isMagic && (p._aurakiaMagicUntil || 0) > _t) mult *= 1.10;                // 光龍覺醒魔法臂章【啟迪】：4 秒魔傷 +10%
         if (target && (target._halpasOppressUntil || 0) > _t) mult *= 1.12;           // 闇龍覺醒圖騰【闇龍威壓】：震懾目標 5 秒全傷 +12%
         let _eyeD = (p.eq && p.eq.eye) ? DB.items[p.eq.eye.id] : null;
-        if (_eyeD && _eyeD.eyeLife) mult *= 1.15;
+        if (_eyeD && _eyeD.eyeAbsolute) mult *= 1.20;
+        else if (_eyeD && _eyeD.eyeLife) mult *= 1.15;
         if ((p._eyeFigureInsightUntil || 0) > _t) mult *= 1.15;
+        if ((p._eyeLightJudgmentUntil || 0) > _t) mult *= 1.18;
         // 🗼 v4.0 支配之塔神話飾品／娃娃／套裝／傲慢破甲 全傷害與頭目傷害乘算
         let _domAllPct = 0, _domBossPct = 0;
         if (p.eq) {

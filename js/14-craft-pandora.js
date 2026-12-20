@@ -417,6 +417,7 @@ const CRAFT_RECIPES = {
         { result: 'acc_birth_dragon_eye', req: [{ id: 'acc_earth_dragon_eye', cnt: 1 }, { id: 'acc_water_dragon_eye', cnt: 1 }, { id: 'gold', cnt: 3000000 }] },
         { result: 'acc_figure_dragon_eye', req: [{ id: 'acc_wind_dragon_eye', cnt: 1 }, { id: 'acc_fire_dragon_eye', cnt: 1 }, { id: 'gold', cnt: 3000000 }] },
         { result: 'acc_life_dragon_eye', req: [{ id: 'acc_birth_dragon_eye', cnt: 1 }, { id: 'acc_figure_dragon_eye', cnt: 1 }, { id: 'item_dragon_heart', cnt: 3 }, { id: 'mat_antharas_heart', cnt: 1 }, { id: 'mat_fafurion_heart', cnt: 1 }, { id: 'mat_lindvior_heart', cnt: 1 }, { id: 'mat_valakas_heart', cnt: 1 }, { id: 'gold', cnt: 10000000 }] },
+        { result: 'acc_absolute_dragon_eye', req: [{ id: 'acc_life_dragon_eye', cnt: 1 }, { id: 'acc_black_dragon_eye', cnt: 1 }, { id: 'acc_light_dragon_eye', cnt: 1 }, { id: 'mat_halpas_heart', cnt: 1 }, { id: 'mat_aurakia_soul', cnt: 1 }, { id: 'gold', cnt: 30000000 }] },
         { result: 'arm_ancient_dragonscale_earth', req: [{ id: 'arm_81', cnt: 1 }, { id: 'mat_blackmithril_plate', cnt: 3 }, { id: 'new_item_152', cnt: 30 }, { id: 'mat_golem_heart', cnt: 5 }, { id: 'gold', cnt: 500000 }] },
         { result: 'arm_ancient_dragonscale_water', req: [{ id: 'arm_80', cnt: 1 }, { id: 'mat_blackmithril_plate', cnt: 3 }, { id: 'new_item_155', cnt: 30 }, { id: 'mat_icequeen_heart', cnt: 5 }, { id: 'gold', cnt: 500000 }] },
         { result: 'arm_ancient_dragonscale_fire', req: [{ id: 'arm_82', cnt: 1 }, { id: 'mat_blackmithril_plate', cnt: 3 }, { id: 'new_item_158', cnt: 30 }, { id: 'new_phoenix_heart', cnt: 5 }, { id: 'gold', cnt: 500000 }] },
@@ -459,7 +460,10 @@ const CRAFT_RECIPES = {
         // 5. 哈爾巴斯神話三甲（anyOf 合併：任一對應四龍傳奇盔甲皆可作為基底升階，介面每件僅列 1 筆不重複）
         { result: 'arm_halpas_power',   req: [{ anyOf: ['arm_antharas_power', 'arm_fafurion_power', 'arm_lindvior_power', 'arm_valakas_power'], label: '任一四龍的力量', cnt: 1 }, { id: 'mat_halpas_heart', cnt: 2 }, { id: 'mat_halpas_scale', cnt: 25 }, { id: 'mat_halpas_claw', cnt: 8 }, { id: 'mat_blackmithril_plate', cnt: 10 }, { id: 'gold', cnt: 12000000 }] },
         { result: 'arm_halpas_majesty', req: [{ anyOf: ['arm_antharas_spring', 'arm_fafurion_spring', 'arm_lindvior_spring', 'arm_valakas_spring', 'arm_antharas_majesty', 'arm_fafurion_majesty', 'arm_lindvior_majesty', 'arm_valakas_majesty'], label: '任一四龍的泉源／霸氣', cnt: 1 }, { id: 'mat_halpas_heart', cnt: 2 }, { id: 'mat_halpas_scale', cnt: 25 }, { id: 'mat_halpas_claw', cnt: 8 }, { id: 'mat_blackmithril_plate', cnt: 10 }, { id: 'gold', cnt: 12000000 }] },
-        { result: 'arm_halpas_charm',   req: [{ anyOf: ['arm_antharas_charm', 'arm_fafurion_charm', 'arm_lindvior_charm', 'arm_valakas_charm'], label: '任一四龍的魅惑', cnt: 1 }, { id: 'mat_halpas_heart', cnt: 2 }, { id: 'mat_halpas_scale', cnt: 25 }, { id: 'mat_halpas_claw', cnt: 8 }, { id: 'mat_blackmithril_plate', cnt: 10 }, { id: 'gold', cnt: 12000000 }] }
+        { result: 'arm_halpas_charm',   req: [{ anyOf: ['arm_antharas_charm', 'arm_fafurion_charm', 'arm_lindvior_charm', 'arm_valakas_charm'], label: '任一四龍的魅惑', cnt: 1 }, { id: 'mat_halpas_heart', cnt: 2 }, { id: 'mat_halpas_scale', cnt: 25 }, { id: 'mat_halpas_claw', cnt: 8 }, { id: 'mat_blackmithril_plate', cnt: 10 }, { id: 'gold', cnt: 12000000 }] },
+        // 6. 闇龍／光龍神話魔眼（副本 BOSS 專屬材料直接鍛造）
+        { result: 'acc_black_dragon_eye', req: [{ id: 'mat_halpas_heart', cnt: 2 }, { id: 'mat_halpas_obsession', cnt: 5 }, { id: 'mat_halpas_badge', cnt: 3 }, { id: 'mat_halpas_scale', cnt: 20 }, { id: 'gold', cnt: 10000000 }] },
+        { result: 'acc_light_dragon_eye', req: [{ id: 'mat_aurakia_soul', cnt: 2 }, { id: 'item_aurakia_reward', cnt: 5 }, { id: 'mat_aurakia_badge', cnt: 3 }, { id: 'mat_aurakia_scale', cnt: 20 }, { id: 'gold', cnt: 10000000 }] }
     ],
     // 🐉 貝希摩斯・皮爾：破滅者鎖鏈劍 ＋ 古代臂甲（×2，自客盧亞移交）
     'npc_pir': [

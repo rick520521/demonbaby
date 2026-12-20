@@ -1787,7 +1787,10 @@ function buildItemDescHTML(item) {
             if (d.eyeFire)    _ep.push('暈眩/燃燒解控＋10分免疫(全爆+' + ((d.eyeFigure || d.eyeLife) ? 10 : 8) + '%/傷+8/魔攻+4)');
             if (d.eyeBirth)   _ep.push('【誕生庇護】受擊15%回5%HP＋5秒減傷10%');
             if (d.eyeFigure)  _ep.push('【形象洞察】攻擊/施法15%獲3秒必爆＋全傷+15%');
-            if (d.eyeLife)    _ep.push('【生命本源】常駐全傷害 +15%、承受傷害 -10%');
+            if (d.eyeLife && !d.eyeAbsolute) _ep.push('【生命本源】常駐全傷害 +15%、承受傷害 -10%');
+            if (d.eyeBlack)   _ep.push('【闇龍庇護】受擊15%獲5秒減傷12%/MR+15/DR+4');
+            if (d.eyeLight)   _ep.push('【聖光裁決】攻擊/施法15%淨化並獲3秒全傷+18%/免異常');
+            if (d.eyeAbsolute) _ep.push('【絕對本源】常駐全傷害 +20%、承受傷害 -15%');
             if (_ep.length) desc += `<br><span class="text-amber-300 font-bold">👁️ 魔眼威能：</span><span class="text-amber-100">${_ep.join('；')}</span>`;
         }
     }

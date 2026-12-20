@@ -256,6 +256,17 @@ function _bossRelicArmorOnAttack(target, dmg, isMagic, isMeleeBasic) {
         calcStats();
         logCombat(`<span class="font-bold" style="color:#f43f5e;text-shadow:0 0 6px #9f1239;">👁️【${_drEye.n}・形象洞察】</span>看破敵人破綻！3 秒內全傷害必定爆擊且最終傷害 +15%！`, 'player-special');
     }
+    // ✨ v4.18x 光龍／絕對的魔眼【聖光裁決】：攻擊或施法 15% 機率淨化並獲得 3 秒最終傷害 +18%、免疫負面狀態（CD 12 秒）
+    if (_drEye && _drEye.eyeLight && state.ticks >= (player._eyeLightCdUntil || 0) && Math.random() < 0.15) {
+        player._eyeLightCdUntil = state.ticks + 120;
+        player._eyeLightJudgmentUntil = state.ticks + 30;
+        if (player.statuses) {
+            ['stun','silence','freeze','stone','paralyze','poison','burn','scald'].forEach(k => { if (player.statuses[k]) player.statuses[k] = 0; });
+            player.statuses.burnDmg = 0; player.statuses.scaldDmg = 0;
+        }
+        calcStats();
+        logCombat(`<span class="font-bold" style="color:#fde68a;text-shadow:0 0 6px #ca8a04;">✨【${_drEye.n}・聖光裁決】</span>聖輝淨化全身負面狀態！3 秒內最終傷害 +18% 且免疫控制與異常！`, 'player-special');
+    }
     // 🌑 v3.9.5 哈爾巴斯的霸氣【掠影】：攻擊 25% 獲得 4 秒攻速 +20%、近/遠必爆與 ER +10（CD 5 秒，與受擊共用）
     if (_drArm && _drArm.halpasArmorEff === 'majesty' && state.ticks >= (player._halpasMajestyCd || 0) && Math.random() < 0.25) {
         player._halpasMajestyCd = state.ticks + 50;
@@ -521,6 +532,13 @@ function _bossRelicArmorOnHurt(mob, dmg, isPhysical) {
         let _bh = Math.max(1, Math.floor((player.mhp || 1) * 0.05));
         player.hp = Math.min(player.mhp, player.hp + _bh);
         logCombat(`<span class="font-bold" style="color:#c084fc;text-shadow:0 0 6px #6b21a8;">👁️【${_drEyeH.n}・誕生庇護】</span>回復 ${_bh} HP，並張開 5 秒承受傷害 -10% 護盾！`, 'heal');
+    }
+    // 🌑 v4.18x 黑龍／絕對的魔眼【闇龍庇護】：受擊 15% 機率展開 5 秒承受傷害 -12%、MR +15、減傷 +4（CD 12 秒）
+    if (_drEyeH && _drEyeH.eyeBlack && player.hp > 0 && state.ticks >= (player._eyeBlackCdUntil || 0) && Math.random() < 0.15) {
+        player._eyeBlackCdUntil = state.ticks + 120;
+        player._eyeBlackWardUntil = state.ticks + 50;
+        calcStats();
+        logCombat(`<span class="font-bold" style="color:#a78bfa;text-shadow:0 0 6px #4c1d95;">🌑【${_drEyeH.n}・闇龍庇護】</span>闇龍之翼護體！5 秒內承受傷害 -12%、MR +15、減傷 +4！`, 'player-special');
     }
     // 🌑 v3.9.5 哈爾巴斯三甲受擊特效（力量霸體／霸氣掠影／魅惑深淵·CD 5 秒）
     if (_drArmH && _drArmH.halpasArmorEff === 'power' && player.hp > 0 && state.ticks >= (player._halpasPowerCd || 0) && Math.random() < 0.25) {

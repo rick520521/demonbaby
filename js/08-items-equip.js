@@ -2112,7 +2112,8 @@ function renderStatusIconBar() {
     {
         let _nowT = (typeof state !== 'undefined' && state) ? (state.ticks || 0) : 0;
         let _eyeD = (player.eq && player.eq.eye) ? DB.items[player.eq.eye.id] : null;
-        if (_eyeD && _eyeD.eyeLife) add('生命本源', 0, '生命之魔眼：生命本源（常駐 最終傷害+15%、承受傷害-10%）', '生命本源', false, 'png', true);
+        if (_eyeD && _eyeD.eyeAbsolute) add('絕對本源', 0, '絕對的魔眼：絕對本源（常駐 最終傷害+20%、承受傷害-15%）', '絕對本源', false, 'png', true);
+        else if (_eyeD && _eyeD.eyeLife) add('生命本源', 0, '生命之魔眼：生命本源（常駐 最終傷害+15%、承受傷害-10%）', '生命本源', false, 'png', true);
         if ((player._eyePetrifyUntil || 0) > _nowT) {
             let _eb = (_eyeD && (_eyeD.eyeBirth || _eyeD.eyeLife)) ? 6 : 5;
             add('地龍之魔眼', (player._eyePetrifyUntil - _nowT) / 10, `地龍之魔眼（免疫石化、額傷/額命/ER +${_eb}）`, '地龍之魔眼', false, 'png', true);
@@ -2131,6 +2132,8 @@ function renderStatusIconBar() {
         }
         if ((player._eyeBirthWardUntil || 0) > _nowT) add('誕生庇護', (player._eyeBirthWardUntil - _nowT) / 10, '誕生庇護（承受傷害 -10%）', '誕生庇護', false, 'png', true);
         if ((player._eyeFigureInsightUntil || 0) > _nowT) add('形象洞察', (player._eyeFigureInsightUntil - _nowT) / 10, '形象洞察（全傷害必爆、最終傷害 +15%）', '形象洞察', false, 'png', true);
+        if ((player._eyeBlackWardUntil || 0) > _nowT) add('闇龍庇護', (player._eyeBlackWardUntil - _nowT) / 10, '闇龍庇護（承受傷害 -12%、MR +15、減傷 +4）', '闇龍庇護', false, 'png', true);
+        if ((player._eyeLightJudgmentUntil || 0) > _nowT) add('聖光裁決', (player._eyeLightJudgmentUntil - _nowT) / 10, '聖光裁決（最終傷害 +18%、免疫負面狀態）', '聖光裁決', false, 'png', true);
         if ((player._lindviorArmorUntil || 0) > _nowT) add('疾風湧動', (player._lindviorArmorUntil - _nowT) / 10, '風龍加護：疾風湧動（攻速 +15%、ER +8）', '疾風湧動', false, 'png', true);
         // 🌑✨ v5.8 闇龍／光龍裝備短時觸發增益（皆採原廠 Icon.pak 44×44 PNG）
         if ((player._halpasMajestyUntil || 0) > _nowT) add('闇龍掠影', (player._halpasMajestyUntil - _nowT) / 10, '哈爾巴斯的霸氣：闇龍掠影（攻速 +20%、近／遠必爆、ER +10）', '闇龍掠影', false, 'png', true);
@@ -2212,13 +2215,16 @@ function renderStatusEffects() {
     if (!_skipIconized) {
         let _nt2 = (typeof state !== 'undefined' && state) ? (state.ticks || 0) : 0;
         let _ed2 = (player.eq && player.eq.eye) ? DB.items[player.eq.eye.id] : null;
-        if (_ed2 && _ed2.eyeLife) buffs.push('<span class="text-amber-300 font-bold">生命本源</span>');
+        if (_ed2 && _ed2.eyeAbsolute) buffs.push('<span class="text-fuchsia-300 font-bold">絕對本源</span>');
+        else if (_ed2 && _ed2.eyeLife) buffs.push('<span class="text-amber-300 font-bold">生命本源</span>');
         if ((player._eyePetrifyUntil || 0) > _nt2) buffs.push('<span class="text-amber-300 font-bold">地龍魔眼</span>');
         if ((player._eyeWaterUntil || 0) > _nt2) buffs.push('<span class="text-sky-300 font-bold">水龍魔眼</span>');
         if ((player._eyeWindUntil || 0) > _nt2) buffs.push('<span class="text-emerald-300 font-bold">風龍魔眼</span>');
         if ((player._eyeFireUntil || 0) > _nt2) buffs.push('<span class="text-rose-300 font-bold">火龍魔眼</span>');
         if ((player._eyeBirthWardUntil || 0) > _nt2) buffs.push('<span class="text-purple-300 font-bold">誕生庇護</span>');
         if ((player._eyeFigureInsightUntil || 0) > _nt2) buffs.push('<span class="text-rose-300 font-bold">形象洞察</span>');
+        if ((player._eyeBlackWardUntil || 0) > _nt2) buffs.push('<span class="text-violet-300 font-bold">闇龍庇護</span>');
+        if ((player._eyeLightJudgmentUntil || 0) > _nt2) buffs.push('<span class="text-yellow-200 font-bold">聖光裁決</span>');
         if ((player._lindviorArmorUntil || 0) > _nt2) buffs.push('<span class="text-emerald-300 font-bold">疾風湧動</span>');
         if ((player._halpasMajestyUntil || 0) > _nt2) buffs.push('<span class="text-fuchsia-300 font-bold">闇龍掠影</span>');
         if ((player._halpasCharmWardUntil || 0) > _nt2) buffs.push('<span class="text-purple-300 font-bold">深淵闇界</span>');
