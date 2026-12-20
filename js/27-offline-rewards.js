@@ -1,6 +1,6 @@
 // ===== 真正離線收益（獨立於戰鬥 tick，不補幀、不模擬戰鬥）=====
 // 公式：同地圖最近實戰每分鐘產出 × 可結算分鐘 × 70%。
-// 最短離線 1 分鐘、最多結算 48 小時；依實戰怪物組成抽取一般掉落、卡片與已證明可擊敗的隨機頭目。
+// 最短離線 1 分鐘、最多結算 72 小時（3 天）；依實戰怪物組成抽取一般掉落、卡片與已證明可擊敗的隨機頭目。
 // PVP、任務專用品與活動事件不做離線抽取，避免事件重複觸發。
 // 混合制：「真正關閉網頁後重開」走 70% 離線收益；切分頁、縮小與 bfcache 還原由 gameLoop 逐 tick 真實補跑。
 // 若玩家在背景中直接關頁，關頁前的背景時間另存並於下次載入批次結算，離線收益只從真正關頁時刻開始。
@@ -9,7 +9,7 @@
 
     const OFFLINE_VERSION = 6;
     const OFFLINE_MIN_MS = 10000; // 10秒即可結算
-    const OFFLINE_MAX_MS = 48 * 60 * 60 * 1000;
+    const OFFLINE_MAX_MS = 72 * 60 * 60 * 1000;   // 最多結算 3 天（72 小時）
     const OFFLINE_EFFICIENCY = 1.00; // 100%收益
     const OFFLINE_SAMPLE_MIN_MS = 5 * 1000; // 5秒取樣
     const OFFLINE_SAMPLE_MIN_KILLS = 1; // 1殺即可
@@ -1432,7 +1432,7 @@
                 '<div style="font-size:22px;font-weight:700;color:#fde68a;border-bottom:1px solid #4b5563;padding-bottom:10px;margin-bottom:14px;">離線收益</div>' +
                 '<div style="color:#cbd5e1;line-height:1.7;margin-bottom:12px;">' +
                     '<div>狩獵區：<span style="color:#93c5fd;">' + _offlineEsc(result.mapName) + '</span></div>' +
-                    '<div>離線時間：' + _offlineFormatDuration(result.requestedElapsedMs || result.elapsedMs) + (result.capped ? '（已達 48 小時上限）' : '') + '</div>' +
+                    '<div>離線時間：' + _offlineFormatDuration(result.requestedElapsedMs || result.elapsedMs) + (result.capped ? '（已達 72 小時／3 天上限）' : '') + '</div>' +
                     (result.died ? '<div style="color:#fca5a5;font-weight:700;">戰鬥 ' + _offlineFormatDuration(result.elapsedMs) + ' 後死亡，後續收益停止。</div>' : '') +
                 '</div>' +
                 '<div style="display:grid;grid-template-columns:1fr auto;gap:8px 14px;background:#0f172a;border:1px solid #334155;border-radius:6px;padding:12px;">' +
