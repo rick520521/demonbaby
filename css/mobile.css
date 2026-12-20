@@ -1160,6 +1160,9 @@ body.ui-mobile #tab-content-panel > div {
   overflow-y: auto !important;
   -webkit-overflow-scrolling: touch !important;
 }
+body.ui-mobile #tab-content-panel > div.hidden {
+  display: none !important;
+}
 /* 能力 / 裝備 / 技能窗在手機滿寬等比顯示 */
 body.ui-mobile #tab-stats .ability-window-shell {
   width: min(96vw, 410px) !important;
@@ -1169,7 +1172,7 @@ body.ui-mobile #tab-stats #stats-passive-summary {
   width: min(96vw, 410px) !important;
   margin: 8px auto 16px !important;
 }
-body.ui-mobile #tab-skill {
+body.ui-mobile #tab-skill:not(.hidden) {
   padding: 4px 6px !important;
   display: flex !important;
   align-items: flex-start !important;
