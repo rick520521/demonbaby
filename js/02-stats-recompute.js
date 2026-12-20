@@ -1569,6 +1569,11 @@ function bossRelicAllDmgMult(p, target, isMagic) {
         if (target && target.boss && _domBossPct > 0) mult *= (1 + _domBossPct / 100);
         if (target && (target._ugnusArmorBreakUntil || 0) > _t) mult *= 1.14;   // 烏格奴斯的臂甲【傲慢破甲】：5 秒全傷害 +14%
         if (typeof utIsCurseActive === 'function' && utIsCurseActive(p)) mult *= 0.82;   // ☠️ 傲慢地下神殿詛咒：未免疫時全傷害 -18%
+        // 🛡️ v4.20 終局怪物百分比物理／魔法減傷（單一真相匯流點；真實傷害獨立不走此函式）
+        if (target) {
+            let _mobDrPct = isMagic ? (Number(target.magDrPct) || 0) : (Number(target.physDrPct) || 0);
+            if (_mobDrPct > 0) mult *= Math.max(0.15, 1 - Math.min(85, _mobDrPct) / 100);
+        }
     }
     return mult;
 }

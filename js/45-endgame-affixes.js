@@ -716,6 +716,7 @@ function egOnMobSpawn(mob, mapId) {
     mob._dragonWardMult = 0.70;
   }
   egAssignMobAffixes(mob, mapId);
+  if (typeof applyMonsterDefenseRebalance === 'function') applyMonsterDefenseRebalance(mob, mapId);   // 🛡️ v4.20 確保支配塔/地下神殿/拉斯塔巴德等所有頭目亦套用防禦重塑（冪等）
 
   if (mob._egSpecial && typeof logSys === 'function') {
     let col = mob._egId === 'eg_chaos_hunter' ? '#facc15' : (mob._egId === 'eg_goblin' ? '#fbbf24' : '#c084fc');

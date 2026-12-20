@@ -2108,19 +2108,110 @@ function egApplySquadScaling(mob) {
     if (sc.drAdd > 0) mob.dr = (mob.dr || 0) + sc.drAdd;
 }
 
+// 🛡️ v4.20 終局怪物防禦重塑（四維抗性＋雙％減傷＋硬皮 30% 底限；不動 Lv.1~54 新手地圖）
+function applyMonsterDefenseRebalance(mob, mapId) {
+    if (!mob || mob._defRebalanced) return;
+    let mid = String(mapId || (typeof mapState !== 'undefined' && mapState ? mapState.current : '') || '');
+    if (mob._pvpDuelFoe || mob.siegeEnemy || mob.race === '建築' || mob.race === '血盟') return;
+    if ((typeof isSiegeArea === 'function' && isSiegeArea(mid)) || mid.startsWith('pvp')) return;
+    let lv = Math.max(1, Number(mob.lv) || 1);
+    let isBoss = !!mob.boss;
+    let isSherine = !!mob._sherine;
+    let isMad = !!(mob._sherine && mob._sherineMad);
+    let isEndBoss = !!(isBoss && (
+        (typeof egIsLightDarkDragonEndBoss === 'function' && egIsLightDarkDragonEndBoss(mob)) ||
+        /^(ant_antharas|faf_fafurion|lin_lindvior|val_valakas)_mad$/.test(mob.id || '') ||
+        /^(被侵蝕的瘋狂|毀滅的闇龍・哈爾巴斯|狂亂的光龍・奧拉奇里亞)/.test(mob.n || '') ||
+        /煉獄真身|滅世真身/.test(mob.n || '') ||
+        (typeof egIsReaperBoss === 'function' && egIsReaperBoss(mob)) ||
+        (mob.domBoss && (mob.domFloor || 0) >= 8)
+    ));
+    if (!isSherine && !isMad && !isEndBoss && lv < 55) return;   // 👶 Lv.1~54 一般地圖完全不動
+    mob._defRebalanced = true;
+
+    let baseMr = Math.max(0, Number(mob._baseMrBeforeSherine != null ? mob._baseMrBeforeSherine : mob.mr) || 0);
+    let drAdd = 0, physDr = 0, magDr = 0, mainRes = 0, otherRes = 0, statusRes = 0;
+
+    if (isMad) {
+        drAdd = isBoss ? 40 : 20;
+        physDr = isBoss ? 38 : 25;
+        magDr  = isBoss ? 38 : 25;
+        mob.mr = Math.min(680, Math.max(Number(mob.mr) || 0, Math.floor(baseMr * 1.85)));
+        mainRes = isBoss ? 75 : 60;
+        otherRes = 35;
+        statusRes = isBoss ? 65 : 45;
+    } else if (isSherine) {
+        drAdd = isBoss ? 20 : 10;
+        physDr = isBoss ? 25 : 15;
+        magDr  = isBoss ? 25 : 15;
+        mob.mr = Math.min(520, Math.max(Number(mob.mr) || 0, Math.floor(baseMr * 1.55)));
+        mainRes = isBoss ? 60 : 45;
+        otherRes = 25;
+        statusRes = isBoss ? 50 : 30;
+    } else if (isBoss) {
+        drAdd = 15 + Math.min(10, Math.floor(Math.max(0, lv - 55) / 4));
+        physDr = 15;
+        magDr  = 15;
+        mob.mr = Math.min(420, Math.max(Number(mob.mr) || 0, Math.floor(baseMr * 1.25)));
+        mainRes = 40;
+        otherRes = 20;
+        statusRes = 35;
+    } else {
+        drAdd = 5 + Math.min(5, Math.floor(Math.max(0, lv - 55) / 6));
+        physDr = 8;
+        magDr  = 8;
+        mainRes = 25;
+        otherRes = 10;
+        statusRes = 15;
+    }
+
+    if (isEndBoss) {
+        drAdd = Math.max(drAdd, isMad ? 60 : 45);
+        physDr = Math.max(physDr, isMad ? 50 : 45);
+        magDr  = Math.max(magDr,  isMad ? 50 : 45);
+        let endMrCap = isMad ? 850 : 750;
+        mob.mr = Math.min(endMrCap, Math.max(Number(mob.mr) || 0, isMad ? 750 : 650));
+        mainRes = Math.max(mainRes, 80);
+        otherRes = Math.max(otherRes, 45);
+        statusRes = Math.max(statusRes, 75);
+        mob._hardSkinFloorPct = 0.30;   // 🛡️ 終局王硬皮最低保留 30%，突顯無視硬皮%詞綴價值
+    }
+
+    mob.dr = (Number(mob.dr) || 0) + drAdd;
+    mob.physDrPct = Math.max(Number(mob.physDrPct) || 0, physDr);
+    mob.magDrPct  = Math.max(Number(mob.magDrPct) || 0, magDr);
+    mob._statusResPct = Math.max(Number(mob._statusResPct) || 0, statusRes);
+
+    // 依 mob.e 自動賦予四屬性＋無屬性抗性（只升不降，尊重個別怪物自訂高抗）
+    let e = mob.e;
+    if (e === 'fire' || e === 'water' || e === 'wind' || e === 'earth') {
+        ['fire', 'water', 'wind', 'earth'].forEach(el => {
+            let k = 'res' + el[0].toUpperCase() + el.slice(1);
+            mob[k] = Math.max(Number(mob[k]) || 0, el === e ? mainRes : otherRes);
+        });
+        mob.resNone = Math.max(Number(mob.resNone) || 0, otherRes);
+    } else {
+        let bal = Math.round((mainRes + otherRes) / 2);
+        ['resFire', 'resWater', 'resWind', 'resEarth', 'resNone'].forEach(k => {
+            mob[k] = Math.max(Number(mob[k]) || 0, bal);
+        });
+    }
+}
+
 // 🔮 席琳的世界：怪物強化＋恩賜（spawnMob 與 spawnRiftMob 共用單一事實來源；時空裂痕也吃席琳世界）
 function applySherineBuff(idx) {
     let _m = mapState.mobs[idx];
     if (!_m) return;
-    // 攻城區與血盟敵人除外，其餘怪物強化＋報酬翻倍（平滑公式：HP×2.8/4.8、MR≤380/450、DR+Lv÷4/÷3、傷害×1.8/2.5）
+    // 攻城區與血盟敵人除外，其餘怪物強化＋報酬翻倍（平滑公式：HP×2.8/4.8、MR≤520/680、DR+Lv÷4/÷3、傷害×1.8/2.5）
     if (sherineWorldActive() && !isSiegeArea(mapState.current) && _m.race !== '血盟') {
         let _mad = sherineMadActive();   // 🔮 瘋狂的席琳世界：更高倍率（值＝[一般/瘋狂]）
         _m.hp = Math.floor(_m.hp * (_mad ? 4.8 : 2.8)); _m.curHp = _m.hp;
         _m.ac = (_m.ac || 0) - (_m.boss ? 20 : 10);
         let _baseMr = Math.max(0, Number(_m.mr) || 0);
+        _m._baseMrBeforeSherine = _baseMr;
         _m.mr = _mad
-            ? Math.min(450, Math.floor(_baseMr + Math.min(_baseMr, 150)))
-            : Math.min(380, Math.floor(_baseMr * 1.35));
+            ? Math.min(680, Math.floor(_baseMr * 1.85))
+            : Math.min(520, Math.floor(_baseMr * 1.55));
         _m.exp = Math.floor((_m.exp || 0) * (_mad ? 10 : 5));
         _m.goldMin = Math.floor((_m.goldMin || 0) * (_mad ? 10 : 5));
         _m.goldMax = Math.floor((_m.goldMax || 0) * (_mad ? 10 : 5));
@@ -2130,6 +2221,7 @@ function applySherineBuff(idx) {
         _m._sherineDmgMult = _mad ? 2.5 : 1.8;
         if (_mad) _m._sherineMad = true;
     }
+    applyMonsterDefenseRebalance(_m, mapState.current);
     // 🤝 多角色組隊難度縮放（終局地圖／席琳世界；攻城／血盟／建築／PVP 除外）
     if (!isSiegeArea(mapState.current)
         && !(typeof mapState.current === 'string' && mapState.current.startsWith('pvp'))

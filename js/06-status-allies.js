@@ -75,6 +75,10 @@ function applyMobStatus(m, st, skillName, damageCoef) {
     // 異常狀態魔法命中（玩家對怪物）：見 abnormalMagicHit；st.hitOff＝命中加值（🏛️ 真．冥皇執行劍 衝擊之暈 +4≈命中率+20%）
     // ⚡ st.force：跳過魔抗命中判定，由呼叫端自行擲固定機率（雷神之鎚電光衝擊／伊娃的責罵水之矛的 5% 固定附加）；BOSS 免疫仍上方先擋
     let _effHitOff = (st.hitOff || 0) + ((st.kind === 'stun' && typeof lrMobStunBonusChance === 'function' && lrMobStunBonusChance(m) > 0) ? 3 : 0);
+    if(!st.force && m._statusResPct > 0 && Math.random() * 100 < m._statusResPct) {
+        logCombat(`<span class="${getMobColor(m.lv)}">${m.n}</span> 憑藉強大抗性抵抗了${skillName || '異常狀態'}！`, 'miss');
+        return;
+    }
     if(!st.force && !abnormalMagicHit(m, undefined, _effHitOff)) {
         logCombat(`<span class="${getMobColor(m.lv)}">${m.n}</span> 抵抗了${skillName || '異常狀態'}。`, 'miss');
         return;
@@ -149,7 +153,8 @@ function wearHardSkin(target, wpnId, heavy, bluntProc, basic, suppressEff) {
     if (bluntProc) dec += 1;   // 單手鈍器鈍擊
     if (basic) dec += 1;   // 🔧 玩家/傭兵一般攻擊命中：固定再磨 1 硬皮值（與上述重擊/粉碎/鈍擊削減疊加）
     if (_wd && _wd.hardWear) dec += _wd.hardWear;   // 🔧 大馬士革鋼爪/雙刀：一般攻擊命中額外削減硬皮值
-    if (dec > 0) target.hardSkin = Math.max(0, target.hardSkin - dec);
+    let _hsFloor = (target._hardSkinFloorPct > 0 && target.hardSkinMax > 0) ? Math.max(1, Math.ceil(target.hardSkinMax * target._hardSkinFloorPct)) : 0;
+    if (dec > 0) target.hardSkin = Math.max(_hsFloor, target.hardSkin - dec);
 }
 function tryInstakill(m, ik, skillName, idx, deferKill) {
     if(m.boss) return false;
