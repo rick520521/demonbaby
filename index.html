@@ -20,10 +20,10 @@
     <meta name="apple-mobile-web-app-title" content="神話放置天堂">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 
-    <link rel="stylesheet" href="css/style.css?v=v4.18d-dlg-align">
+    <link rel="stylesheet" href="css/style.css?v=v4.18k-item-modal-fix">
     <link rel="stylesheet" href="css/floating-ui.css?v=v4.17b-audit-fixes">
     <link rel="stylesheet" href="css/tailwind-built.css"><!-- 🔧 預編譯 Tailwind（取代執行期 JIT tailwind.js）：只含實際用到的 class，省 407KB runtime + 移除持續掃描 DOM 的成本。置於 style.css 之後以保留原 cascade（utility 平手時勝過自訂 class，與舊 JIT 注入順序一致） -->
-    <link rel="stylesheet" href="css/mobile.css?v=v4.18i-mob-tab-fix">
+    <link rel="stylesheet" href="css/mobile.css?v=v4.18k-item-modal-fix">
 </head>
 <body class="h-screen w-screen overflow-hidden">
 
@@ -655,7 +655,7 @@
         <div id="modal-compare" class="hidden panel border-slate-600 p-5 min-w-[280px] max-w-[340px] max-h-[80vh] overflow-y-auto shadow-[0_0_40px_rgba(0,0,0,0.8)]" style="background:#1e293b"></div>
         <div class="panel border-slate-500 p-6 min-w-[360px] shadow-[0_0_40px_rgba(0,0,0,0.8)]" style="background:#1e293b">
             <h3 id="modal-item-name" class="text-xl font-bold mb-3 border-b border-slate-600 pb-3 flex items-center justify-between"><span>物品名稱</span><span id="modal-lock-icon" class="text-lg">🔓</span><!-- 🗑️ v3.5.83 移除 onclick="toggleLockModal()"：該函式全專案未定義（開窗前 innerHTML 一律被覆寫，故從未真的觸發） --></h3>
-            <p id="modal-item-desc" class="text-base text-slate-300 mb-6 min-h-[60px] leading-relaxed">物品說明</p>
+            <div id="modal-item-desc" class="text-base text-slate-300 mb-6 min-h-[60px] leading-relaxed">物品說明</div>
             <div class="grid grid-cols-2 gap-3" id="modal-actions"></div>
             <button onclick="closeModal()" class="mt-5 w-full btn py-3 bg-slate-700 text-lg font-bold">關閉視窗</button>
         </div>
@@ -753,7 +753,7 @@
     <script src="js/07-skills-cast.js?v=v4.16-prince-tros"></script>
 <script src="js/08-items-equip.js?v=v4.18g-mob-candle-fix"></script>
 <script src="js/09-vfx-render.js?v=v4.17b-audit-fixes"></script>
-    <script src="js/10-ui-tabs.js?v=v4.18-p2-polish"></script>
+    <script src="js/10-ui-tabs.js?v=v4.18k-item-modal-fix"></script>
 <script src="js/11-world-map.js?v=v4.18b-arena-badge-fix"></script>
 <script src="js/12-npc-quests.js?v=v4.18-p2-polish"></script>
 <script src="js/13-shop-save.js?v=v4.18g-mob-candle-fix"></script>

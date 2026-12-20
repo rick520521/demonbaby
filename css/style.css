@@ -5413,6 +5413,12 @@ body.ui-mobile .story-arena-badge { display: none !important; }
 #card-book, #equip-book, #misc-book, #relic-book { z-index: 95 !important; }
 #collection-panel { z-index: 96 !important; }
 #item-modal { position: fixed !important; z-index: 110 !important; }
+#item-modal > div:not(#modal-compare) { max-height: 88vh; overflow: hidden; }
+#modal-item-name { flex: 0 0 auto; }
+#modal-item-name span { white-space: nowrap; }
+#modal-item-name > div > span:first-of-type { white-space: normal; }
+#modal-item-desc { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-right: 4px; }
+#modal-actions, #item-modal > div:not(#modal-compare) > button { flex: 0 0 auto; }
 #combat-log, #sys-log, #world-log { padding-bottom: 2.5rem !important; }
 #combat-log-unlock, #sys-log-unlock { left: auto !important; right: 12px !important; bottom: 8px !important; transform: none !important; white-space: nowrap !important; max-width: calc(100% - 16px) !important; font-size: 11px !important; }
 #world-log-unlock { left: auto !important; right: 12px !important; bottom: 48px !important; transform: none !important; white-space: nowrap !important; max-width: calc(100% - 16px) !important; font-size: 11px !important; }

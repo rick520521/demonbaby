@@ -2013,17 +2013,17 @@ function openModal(item, isEq, slot) {
     let iconHtml = `<img src="${imgUrl}" onerror="this.style.display='none';" class="w-8 h-8 mr-2 object-contain pointer-events-none ${glowClass}${_sbFrame ? ' ' + _sbFrame : ''}${_rsFrame ? ' ' + _rsFrame : ''}">`;
     
     let _legendTag = (d && d.mythic)
-        ? ` <span class="c-mythic text-sm font-bold border border-rose-500/80 rounded px-1.5 py-0.5">神話</span>`
-        : ((d && d.legend) ? ` <span class="c-legend text-sm font-bold border border-amber-600/70 rounded px-1.5 py-0.5">傳說</span>` : '');   // 🌟 神話／🏅 傳說武器：名字右方標註
+        ? ` <span class="c-mythic text-sm font-bold border border-rose-500/80 rounded px-1.5 py-0.5 whitespace-nowrap shrink-0">神話</span>`
+        : ((d && d.legend) ? ` <span class="c-legend text-sm font-bold border border-amber-600/70 rounded px-1.5 py-0.5 whitespace-nowrap shrink-0">傳說</span>` : '');   // 🌟 神話／🏅 傳說武器：名字右方標註
     let _relicTag = '';
     if (d && d.relicStone && typeof RELIC_STONE_META !== 'undefined' && RELIC_STONE_META[item.id] && typeof rsTierMeta === 'function' && typeof rsQualityMeta === 'function') {
         let _rsmM = RELIC_STONE_META[item.id];
         let _rtmM = rsTierMeta(_rsmM.tier);
         let _rqmM = rsQualityMeta(item.relicPowerPct || 10, item.relicStar || 0);
-        _relicTag = ` <span class="text-xs font-bold rounded px-1.5 py-0.5" style="color:${_rtmM.color};border:1px solid ${_rtmM.border};background:${_rtmM.bg};">${_rtmM.label}</span>`
-            + ` <span class="text-xs font-bold rounded px-1.5 py-0.5" style="color:${_rqmM.color};border:1px solid ${_rqmM.border};background:${_rqmM.bg};">${_rqmM.label}</span>`;
+        _relicTag = ` <span class="text-xs font-bold rounded px-1.5 py-0.5 whitespace-nowrap shrink-0" style="color:${_rtmM.color};border:1px solid ${_rtmM.border};background:${_rtmM.bg};">${_rtmM.label}</span>`
+            + ` <span class="text-xs font-bold rounded px-1.5 py-0.5 whitespace-nowrap shrink-0" style="color:${_rqmM.color};border:1px solid ${_rqmM.border};background:${_rqmM.bg};">${_rqmM.label}</span>`;
     } else if (typeof isRelic === 'function' && isRelic(d)) {
-        _relicTag = ` <span class="c-relic text-sm font-bold border border-cyan-500/70 rounded px-1.5 py-0.5">遺物</span>`;
+        _relicTag = ` <span class="c-relic text-sm font-bold border border-cyan-500/70 rounded px-1.5 py-0.5 whitespace-nowrap shrink-0">遺物</span>`;
     }
     document.getElementById('modal-item-name').innerHTML = `<div class="flex items-center flex-wrap gap-1">${iconHtml}<span>${getItemFullName(item)}${_legendTag}${_relicTag}</span></div> ${lockBtnHTML}`;
     document.getElementById('modal-item-name').className = `text-2xl font-bold mb-3 border-b border-slate-600 pb-3 flex justify-between items-center ${getItemColor(item)}`;
