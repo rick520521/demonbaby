@@ -720,10 +720,29 @@ function auditJumpToDropMap(mapKey) {
         if (el && _auditView === 'drops') renderAuditDrops(el, true);
     } catch (e) {}
 }
+function _auditItemAccent(itemObj) {
+    if (!itemObj) return { border: 'rgba(212,162,89,0.62)', bar: '#d4a259', headerBg: 'rgba(212,162,89,0.14)', titleColor: '#fde68a' };
+    if (itemObj.mythic || (itemObj.c && itemObj.c.includes('mythic'))) {
+        return { border: 'rgba(245,158,11,0.78)', bar: '#f59e0b', headerBg: 'rgba(245,158,11,0.16)', titleColor: '#fcd34d' };
+    }
+    if (itemObj.legend || itemObj.lrGrade === '傳說' || (itemObj.c && itemObj.c.includes('amber-300'))) {
+        return { border: 'rgba(251,191,36,0.72)', bar: '#fbbf24', headerBg: 'rgba(251,191,36,0.14)', titleColor: '#fef08a' };
+    }
+    if (itemObj.lrGrade === '英雄' || (itemObj.c && (itemObj.c.includes('purple') || itemObj.c.includes('fuchsia')))) {
+        return { border: 'rgba(192,132,252,0.72)', bar: '#c084fc', headerBg: 'rgba(168,85,247,0.16)', titleColor: '#e9d5ff' };
+    }
+    if (itemObj.lrGrade === '稀有' || (itemObj.c && itemObj.c.includes('sky'))) {
+        return { border: 'rgba(56,189,248,0.68)', bar: '#38bdf8', headerBg: 'rgba(14,165,233,0.15)', titleColor: '#bae6fd' };
+    }
+    if (itemObj.lrGrade === '高級' || (itemObj.c && itemObj.c.includes('emerald'))) {
+        return { border: 'rgba(52,211,153,0.65)', bar: '#34d399', headerBg: 'rgba(16,185,129,0.14)', titleColor: '#a7f3d0' };
+    }
+    return { border: 'rgba(212,162,89,0.62)', bar: '#d4a259', headerBg: 'rgba(212,162,89,0.14)', titleColor: '#fef3c7' };
+}
 function _auditRenderMapPills(maps) {
     if (!maps || !maps.length) return '<span class="text-[10px] text-slate-500">特殊／非一般常駐地圖</span>';
-    return maps.slice(0, 6).map(mp => `<button type="button" onclick="auditJumpToDropMap('${_auditEscHtml(mp.key)}')" class="px-1.5 py-0.5 rounded text-[10px] border border-sky-500/45 bg-sky-950/50 text-sky-200 hover:bg-sky-800/60" title="點擊切換預覽【${_auditEscHtml(mp.title)}】完整掉落表">${_auditEscHtml(mp.title)}</button>`).join(' ')
-        + (maps.length > 6 ? ` <span class="text-[10px] text-slate-400">等 ${maps.length} 張地圖</span>` : '');
+    return maps.slice(0, 6).map(mp => `<button type="button" onclick="auditJumpToDropMap('${_auditEscHtml(mp.key)}')" style="padding:2px 8px;border-radius:5px;font-size:11px;border:1px solid rgba(56,189,248,0.55);background:rgba(12,74,110,0.45);color:#bae6fd;cursor:pointer;line-height:1.3;" title="點擊切換預覽【${_auditEscHtml(mp.title)}】完整掉落表">${_auditEscHtml(mp.title)}</button>`).join(' ')
+        + (maps.length > 6 ? ` <span style="font-size:11px;color:#94a3b8;">等 ${maps.length} 張地圖</span>` : '');
 }
 function _auditRenderSearchResults(qRaw) {
     let q = String(qRaw || '').trim().toLowerCase();
@@ -732,55 +751,75 @@ function _auditRenderSearchResults(qRaw) {
     let mobHits = idx.mobsArr.filter(m => m.mobName.toLowerCase().includes(q) && (m.drops.length > 0 || (m.lrGrades && m.lrGrades.size > 0)));
     let out = [];
     if (!itemHits.length && !mobHits.length) {
-        return `<div class="bg-slate-800/60 border border-slate-700/80 rounded p-3 text-xs text-slate-400">找不到符合「<b class="text-slate-200">${_auditEscHtml(qRaw)}</b>」的道具或怪物。</div>`;
+        return `<div style="background:#171412;border:1px solid rgba(148,163,184,0.35);border-radius:8px;padding:12px;font-size:13px;color:#cbd5e1;">找不到符合「<b style="color:#fef08a;">${_auditEscHtml(qRaw)}</b>」的道具或怪物。</div>`;
     }
     if (itemHits.length) {
         let showItems = itemHits.slice(0, 30);
-        out.push(`<div class="text-[11px] font-bold text-amber-300">📦 道具掉落反查（命中 ${itemHits.length} 件${itemHits.length > 30 ? '，顯示前 30 件' : ''}）</div>`);
+        out.push(`<div style="font-size:12px;font-weight:700;color:#fcd34d;margin:2px 0 8px 0;">📦 道具掉落反查（命中 ${itemHits.length} 件${itemHits.length > 30 ? '，顯示前 30 件' : ''}）</div>`);
         showItems.forEach(it => {
-            let icCls = (typeof getItemColor === 'function') ? getItemColor({ id: it.itemId }) : 'text-slate-200';
+            let itemObj = (typeof DB !== 'undefined' && DB.items) ? DB.items[it.itemId] : null;
+            let acc = _auditItemAccent(itemObj);
+            let icCls = (typeof getItemColor === 'function') ? getItemColor({ id: it.itemId }) : '';
+            let iconSrc = (itemObj && typeof getIconUrl === 'function') ? getIconUrl(itemObj) : '';
+            let iconHtml = iconSrc
+                ? `<div style="width:32px;height:32px;flex:0 0 32px;border-radius:6px;background:rgba(0,0,0,0.52);border:1px solid ${acc.border};display:flex;align-items:center;justify-content:center;overflow:hidden;"><img src="${_auditEscHtml(iconSrc)}" alt="" style="width:28px;height:28px;object-fit:contain;" onerror="this.parentNode.style.display='none'"></div>`
+                : '';
             let mobRows = it.mobs.slice(0, 18).map(mb => {
                 let g = _auditRateGrade(mb.rate, mb.specialLbl);
-                let lvTxt = mb.mobLv > 0 ? `<span class="text-slate-400 text-[10px]">Lv.${mb.mobLv}</span>` : '';
+                let lvTxt = mb.mobLv > 0 ? `<span style="color:#94a3b8;font-size:11px;">Lv.${mb.mobLv}</span>` : '';
                 let nmCls = mb.boss ? 'text-orange-300' : (mb.mobLv > 0 && typeof getMobColor === 'function' ? getMobColor(mb.mobLv) : 'text-emerald-300');
-                return `<div class="border-t border-slate-700/60 pt-1 mt-1 space-y-1">
-                    <div class="flex items-center flex-wrap gap-1 text-xs">
+                return `<div style="border-top:1px solid rgba(255,255,255,0.08);padding:7px 11px;">
+                    <div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:12px;margin-bottom:4px;">
                         <span class="font-bold ${nmCls}">${mb.boss ? '👑 ' : ''}${_auditEscHtml(mb.mobName)}</span>
                         ${lvTxt}
-                        <span class="text-[10px] px-1 py-0 rounded border ${g.cls}">${g.lbl}</span>
+                        <span class="text-[10px] px-1.5 py-0 rounded border ${g.cls}">${g.lbl}</span>
                     </div>
-                    <div class="flex items-center flex-wrap gap-1">${mb.specialNote ? `<span class="text-[10px] text-amber-200/90">${_auditEscHtml(mb.specialNote)}</span>` : _auditRenderMapPills(mb.maps)}</div>
+                    <div style="display:flex;align-items:center;flex-wrap:wrap;gap:5px;">${mb.specialNote ? `<span style="font-size:11px;color:#fde68a;line-height:1.45;">${_auditEscHtml(mb.specialNote)}</span>` : _auditRenderMapPills(mb.maps)}</div>
                 </div>`;
             }).join('');
-            let moreMob = it.mobs.length > 18 ? `<div class="text-[10px] text-slate-400 mt-1">另有 ${it.mobs.length - 18} 種怪物掉落，請輸入更精確關鍵字。</div>` : '';
-            out.push(`<div class="bg-slate-800/70 border border-slate-700/80 rounded p-2">
-                <div class="font-bold text-xs ${icCls}">${_auditEscHtml(it.itemName)} <span class="text-[10px] text-slate-400 font-normal">（${it.mobs.length} 種來源）</span></div>
-                ${mobRows}${moreMob}
+            let moreMob = it.mobs.length > 18 ? `<div style="border-top:1px solid rgba(255,255,255,0.08);padding:6px 11px;font-size:11px;color:#94a3b8;">另有 ${it.mobs.length - 18} 種怪物掉落，請輸入更精確關鍵字。</div>` : '';
+            out.push(`<div style="background:linear-gradient(180deg,#1c1814,#13110f);border:1.5px solid ${acc.border};border-left:4px solid ${acc.bar};border-radius:8px;margin-bottom:12px;overflow:hidden;box-shadow:0 4px 12px rgba(0,0,0,0.45);">
+                <div style="display:flex;align-items:center;gap:9px;padding:8px 11px;background:${acc.headerBg};border-bottom:1px solid rgba(255,255,255,0.12);">
+                    ${iconHtml}
+                    <div style="display:flex;align-items:center;flex-wrap:wrap;gap:7px;min-width:0;">
+                        <span class="font-bold ${icCls}" style="font-size:15px;line-height:1.25;${(icCls && icCls.includes('c-mythic')) ? '' : ('color:' + acc.titleColor + ';')}text-shadow:0 1px 2px rgba(0,0,0,0.9);letter-spacing:0.2px;">${_auditEscHtml(it.itemName)}</span>
+                        <span style="font-size:11px;font-weight:700;color:#fef3c7;background:rgba(0,0,0,0.45);border:1px solid rgba(255,255,255,0.22);border-radius:999px;padding:1px 8px;white-space:nowrap;">${it.mobs.length} 種來源</span>
+                    </div>
+                </div>
+                <div>${mobRows}${moreMob}</div>
             </div>`);
         });
     }
     if (mobHits.length) {
         let showMobs = mobHits.slice(0, 15);
-        out.push(`<div class="text-[11px] font-bold text-emerald-300 mt-1">👾 怪物名稱搜尋（命中 ${mobHits.length} 隻${mobHits.length > 15 ? '，顯示前 15 隻' : ''}）</div>`);
+        out.push(`<div style="font-size:12px;font-weight:700;color:#6ee7b7;margin:6px 0 8px 0;">👾 怪物名稱搜尋（命中 ${mobHits.length} 隻${mobHits.length > 15 ? '，顯示前 15 隻' : ''}）</div>`);
         showMobs.forEach(mb => {
             let mapArr = [];
             mb.maps.forEach((title, key) => mapArr.push({ key, title }));
             let nmCls = mb.boss ? 'text-orange-300' : (typeof getMobColor === 'function' ? getMobColor(mb.mobLv) : 'text-slate-200');
+            let mbBorder = mb.boss ? 'rgba(251,146,60,0.72)' : 'rgba(52,211,153,0.52)';
+            let mbBar = mb.boss ? '#f97316' : '#34d399';
+            let mbBg = mb.boss ? 'rgba(249,115,22,0.14)' : 'rgba(16,185,129,0.12)';
             let dropTags = mb.drops.filter(d => !trialDropBlocked(d.itemId)).map(d => {
                 let g = _auditRateGrade(d.rate, d.specialLbl);
                 let icCls = (typeof getItemColor === 'function') ? getItemColor({ id: d.itemId }) : 'text-slate-200';
-                return `<span class="inline-flex items-center gap-0.5 mr-1.5 mb-0.5"><span class="${icCls}">${_auditEscHtml(d.itemName)}</span><span class="text-[9px] px-1 rounded border ${g.cls}">${g.lbl}</span></span>`;
+                return `<span style="display:inline-flex;align-items:center;gap:3px;margin:0 6px 4px 0;"><span class="${icCls}" style="font-size:12px;">${_auditEscHtml(d.itemName)}</span><span class="text-[9px] px-1 rounded border ${g.cls}">${g.lbl}</span></span>`;
             }).join('');
             let lrHint = '';
             if (mb.lrGrades && mb.lrGrades.size) {
                 let gOrder = ['一般','高級','稀有','英雄','傳說','神話','唯一'];
                 let gList = gOrder.filter(g => mb.lrGrades.has(g)).join('／');
-                lrHint = `<div class="text-[10px] text-purple-300/90">📘 另含《天堂R》頭目直落技能書池：${_auditEscHtml(gList)}（可輸入書名反查）</div>`;
+                lrHint = `<div style="font-size:11px;color:#d8b4fe;margin-top:4px;">📘 另含《天堂R》頭目直落技能書池：${_auditEscHtml(gList)}（可輸入書名反查）</div>`;
             }
-            out.push(`<div class="bg-slate-800/70 border border-slate-700/80 rounded p-2 space-y-1">
-                <div class="font-bold text-xs ${nmCls}">${mb.boss ? '👑 ' : ''}${_auditEscHtml(mb.mobName)} <span class="text-slate-400 font-normal text-[10px]">Lv.${mb.mobLv}</span></div>
-                <div class="flex items-center flex-wrap gap-1">${_auditRenderMapPills(mapArr)}</div>
-                <div class="text-[11px] leading-relaxed">${dropTags || '<span class="text-slate-500">（無可顯示掉落）</span>'}</div>${lrHint}
+            out.push(`<div style="background:linear-gradient(180deg,#161918,#111312);border:1.5px solid ${mbBorder};border-left:4px solid ${mbBar};border-radius:8px;margin-bottom:12px;overflow:hidden;box-shadow:0 4px 12px rgba(0,0,0,0.45);">
+                <div style="display:flex;align-items:center;flex-wrap:wrap;gap:7px;padding:7px 11px;background:${mbBg};border-bottom:1px solid rgba(255,255,255,0.1);">
+                    <span class="font-bold ${nmCls}" style="font-size:14px;text-shadow:0 1px 2px rgba(0,0,0,0.9);">${mb.boss ? '👑 ' : ''}${_auditEscHtml(mb.mobName)}</span>
+                    <span style="font-size:11px;color:#e2e8f0;background:rgba(0,0,0,0.4);border:1px solid rgba(255,255,255,0.18);border-radius:999px;padding:0 7px;">Lv.${mb.mobLv}</span>
+                </div>
+                <div style="padding:8px 11px;display:flex;flex-direction:column;gap:6px;">
+                    <div style="display:flex;align-items:center;flex-wrap:wrap;gap:5px;">${_auditRenderMapPills(mapArr)}</div>
+                    <div style="line-height:1.55;">${dropTags || '<span style="font-size:12px;color:#64748b;">（無可顯示掉落）</span>'}</div>${lrHint}
+                </div>
             </div>`);
         });
     }
