@@ -519,11 +519,52 @@ function _matchInvEquipCat(type, item, d, cat) {
     if (cat === 'usable') return (typeof checkCanEquip === 'function') ? checkCanEquip(item) : true;
     return type === 'wpn' ? getWpnInvCategory(item.id, d) === cat : getArmInvCategory(item.id, d) === cat;
 }
+// 🔍 v4.42 A8：背包（武器／防具／道具）名稱搜尋狀態（輸入框位於 #tab-content-panel 層，renderTabs 不失焦）
+let _invSearchTerm = '';
+let _invSearchComposing = false;
+function _invSearchNorm(s) {
+    return String(s || '').toLowerCase().replace(/[\s\u3000\-_\/\\'"`~!@#$%^&*()[\]{}|:;,.，。！？、＋+=＝<>《》「」『』【】（）]/g, '');
+}
+function _invMatchSearch(item, d) {
+    let q = _invSearchNorm(_invSearchTerm);
+    if (!q) return true;
+    let parts = [];
+    if (d && d.n) parts.push(d.n);
+    if (d && d.d) parts.push(d.d);
+    if (item && typeof getItemFullName === 'function') {
+        try { parts.push(String(getItemFullName(item)).replace(/<[^>]*>/g, '')); } catch (e) {}
+    }
+    if (item && item.attr) parts.push(String(item.attr));
+    return _invSearchNorm(parts.join(' ')).includes(q);
+}
+function invSearchCompStart() { _invSearchComposing = true; }
+function invSearchCompEnd(v) {
+    _invSearchComposing = false;
+    invSetSearch(v);
+}
+function invSetSearch(v) {
+    _invSearchTerm = String(v == null ? '' : v);
+    let clr = document.getElementById('inv-search-clear');
+    if (clr) clr.classList.toggle('hidden', !_invSearchTerm);
+    if (_invSearchComposing) return;
+    renderTabs(true);
+}
+function invClearSearch() {
+    _invSearchComposing = false;
+    _invSearchTerm = '';
+    let inp = document.getElementById('inv-search-input');
+    if (inp) inp.value = '';
+    let clr = document.getElementById('inv-search-clear');
+    if (clr) clr.classList.add('hidden');
+    renderTabs(true);
+}
+
 function matchInvEquipFilter(type, item, d) {
     let cat = type === 'wpn' ? _invWpnCat : _invArmCat;
     let qual = type === 'wpn' ? _invWpnQual : _invArmQual;
     if (!_matchInvEquipCat(type, item, d, cat)) return false;
     if (qual !== 'all' && getEquipQualityTier(item, d) !== qual) return false;
+    if (!_invMatchSearch(item, d)) return false;
     return true;
 }
 
@@ -543,7 +584,7 @@ function renderTabs(force) {
         let dd = player.d;
         // 🩹 v3.5.87 簽章補實際繪出的衍生值·防 buff 到期顯示卡舊：裝備分頁標頭的負重(weightPct/loadTier)與經典技能視窗的魔法傷害/MR(magicDmg/mr)
         //    —— 五維總和不變時（如負重強化 buff、龍族覺醒 mr×1.15 到期）這些畫面值仍會變，須納入簽章才會觸發重繪
-        return `${inv}#${eq}#${(player.skills||[]).join(',')}#${(player.grantedSkills||[]).join(',')}#${player.cls}#${player.lv}#${player.elfEle||''}#${player.mastery||''}#${dd.str+dd.dex+dd.con+dd.int+dd.wis}#${dd.weightPct||0}.${dd.loadTier||0}.${Math.round(dd.magicDmg||0)}.${Math.round(dd.mr||0)}#${_invItemCat}#${_invWpnCat}.${_invWpnQual}#${_invArmCat}.${_invArmQual}`;
+        return `${inv}#${eq}#${(player.skills||[]).join(',')}#${(player.grantedSkills||[]).join(',')}#${player.cls}#${player.lv}#${player.elfEle||''}#${player.mastery||''}#${dd.str+dd.dex+dd.con+dd.int+dd.wis}#${dd.weightPct||0}.${dd.loadTier||0}.${Math.round(dd.magicDmg||0)}.${Math.round(dd.mr||0)}#${_invItemCat}#${_invWpnCat}.${_invWpnQual}#${_invArmCat}.${_invArmQual}#${_invSearchTerm}`;
     })();
     if(!force && _sig === renderTabs._sig) return;
     renderTabs._sig = _sig;
@@ -822,7 +863,7 @@ player.inv.forEach(i => {
         let _cat = getInvItemCategory(i.id, d);
         _invCatCounts.all++;
         _invCatCounts[_cat] = (_invCatCounts[_cat] || 0) + 1;
-        if (_invItemCat === 'all' || _cat === _invItemCat) iDiv.appendChild(el);
+        if ((_invItemCat === 'all' || _cat === _invItemCat) && _invMatchSearch(i, d)) iDiv.appendChild(el);
     }
 });
     // 🎨 v3.0.40 1.8 物品介面：保留原清單事件與功能，只把內容搬入八格皮膚的可捲動區。
@@ -3636,6 +3677,9 @@ function switchTab(t, btn) {
     // 👇 更新陣列名單
     ['stats', 'equip', 'weapons', 'skill', 'armors', 'items', 'audit', 'pvp', 'clan', 'automation'].forEach(id => { let _e = document.getElementById(`tab-${id}`); if(_e) _e.classList.add('hidden'); });   // 🔧 v2.6.74 自動化設定改分頁內嵌（tab-automation）
     document.getElementById(`tab-${t}`).classList.remove('hidden');
+    let _invSb = document.getElementById('inv-search-bar');
+    if (_invSb) _invSb.classList.toggle('hidden', !(t === 'weapons' || t === 'armors' || t === 'items'));
+    if (t === 'automation' && window.FullBackup && typeof window.FullBackup.renderQuotaBanners === 'function') window.FullBackup.renderQuotaBanners();
     if(typeof setEquipmentPanelEmbedded === 'function') setEquipmentPanelEmbedded(t === 'equip');
     if(t === 'audit' && typeof renderAuditTab === 'function') renderAuditTab();
     if(t === 'pvp' && typeof renderPvpTab === 'function') renderPvpTab();

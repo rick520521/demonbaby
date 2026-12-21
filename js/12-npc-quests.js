@@ -549,12 +549,130 @@ function whGold(dir){
 }
 let _whMobTab = 'inv';      // 📱 手機版倉庫目前分頁：'inv'（背包存入）| 'wh'（倉庫取出）
 let _whMobGoldOpen = false; // 📱 手機版金幣存取抽屜展開狀態
+let _whBatchMode = false;   // ☑️ v4.42 A6：倉庫批次存取模式（勾選＋全選＋一次原子存檔）
+let _whSelInv = new Set();
+let _whSelWh = new Set();
+
 function whMobSetTab(t) {
     _whMobTab = (t === 'wh') ? 'wh' : 'inv';
     renderWarehouseNPC(document.getElementById('interaction-content'));
 }
 function whMobToggleGold() {
     _whMobGoldOpen = !_whMobGoldOpen;
+    renderWarehouseNPC(document.getElementById('interaction-content'));
+}
+function whToggleBatchMode() {
+    _whBatchMode = !_whBatchMode;
+    if (!_whBatchMode) { _whSelInv.clear(); _whSelWh.clear(); }
+    renderWarehouseNPC(document.getElementById('interaction-content'));
+}
+function whToggleSelect(side, uidv) {
+    let set = (side === 'wh') ? _whSelWh : _whSelInv;
+    if (set.has(uidv)) set.delete(uidv); else set.add(uidv);
+    renderWarehouseNPC(document.getElementById('interaction-content'));
+}
+function whSelectAllVisible(side) {
+    let w = loadWarehouse();
+    let searching = _whSearchActive();
+    if (side === 'wh') {
+        let items = w.items.filter(it => searching ? whMatchSearch(it) : whMatchFilter(it.id));
+        items.forEach(it => { if (it && it.uid) _whSelWh.add(it.uid); });
+    } else {
+        let items = (player.inv || []).filter(it => !it.lock && !WH_NO_STORE.includes(it.id) && (searching ? whMatchSearch(it) : whMatchFilter(it.id)));
+        items.forEach(it => { if (it && it.uid) _whSelInv.add(it.uid); });
+    }
+    renderWarehouseNPC(document.getElementById('interaction-content'));
+}
+function whClearSelect(side) {
+    if (side === 'wh') _whSelWh.clear();
+    else if (side === 'inv') _whSelInv.clear();
+    else { _whSelInv.clear(); _whSelWh.clear(); }
+    renderWarehouseNPC(document.getElementById('interaction-content'));
+}
+function whBatchDeposit() {
+    if (typeof mapState === 'undefined' || !mapState.current || !String(mapState.current).startsWith('town_')) {
+        if (typeof logSys === 'function') logSys('<span class="text-red-400">離開安全區後無法使用倉庫。</span>');
+        return;
+    }
+    if (!_whSelInv.size) { logSys('<span class="text-slate-400">請先勾選要存入的背包物品。</span>'); return; }
+    let w = loadWarehouse();
+    let _txn = whTxnSnapshot();
+    let reqQty = _whQtyVal();
+    let moved = 0, skippedFull = 0, skippedNo = 0;
+    let selectedUids = Array.from(_whSelInv);
+    for (let uidv of selectedUids) {
+        let idx = player.inv.findIndex(i => i && i.uid === uidv);
+        if (idx < 0) continue;
+        let it = player.inv[idx];
+        if (it.lock || WH_NO_STORE.includes(it.id)) { skippedNo++; continue; }
+        let total = it.cnt || 1;
+        let qty = (reqQty > 0) ? Math.min(total, reqQty) : total;
+        let stack = _whStackFind(w.items, it);
+        if (!stack && w.items.length >= WH_MAX) { skippedFull++; continue; }
+        if (qty >= total) {
+            if (stack) _whStackAbsorb(stack, it, total); else w.items.push(_whClearJunkState(it));
+            player.inv.splice(idx, 1);
+        } else {
+            if (stack) _whStackAbsorb(stack, it, qty); else w.items.push(_whClearJunkState({ ...it, uid: uid(), cnt: qty }));
+            it.cnt = total - qty;
+        }
+        moved++;
+    }
+    if (moved <= 0) {
+        if (skippedFull > 0) logSys(`<span class="text-red-400">倉庫已滿（上限 ${WH_MAX} 格），未能存入任何物品。</span>`);
+        else logSys('<span class="text-slate-400">沒有可存入的勾選物品。</span>');
+        return;
+    }
+    if (!whTxnCommit(w, _txn)) { renderTabs(true); updateUI(); renderWarehouseNPC(document.getElementById('interaction-content')); return; }
+    _whSelInv.clear();
+    let extra = skippedFull > 0 ? `（另有 ${skippedFull} 項因倉庫已滿略過）` : '';
+    logSys(`<span class="text-cyan-300 font-bold">📥 倉庫批次存入完成：</span>已一次存入 <b>${moved}</b> 項物品${extra}。`);
+    renderTabs(true); updateUI();
+    renderWarehouseNPC(document.getElementById('interaction-content'));
+}
+function whBatchWithdraw() {
+    if (typeof mapState === 'undefined' || !mapState.current || !String(mapState.current).startsWith('town_')) {
+        if (typeof logSys === 'function') logSys('<span class="text-red-400">離開安全區後無法使用倉庫。</span>');
+        return;
+    }
+    if (!_whSelWh.size) { logSys('<span class="text-slate-400">請先勾選要取出的倉庫物品。</span>'); return; }
+    let w = loadWarehouse();
+    let _txn = whTxnSnapshot();
+    let reqQty = _whQtyVal();
+    let moved = 0;
+    let movedIds = [];
+    let selectedUids = Array.from(_whSelWh);
+    for (let uidv of selectedUids) {
+        let idx = w.items.findIndex(i => i && i.uid === uidv);
+        if (idx < 0) continue;
+        let it = w.items[idx];
+        let total = it.cnt || 1;
+        let qty = (reqQty > 0) ? Math.min(total, reqQty) : total;
+        if (qty >= total) {
+            w.items.splice(idx, 1);
+            if (!it.uid || player.inv.some(x => x && x.uid === it.uid)) it.uid = uid();
+            _whClearJunkState(it);
+            let stack = _whStackFind(player.inv, it);
+            if (stack) _whStackAbsorb(stack, it, total); else player.inv.push(it);
+        } else {
+            it.cnt = total - qty;
+            let chunk = _whClearJunkState({ ...it, uid: uid(), cnt: qty });
+            let stack = _whStackFind(player.inv, chunk);
+            if (stack) _whStackAbsorb(stack, chunk, qty); else player.inv.push(chunk);
+        }
+        movedIds.push(it.id);
+        moved++;
+    }
+    if (moved <= 0) { logSys('<span class="text-slate-400">沒有可取出的勾選物品。</span>'); return; }
+    if (!whTxnCommit(w, _txn)) { renderTabs(true); updateUI(); renderWarehouseNPC(document.getElementById('interaction-content')); return; }
+    movedIds.forEach(id => {
+        if (typeof registerEquipObtained === 'function') registerEquipObtained(id);
+        if (typeof registerMiscObtained === 'function') registerMiscObtained(id);
+        if (typeof registerRelicObtained === 'function') registerRelicObtained(id);
+    });
+    _whSelWh.clear();
+    logSys(`<span class="text-amber-300 font-bold">📤 倉庫批次取出完成：</span>已一次取出 <b>${moved}</b> 項物品。`);
+    renderTabs(true); updateUI();
     renderWarehouseNPC(document.getElementById('interaction-content'));
 }
 function renderWarehouseNPC(div){
@@ -586,7 +704,21 @@ function renderWarehouseNPC(div){
         }
         return base;
     };
-    let mkBtn = (it, act) => `<button onclick="${act}('${it.uid}')" data-tip-uid="${it.uid}" data-tip-src="${act === 'whWithdraw' ? 'wh' : 'inv'}" class="tip-host btn w-full text-left py-1.5 px-2 text-sm bg-slate-800 hover:bg-slate-700 border-slate-600">${_whLabel(it)}</button>`;
+    // 清理已不存在於背包／倉庫的舊勾選
+    if (_whBatchMode) {
+        let validInv = new Set((player.inv || []).map(x => x && x.uid).filter(Boolean));
+        let validWh = new Set((w.items || []).map(x => x && x.uid).filter(Boolean));
+        _whSelInv.forEach(u => { if (!validInv.has(u)) _whSelInv.delete(u); });
+        _whSelWh.forEach(u => { if (!validWh.has(u)) _whSelWh.delete(u); });
+    }
+    let mkBtn = (it, act) => {
+        if (_whBatchMode) {
+            let side = (act === 'whWithdraw') ? 'wh' : 'inv';
+            let checked = (side === 'wh') ? _whSelWh.has(it.uid) : _whSelInv.has(it.uid);
+            return `<button type="button" onclick="whToggleSelect('${side}','${it.uid}')" data-tip-uid="${it.uid}" data-tip-src="${side}" class="tip-host btn w-full text-left py-1.5 px-2 text-sm ${checked ? 'bg-cyan-950/90 border-cyan-400' : 'bg-slate-800 hover:bg-slate-700 border-slate-600'} flex items-center gap-2"><span class="shrink-0 font-bold ${checked ? 'text-cyan-300' : 'text-slate-500'}">${checked ? '☑' : '☐'}</span><span class="min-w-0 flex-1">${_whLabel(it)}</span></button>`;
+        }
+        return `<button onclick="${act}('${it.uid}')" data-tip-uid="${it.uid}" data-tip-src="${act === 'whWithdraw' ? 'wh' : 'inv'}" class="tip-host btn w-full text-left py-1.5 px-2 text-sm bg-slate-800 hover:bg-slate-700 border-slate-600">${_whLabel(it)}</button>`;
+    };
     let _searching = _whSearchActive();
     let _invItems = player.inv.filter(it => !it.lock && (_searching ? whMatchSearch(it) : whMatchFilter(it.id)));   // 🔒 鎖定物品不顯示於倉庫存放清單（用戶要求：鎖定物品存放時不顯示）
     let _whItems  = w.items.filter(it => _searching ? whMatchSearch(it) : whMatchFilter(it.id));
@@ -608,6 +740,12 @@ function renderWarehouseNPC(div){
             let rsTopBadge = (d && d.relicStone && typeof rsSlotBadgeHtml === 'function') ? rsSlotBadgeHtml(it) : '';
             if (disabled) {
                 return `<div class="mob-wh-item is-disabled"><div class="mob-wh-ico">${icoUrl ? `<img src="${icoUrl}" onerror="this.style.display='none'" alt="">` : '📦'}${rsTopBadge}</div><div class="mob-wh-info"><span class="${nameColor} font-bold">${lbl}</span> <span class="text-xs text-red-400">（不可存）</span></div></div>`;
+            }
+            if (_whBatchMode) {
+                let side = (act === 'whWithdraw') ? 'wh' : 'inv';
+                let checked = (side === 'wh') ? _whSelWh.has(it.uid) : _whSelInv.has(it.uid);
+                let pill = checked ? '<span class="mob-wh-pill is-in" style="background:rgba(6,182,212,0.35);border-color:#22d3ee;color:#cffafe;">☑ 已選</span>' : '<span class="mob-wh-pill" style="background:rgba(30,41,59,0.8);border-color:#475569;color:#94a3b8;">☐ 選擇</span>';
+                return `<button type="button" onclick="whToggleSelect('${side}','${it.uid}')" data-tip-uid="${it.uid}" data-tip-src="${side}" class="tip-host mob-wh-item" style="${checked ? 'border-color:#22d3ee;background:rgba(8,51,68,0.55);' : ''}"><div class="mob-wh-ico">${icoUrl ? `<img src="${icoUrl}" class="${glow}" onerror="this.style.display='none'" alt="">` : '📦'}${rsTopBadge}</div><div class="mob-wh-info"><span class="${nameColor} font-bold">${lbl}</span></div>${pill}</button>`;
             }
             let pill = (act === 'whDeposit') ? '<span class="mob-wh-pill is-in">存入 ▶</span>' : '<span class="mob-wh-pill is-out">◀ 取出</span>';
             return `<button type="button" onclick="${act}('${it.uid}')" data-tip-uid="${it.uid}" data-tip-src="${act === 'whWithdraw' ? 'wh' : 'inv'}" class="tip-host mob-wh-item"><div class="mob-wh-ico">${icoUrl ? `<img src="${icoUrl}" class="${glow}" onerror="this.style.display='none'" alt="">` : '📦'}${rsTopBadge}</div><div class="mob-wh-info"><span class="${nameColor} font-bold">${lbl}</span></div>${pill}</button>`;
@@ -651,9 +789,17 @@ function renderWarehouseNPC(div){
                     <input id="wh-search-input" type="search" placeholder="🔍 搜尋(2字+)" value="${_whEscAttr(_whSearchInput)}" oninput="whSetSearch(this.value, this.selectionStart, event)" class="mob-wh-search">
                     ${_whSearchInput ? '<button type="button" onclick="whClearSearch()" class="mob-wh-actbtn bg-slate-700 border border-slate-500 text-slate-200">清</button>' : ''}
                     <input id="wh-qty-amt" type="number" min="1" placeholder="全數" value="${_whQtyInput}" oninput="whSetQty(this.value)" class="mob-wh-qty" title="存取數量（留空＝全部）">
+                    <button type="button" onclick="whToggleBatchMode()" id="btn-wh-batch-toggle" class="mob-wh-actbtn ${_whBatchMode ? 'bg-emerald-800 border border-emerald-400 text-emerald-100' : 'bg-slate-800 border border-slate-500 text-slate-200'}">${_whBatchMode ? '☑批次中' : '☐批次'}</button>
                     <button type="button" onclick="whOneClickDeposit()" class="mob-wh-actbtn bg-cyan-900 border border-cyan-500 text-cyan-100">📥一鍵存</button>
                     <button type="button" onclick="sortWarehouse()" class="mob-wh-actbtn bg-blue-900 border border-blue-500 text-blue-100">↕整理</button>
                 </div>
+                ${_whBatchMode ? `<div class="mob-wh-row" id="wh-batch-bar" style="padding-top:4px;border-top:1px dashed rgba(100,116,139,0.45);">
+                    <button type="button" onclick="whSelectAllVisible('${activeIsInv ? 'inv' : 'wh'}')" class="mob-wh-actbtn bg-slate-800 border border-slate-500 text-slate-100">全選本頁</button>
+                    <button type="button" onclick="whClearSelect('${activeIsInv ? 'inv' : 'wh'}')" class="mob-wh-actbtn bg-slate-800 border border-slate-600 text-slate-300">清空</button>
+                    ${activeIsInv
+                        ? `<button type="button" onclick="whBatchDeposit()" class="mob-wh-actbtn flex-1 bg-cyan-800 border border-cyan-400 text-cyan-50 font-bold">📥 批次存入 (${_whSelInv.size})</button>`
+                        : `<button type="button" onclick="whBatchWithdraw()" class="mob-wh-actbtn flex-1 bg-amber-800 border border-amber-400 text-amber-50 font-bold">📤 批次取出 (${_whSelWh.size})</button>`}
+                </div>` : ''}
             </div>
             <div class="mob-wh-list" id="${activeIsInv ? 'wh-inv-list' : 'wh-store-list'}">${activeListHtml}</div>
         </div>`;
@@ -688,9 +834,22 @@ function renderWarehouseNPC(div){
             ${_whSearchInput ? '<button onclick="whClearSearch()" class="btn px-3 text-xs font-bold h-8 inline-flex items-center justify-center" title="清除搜尋">清除</button>' : ''}
             <span class="text-slate-300 font-bold ms-2">數量：</span>
             <input id="wh-qty-amt" type="number" min="1" placeholder="全部" value="${_whQtyInput}" oninput="whSetQty(this.value)" title="存入／取出的數量；留空或 0 ＝整疊全部（不再使用跳出式輸入框）" class="w-20 bg-slate-900 border border-slate-600 text-center text-white rounded h-8">
-            <button onclick="whOneClickDeposit()" class="btn px-4 text-sm font-bold h-8 inline-flex items-center justify-center ms-auto whitespace-nowrap shrink-0" style="background: linear-gradient(135deg, #0c4a5e 0%, #0e7490 28%, #0a3d4d 52%, #11657e 76%, #093440 100%); color: #a5f3fc; border-color: #0891b2; white-space: nowrap;" title="把背包中與倉庫現有物品（詞綴+名字+強化值完全相同）的物品自動存入；鎖定物品不動">一鍵存入</button>
+            <button onclick="whToggleBatchMode()" id="btn-wh-batch-toggle" class="btn px-3 text-sm font-bold h-8 inline-flex items-center justify-center ms-auto whitespace-nowrap shrink-0 ${_whBatchMode ? 'bg-emerald-800 border-emerald-400 text-emerald-100' : 'bg-slate-800 border-slate-500 text-slate-200'}" title="切換批次勾選模式：可一次勾選多項存入或取出">${_whBatchMode ? '☑ 批次模式：開' : '☐ 批次模式'}</button>
+            <button onclick="whOneClickDeposit()" class="btn px-4 text-sm font-bold h-8 inline-flex items-center justify-center whitespace-nowrap shrink-0" style="background: linear-gradient(135deg, #0c4a5e 0%, #0e7490 28%, #0a3d4d 52%, #11657e 76%, #093440 100%); color: #a5f3fc; border-color: #0891b2; white-space: nowrap;" title="把背包中與倉庫現有物品（詞綴+名字+強化值完全相同）的物品自動存入；鎖定物品不動">一鍵存入</button>
             <button onclick="sortWarehouse()" class="btn px-4 text-sm font-bold h-8 inline-flex items-center justify-center whitespace-nowrap shrink-0" style="background: linear-gradient(135deg, #1e3a5f 0%, #2563eb 28%, #16294a 52%, #1d4ed8 76%, #101f38 100%); color: #bfdbfe; border-color: #3b82f6; white-space: nowrap;" title="依背包一鍵排列的相同規則整理倉庫物品">一鍵排列</button>
         </div>
+        ${_whBatchMode ? `<div id="wh-batch-bar" class="grid grid-cols-2 gap-3 text-xs">
+            <div class="flex items-center gap-1.5 bg-cyan-950/40 border border-cyan-700/60 rounded px-2 py-1.5">
+                <button type="button" onclick="whSelectAllVisible('inv')" class="btn px-2 py-1 text-xs bg-slate-800 border-slate-600 text-slate-200">全選背包</button>
+                <button type="button" onclick="whClearSelect('inv')" class="btn px-2 py-1 text-xs bg-slate-800 border-slate-600 text-slate-400">清空</button>
+                <button type="button" onclick="whBatchDeposit()" class="btn px-3 py-1 text-xs font-bold ms-auto bg-cyan-800 border-cyan-400 text-cyan-50">📥 批次存入 (${_whSelInv.size})</button>
+            </div>
+            <div class="flex items-center gap-1.5 bg-amber-950/40 border border-amber-700/60 rounded px-2 py-1.5">
+                <button type="button" onclick="whSelectAllVisible('wh')" class="btn px-2 py-1 text-xs bg-slate-800 border-slate-600 text-slate-200">全選倉庫</button>
+                <button type="button" onclick="whClearSelect('wh')" class="btn px-2 py-1 text-xs bg-slate-800 border-slate-600 text-slate-400">清空</button>
+                <button type="button" onclick="whBatchWithdraw()" class="btn px-3 py-1 text-xs font-bold ms-auto bg-amber-800 border-amber-400 text-amber-50">📤 批次取出 (${_whSelWh.size})</button>
+            </div>
+        </div>` : ''}
         <div class="grid grid-cols-2 gap-3">
             <div class="flex flex-col min-h-0">
                 <div class="font-bold text-cyan-300 mb-1 text-sm">背包（點擊存入 ▶）</div>

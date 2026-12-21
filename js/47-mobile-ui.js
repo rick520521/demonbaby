@@ -415,6 +415,7 @@
       <button type="button" class="mob-more-btn" id="btn-mob-powersave" onclick="mobTogglePowerSave()">🔋 省電：關</button>
       <button type="button" class="mob-more-btn" id="btn-mob-wakelock" onclick="window.PwaManager && window.PwaManager.toggleWakeLock()">☀️ 防休眠：關</button>
       <button type="button" class="mob-more-btn" id="btn-mob-pwa-update" onclick="window.PwaManager && window.PwaManager.forceCheckAndResetCache()">🔄 檢查更新/清快取</button>
+      <button type="button" class="mob-more-btn" id="btn-mob-full-backup" onclick="window.openFullBackupModal && window.openFullBackupModal()">📦 全帳號備份</button>
       <button type="button" class="mob-more-btn" onclick="mobToggleUiMode()">🖥️ 電腦版UI</button>
       <div id="mob-pwa-status" style="grid-column:1/-1;font-size:11px;color:#94a3b8;text-align:center;padding:4px 8px;border-radius:7px;background:rgba(15,23,42,0.75);border:1px solid rgba(51,65,85,0.6);line-height:1.4;">🛡️ 存檔保護：檢測中…</div>
       <div id="mob-powersave-note" class="mob-powersave-note hidden">
@@ -1670,6 +1671,12 @@
     });
     window.addEventListener('popstate', () => {
       // 1. 優先關閉開啟中的彈窗
+      const bkM = document.getElementById('full-backup-modal');
+      if (bkM && !bkM.classList.contains('hidden')) {
+        if (typeof window.closeFullBackupModal === 'function') window.closeFullBackupModal();
+        else bkM.classList.add('hidden');
+        _armMobileBackGuard('overlay'); return;
+      }
       const iosM = document.getElementById('ios-install-modal');
       if (iosM && !iosM.classList.contains('hidden')) { iosM.classList.add('hidden'); _armMobileBackGuard('overlay'); return; }
       const itemM = document.getElementById('item-modal');

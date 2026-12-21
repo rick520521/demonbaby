@@ -36,7 +36,7 @@
     <link rel="stylesheet" href="css/style.css?v=v4.37-sprite-compare-ui">
     <link rel="stylesheet" href="css/floating-ui.css?v=v4.17b-audit-fixes">
     <link rel="stylesheet" href="css/tailwind-built.css"><!-- 🔧 預編譯 Tailwind（取代執行期 JIT tailwind.js）：只含實際用到的 class，省 407KB runtime + 移除持續掃描 DOM 的成本。置於 style.css 之後以保留原 cascade（utility 平手時勝過自訂 class，與舊 JIT 注入順序一致） -->
-    <link rel="stylesheet" href="css/mobile.css?v=v4.37-sprite-compare-ui">
+    <link rel="stylesheet" href="css/mobile.css?v=v4.42-qol-wave2">
 </head>
 <body class="h-screen w-screen overflow-hidden">
 
@@ -134,7 +134,9 @@
                 <button onclick="loadDeleteSelected()" id="load-btn-delete" type="button" class="hidden" style="color:#e7a09a;border-color:rgba(151,61,52,.82);">刪除角色</button>
                 <button onclick="loadBackToMenu()" id="load-btn-back" type="button">返回</button>
                 <button onclick="loadRepairSelected()" id="load-btn-repair" type="button" class="hidden" style="color:#ffd89a;border-color:rgba(217,154,66,.78);">修復舊存檔</button>
+                <button onclick="openFullBackupModal()" id="load-btn-fullbackup" type="button" style="color:#93c5fd;border-color:rgba(59,130,246,.72);">📦 完整備份/空間</button>
             </div>
+            <div id="quota-warn-load" class="hidden flex items-center gap-2" style="position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:40;max-width:92%;padding:6px 10px;border-radius:8px;background:rgba(120,53,15,0.95);border:1px solid #f59e0b;color:#fde68a;font-size:12px;"></div>
           </div>
         </div>
 
@@ -514,6 +516,12 @@
             </div>
 
             <div id="tab-content-panel" class="panel flex-1 flex flex-col overflow-hidden relative">
+                <!-- 🔍 v4.42 A8：背包名稱搜尋列（置於分頁容器外，renderTabs 重繪不失焦） -->
+                <div id="inv-search-bar" class="hidden shrink-0 flex items-center gap-1.5" style="flex:0 0 auto;height:auto;background:#0f172a;border-bottom:1px solid #334155;padding:6px 8px;">
+                    <span class="text-slate-400 text-xs select-none">🔍</span>
+                    <input id="inv-search-input" type="search" placeholder="搜尋裝備／道具名稱…" oninput="invSetSearch(this.value)" oncompositionstart="invSearchCompStart()" oncompositionend="invSearchCompEnd(this.value)" autocomplete="off" class="flex-1 min-w-0 outline-none" style="background:#020617;color:#f8fafc;border:1px solid #475569;border-radius:6px;padding:5px 8px;font-size:14px;line-height:1.25;">
+                    <button id="inv-search-clear" type="button" onclick="invClearSearch()" class="hidden shrink-0" style="background:#1e293b;color:#e2e8f0;border:1px solid #475569;border-radius:6px;padding:4px 8px;font-size:12px;" title="清除搜尋">✕</button>
+                </div>
                 <!-- 能力：400×825 經典資訊欄底圖；配點框只在回憶蠟燭流程顯示 -->
                 <div id="tab-stats" class="ability-window-tab h-full">
                     <div class="ability-window-shell">
@@ -687,6 +695,8 @@
                         <label class="col-span-2 cursor-pointer flex items-center gap-2 border-t border-slate-700 pt-2 mt-1"><input type="checkbox" id="set-sell-guard" class="w-4 h-4" checked onchange="toggleSellGuardPref(this.checked)"> <span class="text-emerald-300">🛡️ 防誤賣保護（彈窗冷卻＋高階／強化裝二次確認）</span></label>
 						<div id="auto-buff-skills" class="col-span-2 grid grid-cols-2 gap-1 mt-1 border-t border-slate-600 pt-2"></div>
                     </div>
+                    <div id="quota-warn-set" class="hidden rounded-lg border border-amber-500 bg-amber-950/90 px-3 py-2 text-xs text-amber-200 flex items-center justify-between gap-2"></div>
+                    <button type="button" onclick="openFullBackupModal()" class="btn w-full py-2 text-sm font-bold bg-slate-800 hover:bg-slate-700 border-sky-600/70 text-sky-200">📦 全帳號完整備份 ＆ 存檔空間檢視</button>
                     <!-- 匯出/存檔 已移至右上角按鈕區（3×4） -->
                 </div>
             </div>
@@ -800,9 +810,9 @@
     <script src="js/07-skills-cast.js?v=v4.34-weight-relax"></script>
 <script src="js/08-items-equip.js?v=v4.34-weight-relax"></script>
 <script src="js/09-vfx-render.js?v=v4.37-sprite-compare-ui"></script>
-    <script src="js/10-ui-tabs.js?v=v4.41-qol-wave1"></script>
+    <script src="js/10-ui-tabs.js?v=v4.42-qol-wave2"></script>
 <script src="js/11-world-map.js?v=v4.40-pwa-enhance"></script>
-<script src="js/12-npc-quests.js?v=v4.18p-rs-slot-badge"></script>
+<script src="js/12-npc-quests.js?v=v4.42-qol-wave2"></script>
 <script src="js/13-shop-save.js?v=v4.33-poly-boss-overhaul"></script>
 <script src="js/14-craft-pandora.js?v=v4.19-ancient-2"></script>
 <script src="js/15-cards.js?v=v7.9.11-codex-sync"></script>
@@ -838,7 +848,8 @@
 <script src="js/45-endgame-affixes.js?v=v4.22-giltas-domain-2"></script>
 <script src="js/46-lineage-r-morphs.js?v=v4.35-sprite-unify"></script>
 <script src="js/48-main-story.js?v=v4.18b-arena-badge-fix"></script>
-<script src="js/47-mobile-ui.js?v=v4.41-qol-wave1"></script>
+<script src="js/49-backup-storage.js?v=v4.42-qol-wave2"></script>
+<script src="js/47-mobile-ui.js?v=v4.42-qol-wave2"></script>
 <script src="pwa-manager.js?v=v4.40-pwa-enhance"></script>
 </body>
 </html>

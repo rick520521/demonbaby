@@ -1215,10 +1215,18 @@ body.ui-mobile #tab-content-panel {
   border: 0 !important;
   overflow: hidden !important;
 }
-body.ui-mobile #tab-content-panel > div {
-  height: 100% !important;
+body.ui-mobile #tab-content-panel > div:not(#inv-search-bar) {
+  flex: 1 1 0 !important;
+  min-height: 0 !important;
+  height: auto !important;
   overflow-y: auto !important;
   -webkit-overflow-scrolling: touch !important;
+}
+body.ui-mobile #tab-content-panel > #inv-search-bar {
+  flex: 0 0 auto !important;
+  height: auto !important;
+  min-height: 0 !important;
+  overflow: visible !important;
 }
 body.ui-mobile #tab-content-panel > div.hidden {
   display: none !important;
