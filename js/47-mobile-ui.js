@@ -408,6 +408,7 @@
       <button type="button" class="mob-more-btn" onclick="openAutoSellRules()">💰 自動販賣</button>
       <button type="button" class="mob-more-btn" onclick="openPandoraShortcut()">🏴 潘朵拉黑市</button>
       <button type="button" class="mob-more-btn" onclick="mobOpenMorphPreview()">🦋 變身預覽</button>
+      <a class="mob-more-btn" href="wiki/index.html" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center;">📖 百科全書</a>
       <button type="button" class="mob-more-btn" id="btn-mob-powersave" onclick="mobTogglePowerSave()">🔋 省電：關</button>
       <button type="button" class="mob-more-btn" onclick="mobToggleUiMode()">🖥️ 電腦版UI</button>
       <div id="mob-powersave-note" class="mob-powersave-note hidden">

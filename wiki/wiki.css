@@ -1,0 +1,378 @@
+/* 放置天堂：神話開端 — 獨立百科全書樣式（深藍極簡側邊欄＋手機底部導覽） */
+:root {
+  --bg: #0b1120;
+  --bg-side: #0e1628;
+  --bg-card: #131c31;
+  --bg-card-2: #18233d;
+  --bg-input: #0f172a;
+  --border: #253351;
+  --border-hi: #3b82f6;
+  --text: #e2e8f0;
+  --text-dim: #94a3b8;
+  --text-muted: #64748b;
+  --accent: #3b82f6;
+  --accent-soft: rgba(59, 130, 246, 0.16);
+  --gold: #f59e0b;
+  --gold-soft: rgba(245, 158, 11, 0.15);
+  --purple: #c084fc;
+  --rose: #fb7185;
+  --emerald: #34d399;
+  --cyan: #38bdf8;
+  --radius: 12px;
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0;
+  background: var(--bg); color: var(--text);
+  font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", system-ui, -apple-system, sans-serif;
+  line-height: 1.55;
+  min-height: 100%;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: #60a5fa; text-decoration: none; }
+a:hover { text-decoration: underline; }
+.hidden { display: none !important; }
+
+/* 整體殼層 */
+.wiki-shell {
+  display: flex;
+  min-height: 100vh;
+}
+
+/* 左側側邊欄 */
+.wiki-sidebar {
+  width: 240px;
+  flex: 0 0 240px;
+  background: var(--bg-side);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+  z-index: 20;
+}
+.wiki-brand {
+  display: flex; align-items: center; gap: 10px;
+  padding: 16px 16px 14px;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+}
+.wiki-brand-ico {
+  width: 34px; height: 34px; border-radius: 8px;
+  object-fit: contain; background: #0f172a; border: 1px solid rgba(251,191,36,0.45);
+}
+.wiki-brand-title { font-size: 16px; font-weight: 800; color: #f8fafc; letter-spacing: 0.5px; }
+.wiki-brand-sub { font-size: 11px; color: var(--gold); font-weight: 600; }
+
+.wiki-nav {
+  flex: 1 1 auto;
+  padding: 10px 8px;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.wiki-nav-group {
+  font-size: 11px; font-weight: 700; color: var(--text-muted);
+  padding: 10px 10px 4px; letter-spacing: 0.6px; text-transform: uppercase;
+}
+.wiki-nav-btn {
+  width: 100%;
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid transparent; border-radius: 9px;
+  background: transparent; color: #cbd5e1;
+  font-size: 13.5px; font-weight: 600;
+  cursor: pointer; text-align: left;
+  transition: background 0.14s, color 0.14s, border-color 0.14s;
+}
+.wiki-nav-btn:hover { background: rgba(148,163,184,0.09); color: #fff; }
+.wiki-nav-btn.active {
+  background: var(--accent-soft);
+  border-color: rgba(59,130,246,0.45);
+  color: #93c5fd;
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.wiki-nav-btn.highlight { color: #fcd34d; }
+.wiki-nav-btn.highlight.active {
+  background: var(--gold-soft);
+  border-color: rgba(245,158,11,0.5);
+  color: #fde68a;
+  box-shadow: inset 3px 0 0 var(--gold);
+}
+.wiki-nav-ico { width: 20px; text-align: center; font-size: 15px; flex-shrink: 0; }
+
+.wiki-side-footer {
+  padding: 12px 14px;
+  border-top: 1px solid var(--border);
+  display: flex; flex-direction: column; gap: 6px;
+}
+.wiki-back-game {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 7px 10px; border-radius: 8px;
+  background: rgba(59,130,246,0.14); border: 1px solid rgba(59,130,246,0.4);
+  color: #93c5fd; font-size: 12.5px; font-weight: 700;
+}
+.wiki-back-game:hover { background: rgba(59,130,246,0.24); text-decoration: none; color: #fff; }
+.wiki-ver-tag { font-size: 11px; color: var(--text-muted); text-align: center; }
+
+/* 主區域與頂部列 */
+.wiki-main {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.wiki-header {
+  position: sticky; top: 0; z-index: 15;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px 22px;
+  background: rgba(11, 17, 32, 0.92);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--border);
+}
+.wiki-header-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.wiki-page-title { margin: 0; font-size: 18px; font-weight: 800; color: #f8fafc; white-space: nowrap; }
+.wiki-page-badge {
+  font-size: 11.5px; font-weight: 700; color: #93c5fd;
+  padding: 2px 8px; border-radius: 99px;
+  background: var(--accent-soft); border: 1px solid rgba(59,130,246,0.35);
+  white-space: nowrap;
+}
+.wiki-search-wrap {
+  position: relative; width: min(320px, 46vw);
+  display: flex; align-items: center;
+}
+.wiki-search-ico { position: absolute; left: 11px; font-size: 13px; color: var(--text-muted); pointer-events: none; }
+.wiki-search-input {
+  width: 100%;
+  padding: 7px 28px 7px 32px;
+  border-radius: 99px;
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--text);
+  font-size: 13px;
+  outline: none;
+  transition: border-color 0.15s;
+}
+.wiki-search-input:focus { border-color: var(--accent); }
+.wiki-search-clear {
+  position: absolute; right: 8px;
+  border: 0; background: transparent; color: var(--text-dim);
+  cursor: pointer; font-size: 12px; padding: 2px 4px;
+}
+
+.wiki-content {
+  padding: 20px 24px 48px;
+  max-width: 1280px;
+  width: 100%;
+  margin: 0 auto;
+}
+.wiki-loading {
+  padding: 48px 16px; text-align: center; color: var(--text-dim); font-size: 14px;
+}
+
+/* 通用元件：卡片、膠囊、表格、篩選條 */
+.w-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+}
+.w-card-gold { border-color: rgba(245,158,11,0.45); background: linear-gradient(180deg, rgba(245,158,11,0.08), var(--bg-card)); }
+.w-card-purple { border-color: rgba(192,132,252,0.45); background: linear-gradient(180deg, rgba(192,132,252,0.08), var(--bg-card)); }
+.w-card-rose { border-color: rgba(251,113,133,0.45); background: linear-gradient(180deg, rgba(251,113,133,0.08), var(--bg-card)); }
+
+.w-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.w-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.w-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 1080px) { .w-grid-4 { grid-template-columns: repeat(3, minmax(0, 1fr)); } .w-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 680px) { .w-grid-4, .w-grid-3, .w-grid-2 { grid-template-columns: 1fr; } }
+
+.w-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.w-pill {
+  padding: 5px 11px; border-radius: 99px;
+  border: 1px solid var(--border);
+  background: var(--bg-card); color: #cbd5e1;
+  font-size: 12.5px; font-weight: 600; cursor: pointer;
+  transition: all 0.12s;
+}
+.w-pill:hover { border-color: #475569; color: #fff; }
+.w-pill.active {
+  background: var(--accent-soft); border-color: var(--accent); color: #93c5fd;
+}
+.w-pill.gold.active {
+  background: var(--gold-soft); border-color: var(--gold); color: #fde68a;
+}
+
+.w-badge {
+  display: inline-flex; align-items: center; gap: 3px;
+  padding: 1px 7px; border-radius: 6px;
+  font-size: 11px; font-weight: 700; line-height: 1.45;
+  border: 1px solid rgba(148,163,184,0.3);
+  background: rgba(15,23,42,0.85); color: #cbd5e1;
+  white-space: nowrap;
+}
+.w-b-high { color: #fde68a; border-color: rgba(251,191,36,0.55); background: rgba(120,53,15,0.45); }
+.w-b-mid  { color: #bae6fd; border-color: rgba(56,189,248,0.5); background: rgba(12,74,110,0.45); }
+.w-b-low  { color: #e9d5ff; border-color: rgba(192,132,252,0.45); background: rgba(88,28,135,0.4); }
+.w-b-rare { color: #fecdd3; border-color: rgba(251,113,133,0.55); background: rgba(136,19,55,0.45); }
+.w-b-boss { color: #fde047; border-color: rgba(234,179,8,0.6); background: rgba(113,63,18,0.5); }
+.w-b-mythic { color: #fef08a; border-color: rgba(250,204,21,0.75); background: linear-gradient(90deg, rgba(161,98,7,0.55), rgba(159,18,57,0.55)); }
+.w-b-relic { color: #67e8f9; border-color: rgba(34,211,238,0.55); background: rgba(22,78,99,0.5); }
+.w-b-legend { color: #fda4af; border-color: rgba(244,63,94,0.55); background: rgba(136,19,55,0.45); }
+
+.w-toolbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  margin-bottom: 12px;
+}
+.w-select, .w-input {
+  padding: 7px 11px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--bg-input); color: var(--text);
+  font-size: 13px; outline: none;
+}
+.w-select:focus, .w-input:focus { border-color: var(--accent); }
+.w-btn {
+  padding: 6px 12px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--bg-card-2); color: #e2e8f0;
+  font-size: 12.5px; font-weight: 700; cursor: pointer;
+}
+.w-btn:hover { border-color: var(--accent); color: #fff; }
+.w-btn-primary { background: rgba(59,130,246,0.22); border-color: var(--accent); color: #93c5fd; }
+
+/* 首頁歡迎卡片 */
+.w-hero {
+  max-width: 880px; margin: 12px auto 0;
+  background: linear-gradient(180deg, rgba(30,41,59,0.65), var(--bg-card));
+  border: 1px solid var(--border); border-radius: 16px;
+  padding: 28px 26px; text-align: center;
+}
+.w-hero-ico { font-size: 42px; margin-bottom: 6px; }
+.w-hero h1 { margin: 0 0 8px; font-size: 26px; font-weight: 900; color: #f8fafc; }
+.w-hero p { margin: 0 auto 20px; max-width: 620px; color: var(--text-dim); font-size: 13.5px; }
+.w-quick-grid {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px;
+  margin-bottom: 20px;
+}
+@media (max-width: 720px) { .w-quick-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.w-quick-card {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  padding: 16px 10px; border-radius: 11px;
+  background: rgba(15,23,42,0.85); border: 1px solid var(--border);
+  color: #e2e8f0; font-weight: 700; font-size: 13px; cursor: pointer;
+  transition: transform 0.14s, border-color 0.14s, background 0.14s;
+}
+.w-quick-card:hover { transform: translateY(-2px); border-color: var(--accent); background: rgba(30,41,59,0.95); }
+.w-quick-card.gold { border-color: rgba(245,158,11,0.5); background: rgba(120,53,15,0.2); color: #fde68a; }
+.w-quick-card .q-ico { font-size: 24px; }
+.w-quick-card .q-sub { font-size: 11px; font-weight: 500; color: var(--text-dim); }
+
+.w-stats-strip {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 10px;
+  padding-top: 14px; border-top: 1px solid var(--border);
+  font-size: 12px; color: var(--text-dim);
+}
+.w-stats-strip b { color: #93c5fd; }
+
+/* 物品／技能／怪物卡片內文 */
+.w-item-head { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 8px; }
+.w-ico {
+  width: 38px; height: 38px; flex: 0 0 38px;
+  border-radius: 8px; object-fit: contain;
+  background: #0b1222; border: 1px solid #2b3a59; padding: 2px;
+}
+.w-mob-img {
+  width: 64px; height: 64px; flex: 0 0 64px;
+  border-radius: 10px; object-fit: contain; image-rendering: pixelated;
+  background: radial-gradient(circle at 50% 60%, rgba(51,65,85,0.5), #090f1d);
+  border: 1px solid #2b3a59; padding: 3px;
+}
+.w-item-title { font-size: 14.5px; font-weight: 800; color: #f8fafc; line-height: 1.3; }
+.w-item-sub { font-size: 11.5px; color: var(--text-dim); margin-top: 2px; }
+.w-stat-list { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0; }
+.w-stat-chip {
+  font-size: 11.5px; padding: 2px 7px; border-radius: 6px;
+  background: rgba(15,23,42,0.9); border: 1px solid #293855; color: #cbd5e1;
+}
+.w-stat-chip b { color: #7dd3fc; }
+.w-desc { font-size: 12px; color: #cbd5e1; margin-top: 6px; line-height: 1.5; }
+.w-meta-line { font-size: 11.5px; color: var(--text-dim); margin-top: 6px; padding-top: 6px; border-top: 1px dashed rgba(100,116,139,0.3); }
+
+/* 進階屬性篩選面板 */
+.w-adv-panel {
+  background: #0f172a; border: 1px solid var(--border); border-radius: 11px;
+  padding: 12px 14px; margin-bottom: 14px;
+}
+.w-adv-group-title { font-size: 11.5px; font-weight: 800; color: #93c5fd; margin: 8px 0 5px; }
+.w-adv-checks { display: flex; flex-wrap: wrap; gap: 6px 12px; }
+.w-adv-checks label {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 12px; color: #cbd5e1; cursor: pointer;
+}
+
+/* 表格 */
+.w-table-wrap {
+  overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--bg-card);
+}
+table.w-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.w-table th {
+  text-align: left; padding: 10px 12px;
+  background: #0f172a; color: #94a3b8; font-size: 12px; font-weight: 700;
+  border-bottom: 1px solid var(--border); white-space: nowrap;
+}
+table.w-table th.sortable { cursor: pointer; user-select: none; }
+table.w-table th.sortable:hover { color: #f8fafc; }
+table.w-table td {
+  padding: 9px 12px; border-bottom: 1px solid rgba(37,51,81,0.55); vertical-align: middle;
+}
+table.w-table tr:hover td { background: rgba(59,130,246,0.06); }
+
+/* 攻略條目區塊 */
+.w-guide-sec { margin-bottom: 14px; }
+.w-guide-sec h3 { margin: 0 0 8px; font-size: 15.5px; color: #fde68a; display: flex; align-items: center; gap: 6px; }
+.w-guide-sec ul { margin: 6px 0; padding-left: 20px; color: #cbd5e1; font-size: 13px; }
+.w-guide-sec li { margin-bottom: 4px; }
+
+/* 展開詳細面板（職業與任務） */
+.w-detail-box {
+  margin-top: 14px; padding: 16px 18px;
+  background: #0f172a; border: 1px solid rgba(59,130,246,0.5); border-radius: 12px;
+}
+
+/* 分頁器 */
+.w-pager {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  margin-top: 16px; font-size: 13px; color: var(--text-dim);
+}
+
+/* 手機底部導覽列 */
+.wiki-mob-nav { display: none; }
+@media (max-width: 860px) {
+  .wiki-sidebar { display: none; }
+  .wiki-header { padding: 10px 12px; flex-wrap: wrap; gap: 8px; }
+  .wiki-page-title { font-size: 16px; }
+  .wiki-search-wrap { width: 100%; }
+  .wiki-content { padding: 14px 12px 84px; }
+  .wiki-mob-nav {
+    display: flex;
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+    background: rgba(14, 22, 40, 0.97);
+    border-top: 1px solid var(--border);
+    padding: 5px 6px calc(6px + env(safe-area-inset-bottom, 0px));
+    overflow-x: auto; gap: 4px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .wiki-mob-btn {
+    flex: 0 0 auto; min-width: 58px;
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+    padding: 5px 7px; border-radius: 8px;
+    border: 1px solid transparent; background: transparent;
+    color: #94a3b8; font-size: 10.5px; font-weight: 700; cursor: pointer;
+    white-space: nowrap;
+  }
+  .wiki-mob-btn.active {
+    background: var(--accent-soft); border-color: rgba(59,130,246,0.45); color: #93c5fd;
+  }
+  .wiki-mob-btn .m-ico { font-size: 16px; line-height: 1; }
+}
