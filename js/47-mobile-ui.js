@@ -1645,9 +1645,91 @@
   window.mobSetNpcCat = mobSetNpcCat;
   window.mobChooseMapCat = mobChooseMapCat;
 
+  // ---------- 🛡️ v4.41 S4：手機返回鍵／iOS 側滑防誤退 PWA 攔截 ----------
+  let _backGuardWired = false;
+  function _armMobileBackGuard(tag) {
+    try {
+      if (!window.history || typeof window.history.pushState !== 'function') return;
+      if (window.history.state && window.history.state._mythBackGuard === tag) return;
+      window.history.pushState({ _mythBackGuard: tag }, '');
+    } catch (e) {}
+  }
+  function _setupMobileBackNavGuard() {
+    if (_backGuardWired || typeof window === 'undefined') return;
+    _backGuardWired = true;
+    ['openLoadSelect', 'loadCreateSelected', 'loadGame'].forEach(fnName => {
+      if (typeof window[fnName] === 'function' && !window[fnName]._mobBackWrapped) {
+        const orig = window[fnName];
+        window[fnName] = function () {
+          const res = orig.apply(this, arguments);
+          _armMobileBackGuard(fnName);
+          return res;
+        };
+        window[fnName]._mobBackWrapped = true;
+      }
+    });
+    window.addEventListener('popstate', () => {
+      // 1. 優先關閉開啟中的彈窗
+      const iosM = document.getElementById('ios-install-modal');
+      if (iosM && !iosM.classList.contains('hidden')) { iosM.classList.add('hidden'); _armMobileBackGuard('overlay'); return; }
+      const itemM = document.getElementById('item-modal');
+      if (itemM && !itemM.classList.contains('hidden')) {
+        if (typeof window.closeModal === 'function') window.closeModal();
+        else itemM.classList.add('hidden');
+        _armMobileBackGuard('game'); return;
+      }
+      const polyM = document.getElementById('poly-modal');
+      if (polyM && !polyM.classList.contains('hidden')) {
+        if (typeof window.closePolyModal === 'function') window.closePolyModal();
+        else polyM.classList.add('hidden');
+        _armMobileBackGuard('game'); return;
+      }
+      const osirisM = document.getElementById('osiris-box-modal');
+      if (osirisM && !osirisM.classList.contains('hidden')) { osirisM.classList.add('hidden'); _armMobileBackGuard('game'); return; }
+      const whW = document.getElementById('warehouse-window');
+      if (whW && !whW.classList.contains('hidden')) {
+        if (typeof window.closeWarehouseWindow === 'function') window.closeWarehouseWindow();
+        else whW.classList.add('hidden');
+        _armMobileBackGuard('game'); return;
+      }
+      const townBox = document.getElementById('town-interaction-container');
+      if (townBox && !townBox.classList.contains('hidden')) {
+        if (typeof window.closeNpcInteraction === 'function') window.closeNpcInteraction();
+        else townBox.classList.add('hidden');
+        _armMobileBackGuard('game'); return;
+      }
+      // 2. 登入流程：創角頁 → 選角頁 → 首頁主選單（避免直接跳出網站／關閉 PWA）
+      const gs = document.getElementById('game-screen');
+      const inGame = !!(gs && !gs.classList.contains('hidden'));
+      if (!inGame) {
+        const createP = document.getElementById('creation-panel');
+        if (createP && !createP.classList.contains('hidden')) {
+          if (typeof window.openLoadSelect === 'function') window.openLoadSelect();
+          else { createP.classList.add('hidden'); const mm = document.getElementById('main-menu'); if (mm) mm.classList.remove('hidden'); }
+          return;
+        }
+        const loadP = document.getElementById('load-select-panel');
+        if (loadP && !loadP.classList.contains('hidden')) {
+          if (typeof window.loadBackToMenu === 'function') window.loadBackToMenu();
+          else { loadP.classList.add('hidden'); const mm = document.getElementById('main-menu'); if (mm) mm.classList.remove('hidden'); }
+          return;
+        }
+        return;
+      }
+      // 3. 遊戲內：先切回「⚔️ 戰況」，並重新佈防避免誤退 PWA
+      if (document.body && document.body.classList.contains('ui-mobile') && _mState.nav !== 'battle') {
+        mobSetNav('battle');
+        _armMobileBackGuard('game');
+      } else if (document.body && document.body.classList.contains('ui-mobile')) {
+        _armMobileBackGuard('game');
+      }
+    });
+  }
+
   function _bootMobileUi() {
     _injectModeSwitchButtons();
     _hookGameApis();
+    _setupMobileBackNavGuard();
     mobApplyUiMode();
   }
 

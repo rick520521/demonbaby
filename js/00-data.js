@@ -482,8 +482,19 @@ function _queueLzCompression(key, value, rev) {
     _FS.set('__fs_migrated_v1', '1');
   } catch (e) {}
 })();
+// 🚀 v4.41 S5 大資料 LZ 熱快取：以「localStorage 原始字串 === raw」為鍵校驗，零過期風險、跨分頁自動偵測寫入
+const _lzDecodeCache = new Map();
+const _LZ_CACHE_MAX = 24;
+function _lzCachePut(key, raw, decoded) {
+  if (_lzDecodeCache.size >= _LZ_CACHE_MAX && !_lzDecodeCache.has(key)) {
+    const firstKey = _lzDecodeCache.keys().next().value;
+    if (firstKey !== undefined) _lzDecodeCache.delete(firstKey);
+  }
+  _lzDecodeCache.set(key, { raw: raw, decoded: decoded });
+}
 // 壓縮寫入：把 JSON 字串以 'LZ1:'+UTF16 壓縮存入；壓縮或寫入失敗(多半 localStorage 配額)時退回明文（再不行才警告）
 function _lzSet(key, jsonStr) {
+  _lzDecodeCache.delete(key);
   if (_itemTransaction) return _lsSet(key, jsonStr);
   if (!_itemCanWriteStorage()) return false;
   // Electron uses real files and is not constrained by localStorage quotas. Writing the
@@ -498,16 +509,25 @@ function _lzSet(key, jsonStr) {
   if (_lsSet(key, jsonStr)) { _queueLzCompression(key, jsonStr, rev); return true; }
   var packed = null;
   try { packed = 'LZ1:' + LZString.compressToUTF16(jsonStr); } catch (e) { packed = null; }
-  if (packed != null && _lsSet(key, packed)) return true;
+  if (packed != null && _lsSet(key, packed)) { _lzCachePut(key, packed, jsonStr); return true; }
   if (_lsSet(key, jsonStr)) return true;   // 退明文（壓縮失敗或寫入失敗）
   if (typeof logSys === 'function') logSys('<span class="text-red-400 font-bold">⚠ 儲存空間不足，存檔可能未完整寫入。</span>');
   return false;
 }
-// 解壓讀取：'LZ1:' 前綴→解壓；否則原樣回傳（相容舊明文存檔）。回傳 JSON 字串或 null（key 不存在）
+// 解壓讀取：'LZ1:' 前綴→解壓（優先命中熱快取）；否則原樣回傳（相容舊明文存檔）。回傳 JSON 字串或 null（key 不存在）
 function _lzGet(key) {
   if (_itemTransaction) return _lzGetStrict(key);
-  var raw = _lsGet(key); if (raw == null) return null;
-  if (raw.slice(0, 4) === 'LZ1:') { try { return LZString.decompressFromUTF16(raw.slice(4)); } catch (e) { return null; } }
+  var raw = _lsGet(key);
+  if (raw == null) { _lzDecodeCache.delete(key); return null; }
+  if (raw.slice(0, 4) === 'LZ1:') {
+    var hit = _lzDecodeCache.get(key);
+    if (hit && hit.raw === raw) return hit.decoded;
+    try {
+      var decoded = LZString.decompressFromUTF16(raw.slice(4));
+      if (typeof decoded === 'string') _lzCachePut(key, raw, decoded);
+      return decoded;
+    } catch (e) { return null; }
+  }
   return raw;
 }
 // 匯出與倉庫交易不能把「讀取／解壓失敗」當成空資料；只有真正不存在才回 null。

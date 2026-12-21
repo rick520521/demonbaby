@@ -2007,6 +2007,7 @@ function openModal(item, isEq, slot) {
     let d = DB.items[item.id];
     if(!d) return;
     if (!isEq && item.id === 'candle') { startRespec(); return; }   // 🕯️ 回憶蠟燭：點擊物品直接進入配點重置（不開物品視窗、不顯示使用按鈕）
+    window._modalOpenedAt = Date.now();   // 🛡️ v4.41 S2 防誤賣冷卻時間戳
 
     let lockIcon = item.lock ? '🔒' : '🔓';
     let lockBtnHTML = !isEq ? `<span id="modal-lock-icon" class="text-xl cursor-pointer hover:text-red-400" onclick="toggleLock('${item.uid}')">${lockIcon}</span>` : '';
@@ -3204,11 +3205,60 @@ function toggleLock(uid) {
     }
 }
 
+// 🛡️ v4.41 S2 防誤賣保護（預設開啟：視窗剛開 450ms 冷卻＋高價值／已強化裝備二次確認）
+const SELL_GUARD_KEY = 'myth_sell_guard';
+function isSellGuardEnabled() {
+    try { return localStorage.getItem(SELL_GUARD_KEY) !== '0'; } catch (e) { return true; }
+}
+function toggleSellGuardPref(checked) {
+    let next = typeof checked === 'boolean' ? checked : !isSellGuardEnabled();
+    try { localStorage.setItem(SELL_GUARD_KEY, next ? '1' : '0'); } catch (e) {}
+    let cb = document.getElementById('set-sell-guard');
+    if (cb) cb.checked = next;
+    if (typeof logSys === 'function') {
+        logSys(next
+            ? '<span class="text-emerald-300">🛡️ 防誤賣保護已開啟（彈窗 0.45 秒防誤觸＋高階／強化裝二次確認）。</span>'
+            : '<span class="text-amber-300">🛡️ 防誤賣保護已關閉。</span>');
+    }
+    return next;
+}
+function _isHighValueSellItem(item, d) {
+    if (!item || !d) return false;
+    if (d.type !== 'wpn' && d.type !== 'arm' && d.type !== 'acc') return false;
+    if ((Number(item.en) || 0) > 0) return true;
+    if ((Number(item.quality) || 0) > 0) return true;
+    if (item.affix || (Array.isArray(item.affixes) && item.affixes.length > 0)) return true;
+    if (Array.isArray(item.relicStones) && item.relicStones.some(Boolean)) return true;
+    if ((Number(item.relicStar) || 0) > 0) return true;
+    if (d.relic || d.legend || d.mythic) return true;
+    return false;
+}
+if (typeof document !== 'undefined') {
+    document.addEventListener('DOMContentLoaded', () => {
+        let cb = document.getElementById('set-sell-guard');
+        if (cb) cb.checked = isSellGuardEnabled();
+    });
+}
+
 function sellItem(uid, count, unitPrice) {
     let item = player.inv.find(i => i.uid === uid);
     if (!item || item.lock) return;
-    if (DB.items[item.id] && DB.items[item.id].noSell && !(typeof trialDropBlocked === 'function' && trialDropBlocked(item.id))) { logSys('此物品無法販售。'); return; }   // 🏅 精通之證等不可販售；🔒 例外：「非本職的試煉道具」(誤撿/倉庫帶來、本職用不到)允許賣出清理，本職的試煉道具仍受保護
-    let _wasGrant = !!(DB.items[item.id] && DB.items[item.id].grantSkills);   // 賣出授予技能頭盔時需重算
+    let _sd = DB.items[item.id];
+    if (_sd && _sd.noSell && !(typeof trialDropBlocked === 'function' && trialDropBlocked(item.id))) { logSys('此物品無法販售。'); return; }   // 🏅 精通之證等不可販售；🔒 例外：「非本職的試煉道具」(誤撿/倉庫帶來、本職用不到)允許賣出清理，本職的試煉道具仍受保護
+    if (isSellGuardEnabled()) {
+        if (Date.now() - (window._modalOpenedAt || 0) < 450) {
+            logSys('<span class="text-amber-300">🛡️ 防誤賣保護：視窗剛開啟，請稍候再點販賣。</span>');
+            return;
+        }
+        if (_isHighValueSellItem(item, _sd)) {
+            let sellPreview = Math.min(count, item.cnt);
+            let namePreview = (typeof getItemFullName === 'function') ? getItemFullName(item) : (_sd ? _sd.n : item.id);
+            if (typeof confirm === 'function' && !confirm(`🛡️ 防誤賣確認\n確定要販賣「${namePreview}」×${sellPreview} 嗎？\n（可獲得 ${(sellPreview * unitPrice).toLocaleString()} 金幣；建議珍貴裝備先按鎖頭 🔒 上鎖）`)) {
+                return;
+            }
+        }
+    }
+    let _wasGrant = !!(_sd && _sd.grantSkills);   // 賣出授予技能頭盔時需重算
     let sellCount = Math.min(count, item.cnt);
     let totalGot = sellCount * unitPrice;
     player.gold += totalGot;
@@ -3659,7 +3709,13 @@ function renderSquadPanel() {
         + '||P:' + _pets.map(p => p.uid + ':' + p.lv + ':' + (p._downed ? 'D' : '') + ':' + Math.round(p.hp / Math.max(1, p.mhp) * 20) + ':' + Math.round(p.mp / Math.max(1, p.mmp) * 20) + ':' + Math.round((p.exp || 0) / Math.max(1, petExpReq(p.lv)) * 20) + ':' + (p.potPct || 0) + ':' + Math.ceil((p._reviveCd || 0) / 10)).join('|')
         + '||S:' + ((typeof summonTeamSignature === 'function') ? summonTeamSignature() : '')   // team 分頁：名單/倒地/等級＋寵物/召喚血量(5%階)變動才重建
         + '||G:' + ((typeof guardTeamSignature === 'function') ? guardTeamSignature() : '');   // 🏰 城堡護衛血量/倒地/復活倒數變動才重建
-    let sigSkill = _sigAllies + '||E:' + allies.map(a => a.elfEle || '').join(',');   // 🩹 v3.2.74 skill 分頁只看傭兵名單/等級→戰鬥中寵物/召喚掉血不重建·開啟的技能下拉不被關
+    // 🤝 v4.41 A10：加入傭兵已學技能與裝備授予技能（如古代法師的隨手小抄等遺物）簽章，裝備／學技後立刻重建下拉清單
+    let _sigAllySkills = allies.map(a => {
+        let ks = Array.isArray(a.skills) ? a.skills.slice().sort().join(',') : '';
+        let gs = a.eq ? Object.values(a.eq).map(it => (it && DB.items[it.id] && DB.items[it.id].grantSkills) ? it.id : '').filter(Boolean).sort().join(',') : '';
+        return ks + '/' + gs;
+    }).join('|');
+    let sigSkill = _sigAllies + '||E:' + allies.map(a => a.elfEle || '').join(',') + '||K:' + _sigAllySkills;   // 🩹 v3.2.74 skill 分頁只看傭兵名單/等級/技能→戰鬥中寵物/召喚掉血不重建·開啟的技能下拉不被關
     // 🧝 v3.8.5 追加 elfEle：來源妖精換屬性後 refreshAllyOnce 重建快照時名字/等級都沒變 → 簽章不動 → 技能下拉與自動維持勾選會停在舊屬性的清單（該隱藏的沒隱藏）
     let _squadRebuilt = false;
     if (sigTeam !== _squadSigTeam) {

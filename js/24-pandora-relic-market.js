@@ -1038,7 +1038,7 @@
                     let it = source.items[i];
                     let count = Math.floor(Number(it && it.cnt));
                     if (!Number.isFinite(count) || count < 1) count = it ? 1 : 0;
-                    if (!it || it.id !== req.id || count < 1 || (typeof isRelicStoneItem === 'function' && isRelicStoneItem(it) && (it.lock || (it.relicStar || 0) > 0))) continue;
+                    if (!it || it.lock || it.id !== req.id || count < 1 || (typeof isRelicStoneItem === 'function' && isRelicStoneItem(it) && (it.relicStar || 0) > 0)) continue;
                     if (req.en != null && Math.floor(Number(it.en) || 0) !== Math.floor(Number(req.en) || 0)) continue;
                     found = { source: source.name, index: i, item: it, usedKey: usedKey };
                     break;

@@ -3940,9 +3940,14 @@ function mercExpClaimPending(_retry) {
         logSys(`<span class="text-emerald-300 font-bold">傭兵出征${claimParts.join('、')}</span>${gained > 0 ? `<span class="text-emerald-300">，升 ${gained} 級至 Lv.${player.lv}！</span>` : ''}`);
     } catch (e) {}
 }
+function _setAllyGuildNotice(type, text) {
+    window._allyGuildNotice = text ? { type: type || 'err', text: String(text), at: Date.now() } : null;
+}
+
 function toggleAlly(slotN) {
     slotN = String(slotN);
     if (!player.allies) player.allies = [];
+    _setAllyGuildNotice('', '');
     if (isAllyActive(slotN)) {
         let _dis = player.allies.find(a => a && a._slot === slotN);
         if (_dis) snapshotMercPrefs(_dis);   // 🤝 v3.4.23 解散前記住喝水＋技能設定，供同一角色再次招募時還原
@@ -3952,26 +3957,42 @@ function toggleAlly(slotN) {
     } else {
         let _allyCap = allyActiveCap();
         if ((player.allies.length || 0) >= _allyCap) {   // 非王族固定 3；王族為 3＋floor(魅力/15)，封頂 7。
-            logSys(`<span class="text-red-400">協力傭兵最多同時上場 ${_allyCap} 名，請先解除一名再招募。</span>`);
+            let _msg = `協力傭兵最多同時上場 ${_allyCap} 名，請先解除一名再招募。`;
+            _setAllyGuildNotice('err', _msg);
+            logSys(`<span class="text-red-400">${_msg}</span>`);
             saveGame(); updateUI();
             let _c2 = document.getElementById('interaction-content'); if(_c2) renderAllyNPC(_c2);
             return;
         }
         let sum = slotSummary(slotN);
         let _hired = sum ? mercSlotHiredByOther(slotN) : null;   // 🧑‍🤝‍🧑 v3.7.93 現任僱主（有＝已被別的角色招募走）
-        if (!sum) { logSys(`<span class="text-red-400">存檔 ${slotN} 沒有可用的角色。</span>`); }
+        if (!sum) {
+            let _msg = `存檔 ${slotN} 沒有可用的角色。`;
+            _setAllyGuildNotice('err', _msg);
+            logSys(`<span class="text-red-400">${_msg}</span>`);
+        }
         else if (!!sum.classic !== !!player.classicMode) {   // 🎮 一般／經典 不可跨模式招募（🏛️v3.0.83 傳統已取消·舊傳統存檔依 classicMode 歸類）
-            logSys(`<span class="text-red-400">只能招募與本角色「相同模式（一般／經典）」的存檔傭兵。</span>`);
+            let _msg = `只能招募與本角色「相同模式（一般／經典）」的存檔傭兵。`;
+            _setAllyGuildNotice('err', _msg);
+            logSys(`<span class="text-red-400">${_msg}</span>`);
         }
         else if (typeof antharasHelperSlots === 'function' && antharasHelperSlots().includes(String(slotN))) {   // 🐉 v3.7.57 助戰者互斥：擔任副本助戰者的角色不可受僱
-            logSys(`<span class="text-red-400">${sum.name} 目前擔任侵蝕的安塔瑞斯巢穴助戰者，無法招募；請先到威頓村找多魯嘉貝爾解除助戰。</span>`);
+            let _msg = `${sum.name} 目前擔任侵蝕的安塔瑞斯巢穴助戰者，無法招募；請先到威頓村找多魯嘉貝爾解除助戰。`;
+            _setAllyGuildNotice('err', _msg);
+            logSys(`<span class="text-red-400">${_msg}</span>`);
         }
         else if (_hired) {   // 🧑‍🤝‍🧑 v3.7.93 傭兵獨佔：已受僱於別的角色→不可重複招募
-            logSys(`<span class="text-red-400">${sum.name || ('存檔 ' + slotN)} 目前已是 ${_hired.employerName} 的傭兵；同一個角色不能同時受僱於兩位僱主，請先由該僱主解散。</span>`);
+            let _msg = `${sum.name || ('存檔 ' + slotN)} 目前已是 ${_hired.employerName} 的傭兵；同一個角色不能同時受僱於兩位僱主，請先由該僱主解散。`;
+            _setAllyGuildNotice('err', _msg);
+            logSys(`<span class="text-red-400">${_msg}</span>`);
         }
         else {   // 💰 v3.7.87 用戶指定取消雇用費用：allyCost／金幣檢查／扣款全數移除（招募一律免費）
             let a = buildAlly(slotN);
-            if (!a) { logSys(`<span class="text-red-400">存檔 ${slotN} 沒有可用的角色。</span>`); }
+            if (!a) {
+                let _msg = `存檔 ${slotN} 沒有可用的角色。`;
+                _setAllyGuildNotice('err', _msg);
+                logSys(`<span class="text-red-400">${_msg}</span>`);
+            }
             else {
                 a._hiredAt = Date.now();   // 🧑‍🤝‍🧑 v3.7.93 招募時刻＝獨佔權排序依據（先招募者勝）；refreshAllyOnce 重建快照時必須沿用同一個值
                 player.allies.push(a);
@@ -3982,7 +4003,9 @@ function toggleAlly(slotN) {
                 let _rival = mercSlotHiredByOther(slotN);
                 if (_rival && mercClaimLosesTo(a, _rival)) {
                     player.allies = player.allies.filter(x => x !== a);
-                    logSys(`<span class="text-red-400">${a._allyName} 在同一時間已被 ${_rival.employerName} 招募，本次招募取消。</span>`);
+                    let _msg = `${a._allyName} 在同一時間已被 ${_rival.employerName} 招募，本次招募取消。`;
+                    _setAllyGuildNotice('err', _msg);
+                    logSys(`<span class="text-red-400">${_msg}</span>`);
                 }
             }
         }
@@ -4436,8 +4459,15 @@ function renderAllyNPC(div) {
             ${_btn}
         </div>`;
     }).join('');
+    let _guildNoticeHtml = '';
+    if (window._allyGuildNotice && window._allyGuildNotice.text && (Date.now() - (window._allyGuildNotice.at || 0)) < 15000) {
+        let _gn = window._allyGuildNotice;
+        let _gnEsc = String(_gn.text).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+        _guildNoticeHtml = `<div id="ally-guild-notice" class="rounded-lg border border-red-500/80 bg-red-950/85 px-3 py-2 text-sm text-red-200 font-bold flex items-center justify-between gap-2"><span>⚠️ ${_gnEsc}</span><button type="button" class="text-xs px-2 py-0.5 rounded bg-red-900/80 border border-red-700 text-red-100 shrink-0" onclick="window._allyGuildNotice=null;var el=document.getElementById('ally-guild-notice');if(el)el.remove();">知道了</button></div>`;
+    }
     div.innerHTML = `<div class="flex flex-col gap-3 p-1">
-        <div class="text-slate-300 text-sm leading-relaxed">招募其他存檔位的角色一起作戰，<b class="text-emerald-300">完全免費</b>。協力傭兵戰鬥中不會陣亡，<b class="text-emerald-300">你死亡並回城／原地復活後仍會留在身邊，可使用各傭兵旁的「解散」或「⚠ 全員退出」</b>；存讀檔不會使其消失。法師以魔法、妖精以弓/三重矢、騎士以物理（含看破/殺戮）出手。<br><span class="text-amber-300">同一個角色同時只能受僱於一位僱主——已被其他角色招募走的存檔不會出現「召喚」按鈕，須由現任僱主先解散。</span>${_capHint}<br><span class="text-slate-400">提示：<b class="text-sky-300">每次進入安全區（含載入存檔回到村莊）都會自動刷新一次隊員資料</b>——結算各隊員累積的經驗（記入待領帳本，該角色下次載入或回村時領取）並依來源存檔的最新狀態重建戰力快照，不需要也不再有「重新招募」按鈕。點「解散」只會解除該名傭兵並結算其累積經驗。</span></div>
+        ${_guildNoticeHtml}
+        <div class="text-slate-300 text-sm leading-relaxed">招募其他存檔位的角色一起作戰，<b class="text-emerald-300">完全免費</b>。協力傭兵若於戰鬥中倒地，15 秒後會自動消耗復活卷軸復活（亦可用返生術／回村免費復活）；<b class="text-emerald-300">你死亡並回城／原地復活後仍會留在身邊，可使用各傭兵旁的「解散」或「⚠ 全員退出」</b>；存讀檔不會使其消失。支援全職業（含劍士）依各自武器與設定出手。<br><span class="text-amber-300">同一個角色同時只能受僱於一位僱主——已被其他角色招募走的存檔不會出現「召喚」按鈕，須由現任僱主先解散。</span>${_capHint}<br><span class="text-slate-400">提示：<b class="text-sky-300">每次進入安全區（含載入存檔回到村莊）都會自動刷新一次隊員資料</b>——優先直寫結算經驗至來源角色（或記入待領帳本）並依來源存檔的最新狀態重建戰力快照，不需要也不再有「重新招募」按鈕。點「解散」只會解除該名傭兵並結算其累積經驗。</span></div>
         ${(player.allies||[]).length ? `<div class="flex items-center justify-end gap-2">
             <button onclick="dismissAllAllies()" class="btn py-1 px-3 text-xs font-bold bg-red-950 border-red-700 text-red-200" title="解除目前全部協力傭兵（含異常卡住、找不到對應存檔的傭兵）">⚠ 全員退出（${(player.allies||[]).length}）</button>
         </div>` : ''}

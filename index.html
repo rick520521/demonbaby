@@ -684,6 +684,7 @@
                         <label class="cursor-pointer flex items-center gap-2"><input type="checkbox" id="set-magicbarrier" class="w-4 h-4"> <span class="text-cyan-300">魔法屏障卷軸</span></label>
                         <label class="cursor-pointer flex items-center gap-2"><input type="checkbox" id="set-teleport" class="w-4 h-4"> <span class="text-sky-300">迴避頭目(瞬移卷軸)</span></label>
                         <label class="col-span-2 cursor-pointer flex items-center gap-2 border-t border-slate-700 pt-2 mt-1"><input type="checkbox" id="set-auto-buy-arrow" class="w-4 h-4" checked> <span class="text-orange-300">弓箭耗盡時自動購買 1000 銀箭</span></label>
+                        <label class="col-span-2 cursor-pointer flex items-center gap-2 border-t border-slate-700 pt-2 mt-1"><input type="checkbox" id="set-sell-guard" class="w-4 h-4" checked onchange="toggleSellGuardPref(this.checked)"> <span class="text-emerald-300">🛡️ 防誤賣保護（彈窗冷卻＋高階／強化裝二次確認）</span></label>
 						<div id="auto-buff-skills" class="col-span-2 grid grid-cols-2 gap-1 mt-1 border-t border-slate-600 pt-2"></div>
                     </div>
                     <!-- 匯出/存檔 已移至右上角按鈕區（3×4） -->
@@ -789,17 +790,17 @@
 
     <script src="js/anim-manifest.js?v=v4.21a-ken-hd"></script>
     <script src="js/sprite-metrics.js?v=v4.35-sprite-unify"></script>
-    <script src="js/00-data.js?v=v4.39-fencer-grades"></script>
+    <script src="js/00-data.js?v=v4.41-qol-wave1"></script>
 <script src="js/01-drops-config.js?v=v4.32-speed-overhaul"></script>
 <script src="js/02-stats-recompute.js?v=v4.34-weight-relax"></script>
     <script src="js/03-combat-core.js?v=v4.38-npc-affinity-100"></script>
     <script src="js/04-combat-attack.js?v=v4.30-sword1h-cleanup"></script>
 <script src="js/05-kill-progression.js?v=v4.33-poly-boss-overhaul"></script>
-    <script src="js/06-status-allies.js?v=v4.22-giltas-domain-2"></script>
+    <script src="js/06-status-allies.js?v=v4.41-qol-wave1"></script>
     <script src="js/07-skills-cast.js?v=v4.34-weight-relax"></script>
 <script src="js/08-items-equip.js?v=v4.34-weight-relax"></script>
 <script src="js/09-vfx-render.js?v=v4.37-sprite-compare-ui"></script>
-    <script src="js/10-ui-tabs.js?v=v4.38-npc-affinity-100"></script>
+    <script src="js/10-ui-tabs.js?v=v4.41-qol-wave1"></script>
 <script src="js/11-world-map.js?v=v4.40-pwa-enhance"></script>
 <script src="js/12-npc-quests.js?v=v4.18p-rs-slot-badge"></script>
 <script src="js/13-shop-save.js?v=v4.33-poly-boss-overhaul"></script>
@@ -813,7 +814,7 @@
 <script src="js/21-relic-book.js?v=v4.18u-qa-ui-fixes"></script>
     <script src="js/23-summons.js?v=v4.14-full-polish"></script>
     <script src="js/22-pets.js?v=v4.22-giltas-domain-2"></script>
-    <script src="js/24-pandora-relic-market.js?v=v7.0-relic-stones"></script>
+    <script src="js/24-pandora-relic-market.js?v=v4.41-qol-wave1"></script>
     <script src="js/25-clan-system.js?v=v5.2-lineage-r-creation"></script>
     <script src="js/26-world-channel.js?v=v4.38-npc-affinity-100"></script>
     <script src="js/27-offline-rewards.js?v=v4.33-poly-boss-overhaul"></script>
@@ -837,7 +838,7 @@
 <script src="js/45-endgame-affixes.js?v=v4.22-giltas-domain-2"></script>
 <script src="js/46-lineage-r-morphs.js?v=v4.35-sprite-unify"></script>
 <script src="js/48-main-story.js?v=v4.18b-arena-badge-fix"></script>
-<script src="js/47-mobile-ui.js?v=v4.40-pwa-enhance"></script>
+<script src="js/47-mobile-ui.js?v=v4.41-qol-wave1"></script>
 <script src="pwa-manager.js?v=v4.40-pwa-enhance"></script>
 </body>
 </html>
