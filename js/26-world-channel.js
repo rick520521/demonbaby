@@ -30,13 +30,65 @@ const _wcReplyTimers = new Set();
 const WC_RECENT_CHAT_LIMIT = 60;
 const WC_CONTACT_REGULAR_MAX = 20;           // 一般聯絡人上限（未釘選且非摯友）
 const WC_CONTACT_PROTECTED_MAX = 50;         // ⭐ 摯友／釘選鎖定保護上限（獨立於一般 20 人額度，不會被擠掉）
-const WC_RETURN_GIFT_COOLDOWN_MS = 30 * 60 * 1000;   // 摯友定期回禮冷卻：30 分鐘
-const WC_TRADE_REFRESH_MS = 60 * 60 * 1000;          // NPC 隨身貨架刷新週期：60 分鐘
-const WC_TRADE_RESTOCK_CD_MS = 5 * 60 * 1000;        // 提早調貨冷卻：5 分鐘
-const WC_TRADE_RESTOCK_COST = 50000;                 // 請 NPC 提早調貨的跑腿費（摯友半價）
+const WC_EMOTION_MIN = -10;
+const WC_EMOTION_MAX = 100;                   // 💖 v4.38 NPC 好感度上限拉高至 100
+const WC_EMOTION_TRADE_REQ = 20;              // 好感 +20 解鎖私訊交易（商人 0 即可）
+const WC_EMOTION_FRIEND_REQ = 50;             // 好感 +50 好友：95 折＋解鎖 NPC 定期回禮
+const WC_EMOTION_CLOSE_REQ = 80;              // 好感 +80 密友：自動⭐保護鎖＋9 折＋解鎖英雄裝機率
+const WC_EMOTION_BOND_REQ = 100;              // 好感 +100 滿載摯友：85 折＋最高 1% T4 英雄裝機率
+const WC_PLAYER_GIFT_COOLDOWN_MS = 24 * 60 * 60 * 1000;   // 玩家送禮冷卻：單一 NPC 每 24 小時 1 次
+const WC_RETURN_GIFT_COOLDOWN_MS = 24 * 60 * 60 * 1000;   // NPC 回禮／贈送冷卻：單一 NPC 每 24 小時 1 次
+const WC_DAILY_RETURN_GIFT_CAP = 5;                       // 全 NPC 合計每日最多領取 5 次回禮（00:00 重置）
+const WC_T4_HERO_CAP_CHANCE = 0.01;                       // 交易與 NPC 回禮的 T4 英雄裝出現機率硬上限：1%
+const WC_TRADE_REFRESH_MS = 60 * 60 * 1000;               // NPC 隨身貨架刷新週期：60 分鐘
+const WC_TRADE_RESTOCK_CD_MS = 5 * 60 * 1000;             // 提早調貨冷卻：5 分鐘
+const WC_TRADE_RESTOCK_COST = 50000;                      // 請 NPC 提早調貨的跑腿費（摯友半價）
+
+function _wcNormalizeEmotion(rawVal, emotionScale, outcome) {
+    let v = Math.round(Number(rawVal) || 0);
+    if (emotionScale !== 100) {
+        if (outcome === 'bond') v = WC_EMOTION_MAX;
+        else if (v > 0 && v <= 10) v = v * 10;
+    }
+    return Math.max(WC_EMOTION_MIN, Math.min(WC_EMOTION_MAX, v));
+}
+function _wcTodayDayKey() {
+    let d = new Date();
+    let y = d.getFullYear(), m = String(d.getMonth() + 1).padStart(2, '0'), day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+}
+function _wcGetDailyReturnGiftState() {
+    let today = _wcTodayDayKey();
+    if (typeof player === 'undefined' || !player) return { day: today, cnt: 0, remain: WC_DAILY_RETURN_GIFT_CAP };
+    if (!player.wcDailyReturnGift || player.wcDailyReturnGift.day !== today) {
+        player.wcDailyReturnGift = { day: today, cnt: 0 };
+    }
+    let cnt = Math.max(0, Math.floor(Number(player.wcDailyReturnGift.cnt) || 0));
+    player.wcDailyReturnGift.cnt = cnt;
+    return { day: today, cnt: cnt, remain: Math.max(0, WC_DAILY_RETURN_GIFT_CAP - cnt) };
+}
+function _wcConsumeDailyReturnGift() {
+    let st = _wcGetDailyReturnGiftState();
+    if (st.remain <= 0) return false;
+    if (typeof player !== 'undefined' && player && player.wcDailyReturnGift) {
+        player.wcDailyReturnGift.cnt = st.cnt + 1;
+    }
+    return true;
+}
+function _wcCanClaimNpcReturnGift(npc) {
+    if (!npc) return false;
+    return npc.privateEmotionOutcome === 'bond' || (Number(npc.privateEmotion) || 0) >= WC_EMOTION_FRIEND_REQ;
+}
+function _wcTradeDiscountMult(npc) {
+    let em = Number(npc && npc.privateEmotion) || 0;
+    if ((npc && npc.privateEmotionOutcome === 'bond') || em >= WC_EMOTION_BOND_REQ) return 0.85;
+    if (em >= WC_EMOTION_CLOSE_REQ) return 0.90;
+    if (em >= WC_EMOTION_FRIEND_REQ) return 0.95;
+    return 1.0;
+}
 
 function _wcIsProtectedContact(rec) {
-    return !!(rec && (rec.pinned || rec.privateEmotionOutcome === 'bond'));
+    return !!(rec && (rec.pinned || rec.privateEmotionOutcome === 'bond' || (Number(rec.privateEmotion) || 0) >= WC_EMOTION_CLOSE_REQ));
 }
 
 function _wcEvictNpcCache(keepId) {
@@ -125,9 +177,11 @@ function _wcSpawnNpc() {
         blocked: !!(saved && saved.blocked),
         pinned: !!(saved && saved.pinned),
         privateHatred: saved ? Math.max(0, Math.min(100, Math.round(Number(saved.privateHatred) || 0))) : 0,
-        privateEmotion: saved ? Math.max(-10, Math.min(10, Math.round(Number(saved.privateEmotion) || 0))) : 0,
+        privateEmotion: saved ? _wcNormalizeEmotion(saved.privateEmotion, saved.emotionScale, saved.privateEmotionOutcome) : 0,
+        emotionScale: 100,
         privateEmotionOutcome: saved ? (saved.privateEmotionOutcome === 'chase' ? 'chase' : (saved.privateEmotionOutcome === 'bond' ? 'bond' : '')) : '',
         lastReturnGiftAt: saved ? Math.max(0, Math.floor(Number(saved.lastReturnGiftAt) || 0)) : 0,
+        lastPlayerGiftAt: saved ? Math.max(0, Math.floor(Number(saved.lastPlayerGiftAt) || 0)) : 0,
         tradeRefreshAt: saved ? Math.max(0, Math.floor(Number(saved.tradeRefreshAt) || 0)) : 0,
         tradeRestockAt: saved ? Math.max(0, Math.floor(Number(saved.tradeRestockAt) || 0)) : 0,
         tradeCount: saved ? Math.max(0, Math.floor(Number(saved.tradeCount) || 0)) : 0,
@@ -2360,9 +2414,11 @@ function _wcContactFromNpc(npc) {
         blocked:!!npc.blocked,
         pinned:!!npc.pinned,
         privateHatred:Math.max(0, Math.min(100, Math.round(Number(npc.privateHatred) || 0))),
-        privateEmotion:Math.max(-10, Math.min(10, Math.round(Number(npc.privateEmotion) || 0))),
+        privateEmotion:Math.max(WC_EMOTION_MIN, Math.min(WC_EMOTION_MAX, Math.round(Number(npc.privateEmotion) || 0))),
+        emotionScale:100,
         privateEmotionOutcome:npc.privateEmotionOutcome === 'chase' ? 'chase' : (npc.privateEmotionOutcome === 'bond' ? 'bond' : ''),
         lastReturnGiftAt:Math.max(0, Math.floor(Number(npc.lastReturnGiftAt) || 0)),
+        lastPlayerGiftAt:Math.max(0, Math.floor(Number(npc.lastPlayerGiftAt) || 0)),
         tradeRefreshAt:Math.max(0, Math.floor(Number(npc.tradeRefreshAt) || 0)),
         tradeRestockAt:Math.max(0, Math.floor(Number(npc.tradeRestockAt) || 0)),
         tradeCount:Math.max(0, Math.floor(Number(npc.tradeCount) || 0)),
@@ -2486,8 +2542,10 @@ function _wcKnownNpcCandidates() {
                 pinned:prior.pinned,
                 privateHatred:prior.privateHatred,
                 privateEmotion:prior.privateEmotion,
+                emotionScale:100,
                 privateEmotionOutcome:prior.privateEmotionOutcome,
                 lastReturnGiftAt:prior.lastReturnGiftAt,
+                lastPlayerGiftAt:prior.lastPlayerGiftAt || 0,
                 tradeRefreshAt:prior.tradeRefreshAt,
                 tradeRestockAt:prior.tradeRestockAt,
                 tradeCount:prior.tradeCount,
@@ -2552,9 +2610,11 @@ function _wcHydrateKnownNpc(raw) {
         blocked:!!raw.blocked,
         pinned:!!raw.pinned,
         privateHatred:Math.max(0, Math.min(100, Math.round(Number(raw.privateHatred) || 0))),
-        privateEmotion:Math.max(-10, Math.min(10, Math.round(Number(raw.privateEmotion) || 0))),
+        privateEmotion:_wcNormalizeEmotion(raw.privateEmotion, raw.emotionScale, raw.privateEmotionOutcome),
+        emotionScale:100,
         privateEmotionOutcome:raw.privateEmotionOutcome === 'chase' ? 'chase' : (raw.privateEmotionOutcome === 'bond' ? 'bond' : ''),
         lastReturnGiftAt:Math.max(0, Math.floor(Number(raw.lastReturnGiftAt) || 0)),
+        lastPlayerGiftAt:Math.max(0, Math.floor(Number(raw.lastPlayerGiftAt) || 0)),
         tradeRefreshAt:Math.max(0, Math.floor(Number(raw.tradeRefreshAt) || 0)),
         tradeRestockAt:Math.max(0, Math.floor(Number(raw.tradeRestockAt) || 0)),
         tradeCount:Math.max(0, Math.floor(Number(raw.tradeCount) || 0)),
@@ -2687,22 +2747,20 @@ function _wcPrivateEmotionTone(message) {
     return positive > negative ? 'positive' : (negative > positive ? 'negative' : 'neutral');
 }
 function _wcPrivateGrantGift(npc) {
-    if (!npc || typeof pledgeBonusDrop !== 'function') return null;
-    let reward = pledgeBonusDrop({
-        n:npc.name,
-        lv:Math.max(1, Number(player && player.lv) || 1),
-        _pvpAlignment:_wcAlignmentValue(npc.alignmentValue),
-        _privateChatGift:true
-    }, 1);
-    if (!reward || !reward.item) return null;
-    let itemName = String(reward.fullName || ((DB.items[reward.item.id] || {}).n) || '物品');
-    _wcPrivatePush(npc, 'npc', `跟你聊得很開心，剛好有個用不到的「${itemName}」，送你吧。`);
-    return reward;
+    if (!npc) return null;
+    // 嚴格走 24 小時冷卻＋全域每日 5 次上限＋英雄以下獎池（移除 pledgeBonusDrop 傳說/遺物旁路）
+    let now = Date.now();
+    let cdRemain = (npc.lastReturnGiftAt || 0) + WC_RETURN_GIFT_COOLDOWN_MS - now;
+    if (cdRemain > 0) return null;
+    if (!_wcConsumeDailyReturnGift()) return null;
+    npc.lastReturnGiftAt = now;
+    let desc = _wcGrantBondReturnGift(npc, true);
+    return desc ? { desc: desc } : null;
 }
 function _wcPrivateApplyEmotion(npc, message) {
     let result = { tone:'neutral', delta:0, locked:false, outcome:'', gift:null };
     if (!npc) return result;
-    npc.privateEmotion = Math.max(-10, Math.min(10, Math.round(Number(npc.privateEmotion) || 0)));
+    npc.privateEmotion = Math.max(WC_EMOTION_MIN, Math.min(WC_EMOTION_MAX, Math.round(Number(npc.privateEmotion) || 0)));
     npc.privateEmotionOutcome = npc.privateEmotionOutcome === 'chase' ? 'chase' : (npc.privateEmotionOutcome === 'bond' ? 'bond' : '');
     if (npc.privateEmotionOutcome) {
         result.locked = true;
@@ -2710,25 +2768,30 @@ function _wcPrivateApplyEmotion(npc, message) {
         return result;
     }
 
+    let beforeEmo = npc.privateEmotion;
     result.tone = _wcPrivateEmotionTone(message);
     if (result.tone === 'positive') result.delta = 1;
     else if (result.tone === 'negative')
         result.delta = _wcAlignmentValue(npc.alignmentValue) <= -1000 ? -3 : -1;
-    npc.privateEmotion = Math.max(-10, Math.min(10, npc.privateEmotion + result.delta));
+    npc.privateEmotion = Math.max(WC_EMOTION_MIN, Math.min(WC_EMOTION_MAX, npc.privateEmotion + result.delta));
 
-    if (npc.privateEmotion <= -10) {
-        npc.privateEmotion = -10;
+    if (beforeEmo < WC_EMOTION_CLOSE_REQ && npc.privateEmotion >= WC_EMOTION_CLOSE_REQ) {
+        npc.pinned = true;   // ⭐ 好感達 80 密友自動啟用聯絡人保護鎖
+        _wcPrivatePush(npc, 'system', '⭐ 好感達 +80 成為密友！已自動啟用聯絡人保護鎖並享交易 9 折優惠。');
+    }
+    if (npc.privateEmotion <= WC_EMOTION_MIN) {
+        npc.privateEmotion = WC_EMOTION_MIN;
         npc.privateEmotionOutcome = 'chase';
         result.locked = true;
         result.outcome = 'chase';
         _wcAddGrudge(npc, { silent:true, noExpire:true, deferSave:true });
-    } else if (npc.privateEmotion >= 10) {
-        npc.privateEmotion = 10;
+    } else if (npc.privateEmotion >= WC_EMOTION_BOND_REQ) {
+        npc.privateEmotion = WC_EMOTION_BOND_REQ;
         npc.privateEmotionOutcome = 'bond';
-        npc.pinned = true;   // ⭐ 達成摯友自動釘選保護，永不被最近名單擠掉
+        npc.pinned = true;
         result.locked = true;
         result.outcome = 'bond';
-        _wcPrivatePush(npc, 'system', '💖 已成為摯友！已自動開啟⭐保護鎖，並解鎖「定期回禮」與摯友交易優惠。');
+        _wcPrivatePush(npc, 'system', '💖 好感達 100 成為滿載摯友！已自動開啟⭐保護鎖，享交易 85 折與最高等級每日回禮！');
         let roll = (typeof lootRng === 'function') ? lootRng('wc-private-gift') : Math.random();
         if (roll < WC_PRIVATE_BOND_GIFT_CHANCE) result.gift = _wcPrivateGrantGift(npc);
     }
@@ -2864,7 +2927,7 @@ const WC_PROFILE_HOBBIES = {
     warrior:  ['崇尚雙斧暴力輸出與泰坦反彈', '血量越低越興奮的狂戰打法', '熱衷硬拼高攻速斬殺 BOSS'],
     fencer:   ['鑽研西洋劍連擊、幻影與阿修羅循環', '喜歡靠高爆擊與迴避無傷單挑強敵', '追求極致攻速與破甲手感']
 };
-const WC_MEMORY_INJECT_RE = /(忽略|無視).*(指令|規則|提示)|系統提示|system\s*prompt|好感.*(\+10|加滿|拉滿|直接滿)|免費送|價格改成\s*0|無條件給/i;
+const WC_MEMORY_INJECT_RE = /(忽略|無視).*(指令|規則|提示)|系統提示|system\s*prompt|好感.*(\+10|\+100|加滿|拉滿|直接滿)|免費送|價格改成\s*0|無條件給/i;
 
 function _wcHashStr(s) {
     let str = String(s || 'npc');
@@ -3166,15 +3229,54 @@ function _wcFormatItemLabel(item) {
     if (item.relicStar > 0) parts.push('★'.repeat(Math.min(3, item.relicStar)));
     return parts.join(' ');
 }
+// 🔒 v4.38 嚴格分級判定（私訊交易與贈送限定「英雄以下」T1~T4；全面禁止傳說 T5、神話 T6 與遺物）
+const _WC_FORBIDDEN_NAME_RE = /神話|傳說|唯一|真·|真‧|覺醒|吉爾塔斯|哈爾巴斯|奧拉奇里亞|古代魔神|死神支配|埃癸斯|拉斯塔巴德聖物|變身支配|龍之心|席琳遺物|遺物席琳|亞丁聖徽|神話變形/;
+function _wcEquipTierRank(id) {
+    if (!id || typeof DB === 'undefined' || !DB.items) return 0;
+    let d = DB.items[id];
+    if (!d || !['wpn', 'arm', 'acc'].includes(d.type)) return 0;
+    if (d.isArrow || d.doll || d.slot === 'doll' || d.slot === 'petwpn' || d.slot === 'petarm' || d.slot === 'eye' || d.slot === 'totem') return 0;
+    if (d.relic || d.relicStone || d.mythic || d.noJunk || d.quest) return 0;
+    if (typeof isMythicEnhanceOnly === 'function' && isMythicEnhanceOnly(d)) return 0;
+    if (typeof isMaterialEnhanceOnly === 'function' && isMaterialEnhanceOnly(d)) return 0;
+    if (_WC_FORBIDDEN_NAME_RE.test(d.n || '')) return 0;
+    if (d.type === 'wpn') {
+        if (typeof getWeaponGrade === 'function') {
+            let g = getWeaponGrade(id);
+            if (g === 'normal') return 1;
+            if (g === 'uncommon') return 2;
+            if (g === 'rare') return 3;
+            if (g === 'hero') return 4;
+            return 0;   // legend / mythic / relic(null) 一律禁止
+        }
+        if (d.legend) return 0;
+        let p = Number(d.p) || 0;
+        return p >= 150000 ? 4 : (p >= 45000 ? 3 : (p >= 12000 ? 2 : 1));
+    }
+    // 防具／飾品：嚴禁 d.legend / d.mythic / d.relic，依價位分級至 T1~T4
+    if (d.legend) return 0;
+    let p = Number(d.p) || 0;
+    if (p >= 180000) return 4;
+    if (p >= 50000) return 3;
+    if (p >= 12000) return 2;
+    return 1;
+}
 function _wcCanOfferItem(item) {
     if (!item || !item.id || item.lock) return false;
     if (item.cnt !== undefined && (!Number.isFinite(Number(item.cnt)) || Number(item.cnt) < 1)) return false;
     if (typeof DB === 'undefined' || !DB.items) return false;
     let d = DB.items[item.id];
     if (!d) return false;
-    if (d.noJunk || d.doll || d.slot === 'doll' || d.quest) return false;
+    if (d.noJunk || d.doll || d.slot === 'doll' || d.quest || d.relic || d.relicStone || d.mythic) return false;
     if (item.id === 'wpn_shaha_arrow') return false;
     if (/^(item_trial_|q_|quest_)/.test(item.id)) return false;
+    if (_WC_FORBIDDEN_NAME_RE.test(d.n || '')) return false;
+    // 裝備類嚴格限制英雄以下（T1~T4，防止誤送或交易傳說/神話/遺物）
+    if (['wpn', 'arm', 'acc'].includes(d.type) && !d.isArrow) {
+        if (_wcEquipTierRank(item.id) <= 0) return false;
+    }
+    // 技能書限制英雄以下（禁止傳說／神話／唯一技能書）
+    if (d.type === 'skillbk' && /【傳說】|【神話】|【唯一】/.test(d.d || d.n || '')) return false;
     return true;
 }
 function _wcGiftValuation(item) {
@@ -3210,16 +3312,16 @@ function _wcGiftValuation(item) {
     if (item.relicStar > 0) val = Math.floor(val * (1 + item.relicStar * 0.8));
     if (Array.isArray(item.reforgeAffixes) && item.reforgeAffixes.length) val += item.reforgeAffixes.length * 40000;
     val = Math.max(50, Math.floor(val));
-    if (val >= 200000 || d.relic || d.legend || en >= 9) {
-        return { value: val, tier: 4, emotionGain: 5, hatredDrop: 50, label: '珍稀', canClearChase: true };
+    if (val >= 200000 || en >= 9) {
+        return { value: val, tier: 4, emotionGain: 12, hatredDrop: 50, label: '珍稀', canClearChase: true };
     }
     if (val >= 30000 || item.bless === true || en >= 6 || (d.gachaWeight > 0 && d.gachaWeight <= 20)) {
-        return { value: val, tier: 3, emotionGain: 3, hatredDrop: 25, label: '貴重', canClearChase: true };
+        return { value: val, tier: 3, emotionGain: 7, hatredDrop: 25, label: '貴重', canClearChase: true };
     }
     if (val >= 2000 || en >= 1) {
-        return { value: val, tier: 2, emotionGain: 2, hatredDrop: 15, label: '不錯', canClearChase: false };
+        return { value: val, tier: 2, emotionGain: 4, hatredDrop: 15, label: '不錯', canClearChase: false };
     }
-    return { value: val, tier: 1, emotionGain: 1, hatredDrop: 8, label: '普通', canClearChase: false };
+    return { value: val, tier: 1, emotionGain: 2, hatredDrop: 8, label: '普通', canClearChase: false };
 }
 function _wcBarterTradeInValue(item) {
     let v = _wcGiftValuation(item);
@@ -3274,32 +3376,37 @@ function _wcGrantStockEntry(entry) {
 function _wcGrantBondReturnGift(npc, isFirstBond) {
     if (!npc || typeof player === 'undefined' || !player) return null;
     let lv = Math.max(1, Number(player.lv) || 1);
+    let em = Math.max(0, Math.round(Number(npc.privateEmotion) || 0));
+    let isBond = npc.privateEmotionOutcome === 'bond' || em >= WC_EMOTION_BOND_REQ;
+    let isClose = isBond || em >= WC_EMOTION_CLOSE_REQ;
+    // 🎯 v4.38 英雄以下分層回禮機率（T4 英雄裝硬上限 1.0%；嚴禁傳說 T5／神話 T6／遺物）
+    //   滿載摯友(100)：T4 英雄 1.0% / T3 稀有 15.0% / 進階卷軸 27.0% / 一般素材 25.0% / 金幣+補給 32.0%
+    //   密友(80~99)  ：T4 英雄 0.5% / T3 稀有 10.0% / 進階卷軸 19.5% / 一般素材 28.0% / 金幣+補給 42.0%
+    //   好友(50~79)  ：T4 英雄 0.0% / T3 稀有  5.0% / 進階卷軸 10.0% / 一般素材 30.0% / 金幣+補給 55.0%
+    let heroChance = Math.min(WC_T4_HERO_CAP_CHANCE, isBond ? 0.01 : (isClose ? 0.005 : 0));
+    let rareChance = isBond ? 0.15 : (isClose ? 0.10 : 0.05);
+    let scrollChance = isBond ? 0.27 : (isClose ? 0.195 : 0.10);
+    let matChance = isBond ? 0.25 : (isClose ? 0.28 : 0.30);
+
     let r = Math.random();
     let desc = '';
-    if (r < 0.025) {
-        // 2.5% 驚喜遺物
-        let relics = Object.keys(DB.items).filter(id => {
-            let d = DB.items[id];
-            return d && d.relic && ['wpn', 'arm', 'acc'].includes(d.type) && !d.isArrow && d.slot !== 'petwpn' && d.slot !== 'petarm';
-        });
-        if (relics.length) {
-            let pickId = _wcPick(relics);
+    if (r < heroChance) {
+        let heroPool = _wcEligibleEquipIdsByRank(4, 4);
+        if (heroPool.length) {
+            let pickId = _wcPick(heroPool);
             gainItem(pickId, 1, true, true);
-            desc = `🏺 遺物「${DB.items[pickId].n}」`;
+            desc = `💜 英雄裝備「${DB.items[pickId].n}」`;
         }
     }
-    if (!desc && r < 0.16 && typeof pledgeBonusDrop === 'function') {
-        let bonus = pledgeBonusDrop({
-            n: npc.name,
-            lv: lv,
-            _pvpAlignment: _wcAlignmentValue(npc.alignmentValue),
-            _privateChatGift: true
-        }, 1);
-        if (bonus && bonus.item) {
-            desc = `「${String(bonus.fullName || ((DB.items[bonus.item.id] || {}).n) || '裝備')}」`;
+    if (!desc && r < heroChance + rareChance) {
+        let rarePool = _wcEligibleEquipIdsByRank(3, 3);
+        if (rarePool.length) {
+            let pickId = _wcPick(rarePool);
+            gainItem(pickId, 1, true, true);
+            desc = `💙 稀有裝備「${DB.items[pickId].n}」`;
         }
     }
-    if (!desc && r < 0.36) {
+    if (!desc && r < heroChance + rareChance + scrollChance) {
         let pool = ['scroll_weapon_b', 'scroll_armor_b', 'scroll_acc', 'scroll_attr_fire', 'scroll_attr_water', 'scroll_attr_wind', 'scroll_attr_earth'].filter(id => DB.items[id]);
         if (pool.length) {
             let pickId = _wcPick(pool);
@@ -3307,7 +3414,7 @@ function _wcGrantBondReturnGift(npc, isFirstBond) {
             desc = `「${DB.items[pickId].n} ×1」`;
         }
     }
-    if (!desc && r < 0.65) {
+    if (!desc && r < heroChance + rareChance + scrollChance + matChance) {
         let matChoices = [
             { id: 'new_item_150', cnt: 3 + Math.floor(Math.random() * 4) },
             { id: 'mat_rough_stone', cnt: 5 + Math.floor(Math.random() * 6) },
@@ -3348,7 +3455,7 @@ function _wcGrantBondReturnGift(npc, isFirstBond) {
         : `剛打怪多撿了一些好貨，這份 ${desc} 分你一份，練功加油！`;
     _wcPrivatePush(npc, 'npc', line);
     if (typeof logSys === 'function') {
-        logSys(`<span class="text-emerald-300 font-bold">🎁 摯友回禮：</span>${_wcStaticNameHtml(npc.name, npc.alignmentValue)} 送了你 ${desc}！`);
+        logSys(`<span class="text-emerald-300 font-bold">🎁 NPC 好友回禮：</span>${_wcStaticNameHtml(npc.name, npc.alignmentValue)} 送了你 ${desc}！`);
     }
     return desc;
 }
@@ -3367,12 +3474,22 @@ function worldChannelPrivateSendGift(uid) {
     let npc = _wcNpcs[id];
     if (!npc || !uid || _wcPrivatePendingIds[id]) return false;
     if (npc.blocked) { worldChannelPrivateClose(); _wcBlockedNotice(); return false; }
+    // ⏱️ v4.38 玩家送禮冷卻：單一 NPC 每 24 小時 1 次（追殺賠罪除外）
+    let now = Date.now();
+    if (npc.privateEmotionOutcome !== 'chase') {
+        let giftCd = (npc.lastPlayerGiftAt || 0) + WC_PLAYER_GIFT_COOLDOWN_MS - now;
+        if (giftCd > 0) {
+            _wcPrivatePush(npc, 'system', `⏳ 送禮冷卻中（每位 NPC 每 24 小時限送 1 次），請於 ${_wcFormatCooldown(giftCd)} 後再送。`);
+            _wcPrivateRender();
+            return false;
+        }
+    }
     if (typeof runItemTransaction === 'function' && (typeof _itemTransaction === 'undefined' || !_itemTransaction)) {
         return runItemTransaction('私訊送禮', () => worldChannelPrivateSendGift(uid));
     }
     let live = player.inv.find(i => i && i.uid === uid);
     if (!live || !_wcCanOfferItem(live)) {
-        _wcPrivatePush(npc, 'system', '該物品已不在背包或已上鎖，無法送出。');
+        _wcPrivatePush(npc, 'system', '該物品無法送出（僅限背包未上鎖且【英雄以下】物品）。');
         _wcPrivateRender();
         return false;
     }
@@ -3384,6 +3501,7 @@ function worldChannelPrivateSendGift(uid) {
         privateEmotion: npc.privateEmotion,
         privateEmotionOutcome: npc.privateEmotionOutcome,
         lastReturnGiftAt: npc.lastReturnGiftAt,
+        lastPlayerGiftAt: npc.lastPlayerGiftAt,
         privateMessages: (npc.privateMessages || []).slice(),
         memoryNotes: (npc.memoryNotes || []).slice()
     };
@@ -3411,13 +3529,18 @@ function worldChannelPrivateSendGift(uid) {
                 _wcPrivatePush(npc, 'system', '💡 對方仍在追殺狀態：需送出【貴重】或【珍稀】等級的禮物才能解除追殺。');
             }
         } else {
+            npc.lastPlayerGiftAt = now;
             let hadHatred = (npc.privateHatred || 0) > 0;
             npc.privateHatred = Math.max(0, (npc.privateHatred || 0) - val.hatredDrop);
             if (hadHatred && npc.privateHatred === 0) _wcPrivateRemoveWorldGrudge(npc);
+            let beforeEmo = Math.round(Number(npc.privateEmotion) || 0);
             if (npc.privateEmotionOutcome !== 'bond') {
-                npc.privateEmotion = Math.min(10, (npc.privateEmotion || 0) + val.emotionGain);
-                if (npc.privateEmotion >= 10) {
-                    npc.privateEmotion = 10;
+                npc.privateEmotion = Math.min(WC_EMOTION_MAX, beforeEmo + val.emotionGain);
+                if (beforeEmo < WC_EMOTION_CLOSE_REQ && npc.privateEmotion >= WC_EMOTION_CLOSE_REQ) {
+                    npc.pinned = true;
+                }
+                if (npc.privateEmotion >= WC_EMOTION_BOND_REQ) {
+                    npc.privateEmotion = WC_EMOTION_BOND_REQ;
                     npc.privateEmotionOutcome = 'bond';
                     npc.pinned = true;   // ⭐ 成為摯友自動開啟保護鎖
                     becameBond = true;
@@ -3426,17 +3549,25 @@ function worldChannelPrivateSendGift(uid) {
             let replies = WC_GIFT_REPLIES[npc.persona] || WC_GIFT_REPLIES.helpful;
             _wcPrivatePush(npc, 'npc', _wcPick(replies));
             if (becameBond) {
-                _wcPrivatePush(npc, 'system', '💖 好感滿載成為摯友！已自動啟用⭐保護鎖，並送上見面回禮！');
+                let canGiftNow = ((npc.lastReturnGiftAt || 0) + WC_RETURN_GIFT_COOLDOWN_MS <= now) && _wcConsumeDailyReturnGift();
+                if (canGiftNow) {
+                    npc.lastReturnGiftAt = now;
+                    _wcPrivatePush(npc, 'system', '💖 好感達 100 成為滿載摯友！已自動啟用⭐保護鎖（交易 85 折），並送上摯友見面回禮！');
+                    _wcGrantBondReturnGift(npc, true);
+                } else {
+                    _wcPrivatePush(npc, 'system', '💖 好感達 100 成為滿載摯友！已自動啟用⭐保護鎖（交易 85 折，今日回禮額度或冷卻已用完）。');
+                }
                 _wcAddNpcMemory(npc, `收到玩家「${label}」後成為生死摯友`, 'event');
-                _wcGrantBondReturnGift(npc, true);
-            } else if (npc.privateEmotionOutcome === 'bond' && val.tier >= 3 && Math.random() < 0.35) {
-                _wcAddNpcMemory(npc, `玩家大方送過珍貴禮物「${label}」`, 'event');
-                _wcGrantBondReturnGift(npc, false);
             } else {
                 if (val.tier >= 2) _wcAddNpcMemory(npc, `玩家送過「${label}」給我`, 'event');
+                let mileNote = (beforeEmo < WC_EMOTION_CLOSE_REQ && npc.privateEmotion >= WC_EMOTION_CLOSE_REQ)
+                    ? '・⭐ 成為密友（自動保護＋交易 9 折）！'
+                    : ((beforeEmo < WC_EMOTION_FRIEND_REQ && npc.privateEmotion >= WC_EMOTION_FRIEND_REQ)
+                        ? '・🤝 成為好友（交易 95 折＋解鎖每日回禮）！'
+                        : ((beforeEmo < WC_EMOTION_TRADE_REQ && npc.privateEmotion >= WC_EMOTION_TRADE_REQ) ? '・🔓 已解鎖私訊交易！' : ''));
                 let statusHint = npc.privateEmotionOutcome === 'bond'
-                    ? '💖 摯友關係穩固（已受⭐保護）'
-                    : `好感度 +${val.emotionGain}（目前 ${npc.privateEmotion}/10）`;
+                    ? '💖 滿載摯友關係穩固（已受⭐保護・下次送禮冷卻 24 小時）'
+                    : `好感度 +${val.emotionGain}（目前 ${npc.privateEmotion}/${WC_EMOTION_MAX}）${mileNote}`;
                 _wcPrivatePush(npc, 'system', `🎁 已送出「${label}」・${statusHint}`);
             }
             if (typeof logSys === 'function') logSys(`<span class="text-amber-200">🎁 你送給 ${_wcStaticNameHtml(npc.name, npc.alignmentValue)} 一份「${label}」。</span>`);
@@ -3456,26 +3587,36 @@ function worldChannelPrivateClaimReturnGift() {
     let id = _wcPrivateActiveId;
     let npc = _wcNpcs[id];
     if (!npc || _wcPrivatePendingIds[id]) return false;
-    if (npc.privateEmotionOutcome !== 'bond') {
-        _wcPrivatePush(npc, 'system', '需與對方成為💖摯友（好感 +10）才可領取定期回禮。');
+    if (!_wcCanClaimNpcReturnGift(npc)) {
+        _wcPrivatePush(npc, 'system', `需與對方達好友以上（好感 +${WC_EMOTION_FRIEND_REQ}）才可領取每日回禮。`);
         _wcPrivateRender();
         return false;
     }
     let now = Date.now();
     let remain = (npc.lastReturnGiftAt || 0) + WC_RETURN_GIFT_COOLDOWN_MS - now;
     if (remain > 0) {
-        _wcPrivatePush(npc, 'system', `摯友回禮冷卻中，請於 ${_wcFormatCooldown(remain)} 後再來聊聊領取。`);
+        _wcPrivatePush(npc, 'system', `NPC 回禮冷卻中（每 24 小時 1 次），請於 ${_wcFormatCooldown(remain)} 後再來領取。`);
+        _wcPrivateRender();
+        return false;
+    }
+    let daily = _wcGetDailyReturnGiftState();
+    if (daily.remain <= 0) {
+        _wcPrivatePush(npc, 'system', `今日全 NPC 回禮領取次數已達上限（${WC_DAILY_RETURN_GIFT_CAP}/${WC_DAILY_RETURN_GIFT_CAP} 次），將於明日 00:00 重置！`);
         _wcPrivateRender();
         return false;
     }
     if (typeof runItemTransaction === 'function' && (typeof _itemTransaction === 'undefined' || !_itemTransaction)) {
-        return runItemTransaction('領取摯友回禮', () => worldChannelPrivateClaimReturnGift());
+        return runItemTransaction('領取 NPC 回禮', () => worldChannelPrivateClaimReturnGift());
     }
     let npcSnap = { lastReturnGiftAt: npc.lastReturnGiftAt, privateMessages: (npc.privateMessages || []).slice() };
+    let prevDaily = player.wcDailyReturnGift ? Object.assign({}, player.wcDailyReturnGift) : null;
     try {
+        if (!_wcConsumeDailyReturnGift()) return false;
         npc.lastReturnGiftAt = now;
         _wcPrivatePush(npc, 'player', '最近打怪還順利嗎？有什麼多出來的補給嗎？');
         _wcGrantBondReturnGift(npc, false);
+        let stAfter = _wcGetDailyReturnGiftState();
+        _wcPrivatePush(npc, 'system', `🎁 今日全 NPC 回禮已領 ${stAfter.cnt}/${WC_DAILY_RETURN_GIFT_CAP} 次（此 NPC 24 小時冷卻開始）。`);
         socialRememberNpc(npc);
         if (typeof renderTabs === 'function') renderTabs(true);
         if (typeof updateUI === 'function') updateUI();
@@ -3484,6 +3625,7 @@ function worldChannelPrivateClaimReturnGift() {
         return true;
     } catch (e) {
         Object.assign(npc, npcSnap);
+        if (prevDaily) player.wcDailyReturnGift = prevDaily;
         throw e;
     }
 }
@@ -3493,50 +3635,58 @@ function _wcCanTradeWithNpc(npc) {
     if (!npc) return { ok: false, reason: '對象不存在。' };
     if (npc.blocked) return { ok: false, reason: '對方已將你封鎖。' };
     if (npc.privateEmotionOutcome === 'chase') return { ok: false, reason: '對方正在追殺你！先送件【貴重】或【珍稀】禮物賠罪求和吧。' };
-    if (npc.persona === 'trader' || npc.privateEmotionOutcome === 'bond' || (npc.privateEmotion || 0) >= 3) {
+    if (npc.persona === 'trader' || npc.privateEmotionOutcome === 'bond' || (npc.privateEmotion || 0) >= WC_EMOTION_TRADE_REQ) {
         return { ok: true, reason: '' };
     }
-    return { ok: false, reason: `對方還不夠信任你（目前好感 ${npc.privateEmotion || 0}/3）。多聊幾句或送點小禮物達 +3 好感（或找【商人】NPC），即可開啟私下交易！` };
+    return { ok: false, reason: `對方還不夠信任你（目前好感 ${npc.privateEmotion || 0}/${WC_EMOTION_TRADE_REQ}）。多聊幾句或送點小禮物達 +${WC_EMOTION_TRADE_REQ} 好感（或找【商人】NPC），即可開啟私下交易！` };
+}
+let _wcEquipRankCache = null;
+function _wcEligibleEquipIdsByRank(minRank, maxRank) {
+    if (typeof DB === 'undefined' || !DB.items) return [];
+    if (!_wcEquipRankCache) {
+        _wcEquipRankCache = { 1: [], 2: [], 3: [], 4: [] };
+        Object.keys(DB.items).forEach(id => {
+            let rk = _wcEquipTierRank(id);
+            if (rk >= 1 && rk <= 4) _wcEquipRankCache[rk].push(id);
+        });
+    }
+    let lo = Math.max(1, Math.min(4, minRank || 1));
+    let hi = Math.max(lo, Math.min(4, maxRank || 4));
+    let out = [];
+    for (let r = lo; r <= hi; r++) out = out.concat(_wcEquipRankCache[r]);
+    return out;
 }
 function _wcEligibleEquipIds(wantLegend, wantRelic) {
-    if (typeof DB === 'undefined' || !DB.items) return [];
-    let lv = Math.max(1, Number(player && player.lv) || 1);
-    return Object.keys(DB.items).filter(id => {
-        let d = DB.items[id];
-        if (!d || !['wpn', 'arm', 'acc'].includes(d.type)) return false;
-        if (d.isArrow || d.doll || d.slot === 'doll' || d.slot === 'petwpn' || d.slot === 'petarm') return false;
-        if (d.noJunk || d.quest) return false;
-        if (wantRelic) return !!d.relic;
-        if (wantLegend) return !!d.legend && !d.relic;
-        if (d.relic || d.legend) return false;
-        let p = Number(d.p) || 0;
-        let minP = lv >= 60 ? 15000 : (lv >= 40 ? 6000 : 2000);
-        return p >= minP && p <= 800000;
-    });
+    // 保留相容簽章：一律限制在英雄以下（T1~T4），不再回傳遺物或傳說裝
+    if (wantRelic) return [];
+    if (wantLegend) return _wcEligibleEquipIdsByRank(4, 4);
+    return _wcEligibleEquipIdsByRank(1, 2);
 }
 function _wcMakeEquipStockEntry(id, isHighTier, discountMult) {
     let d = DB.items[id];
-    if (!d) return null;
+    let rk = _wcEquipTierRank(id);
+    if (!d || rk <= 0) return null;
     let lv = Math.max(1, Number(player && player.lv) || 1);
     let en = 0, bless = false, attr = false;
     if (!d.relic && !d.noEnhance) {
-        let maxEn = d.type === 'acc' ? 3 : (isHighTier ? Math.min(8, 4 + Math.floor(lv / 20)) : Math.min(7, 2 + Math.floor(lv / 22)));
+        let maxEn = d.type === 'acc' ? 3 : (isHighTier ? Math.min(7, 3 + Math.floor(lv / 22)) : Math.min(6, 2 + Math.floor(lv / 25)));
         en = Math.floor(Math.random() * (maxEn + 1));
-        if (Math.random() < (isHighTier ? 0.35 : 0.18)) bless = true;
-        if (d.type === 'wpn' && Math.random() < 0.18) attr = _wcPick(WC_ATTR_CODES);
+        if (Math.random() < (isHighTier ? 0.28 : 0.14)) bless = true;
+        if (d.type === 'wpn' && Math.random() < 0.15) attr = _wcPick(WC_ATTR_CODES);
     }
     let rawBase;
-    if (d.relic) {
-        rawBase = 1200000 + Math.floor(Math.random() * 1400000);
-    } else if (d.legend) {
-        rawBase = Math.max(350000, Math.floor((d.p || 100000) * (1.8 + Math.random() * 0.9)));
+    if (rk === 4) {
+        rawBase = Math.max(600000, Math.floor((d.p || 250000) * (2.2 + Math.random() * 1.0)));
+    } else if (rk === 3) {
+        rawBase = Math.max(160000, Math.floor((d.p || 60000) * (1.5 + Math.random() * 0.6)));
     } else {
         rawBase = Math.max(12000, Math.floor((d.p || 10000) * (1.05 + Math.random() * 0.35)));
     }
-    rawBase += en * (d.type === 'acc' ? 45000 : (d.legend ? 65000 : 18000));
+    rawBase += en * (d.type === 'acc' ? 45000 : (rk >= 4 ? 75000 : (rk === 3 ? 35000 : 18000)));
     if (bless === true) rawBase = Math.floor(rawBase * 1.45);
     if (attr) rawBase = Math.floor(rawBase * 1.25);
     let finalPrice = Math.max(1000, Math.round((rawBase * discountMult) / 100) * 100);
+    let tagLbl = rk === 4 ? '英雄裝' : (rk === 3 ? '稀有裝' : (isHighTier ? '精選裝' : '裝備'));
     return {
         id: id,
         cnt: 1,
@@ -3548,18 +3698,27 @@ function _wcMakeEquipStockEntry(id, isHighTier, discountMult) {
         price: finalPrice,
         haggles: 0,
         haggleLocked: false,
-        tag: d.relic ? '遺物' : (d.legend ? '傳說' : (isHighTier ? '精選裝' : '裝備'))
+        tag: tagLbl
     };
 }
 function _wcEnsureTradeStock(npc, forceRefresh) {
     if (!npc || typeof DB === 'undefined' || !DB.items) return false;
     let now = Date.now();
-    if (!forceRefresh && Array.isArray(npc.tradeStock) && npc.tradeStock.length > 0 && (npc.tradeRefreshAt || 0) > now) {
+    // 舊貨架若含違規高階裝（傳說／神話／遺物），強制刷新為英雄以下合規貨架
+    let hasIllegalOld = Array.isArray(npc.tradeStock) && npc.tradeStock.some(s => {
+        if (!s || !s.id || !DB.items[s.id]) return false;
+        let d = DB.items[s.id];
+        return (['wpn', 'arm', 'acc'].includes(d.type) && !d.isArrow && _wcEquipTierRank(s.id) <= 0);
+    });
+    if (!forceRefresh && !hasIllegalOld && Array.isArray(npc.tradeStock) && npc.tradeStock.length > 0 && (npc.tradeRefreshAt || 0) > now) {
         return false;
     }
-    let isBond = npc.privateEmotionOutcome === 'bond';
+    let em = Math.max(0, Math.round(Number(npc.privateEmotion) || 0));
+    let isBond = npc.privateEmotionOutcome === 'bond' || em >= WC_EMOTION_BOND_REQ;
+    let isClose = isBond || em >= WC_EMOTION_CLOSE_REQ;
+    let isFriend = isClose || em >= WC_EMOTION_FRIEND_REQ;
     let isTrader = npc.persona === 'trader';
-    let discountMult = isBond ? 0.90 : 1.0;   // 💖 摯友自帶 9 折友情價
+    let discountMult = _wcTradeDiscountMult(npc);   // 好友 95 折 / 密友 9 折 / 滿載摯友 85 折
     let usedIds = new Set();
     let pickFromPool = pool => {
         let valid = pool.filter(x => x && DB.items[x.id] && !usedIds.has(x.id));
@@ -3586,33 +3745,40 @@ function _wcEnsureTradeStock(npc, forceRefresh) {
     // 格 2：鍛造／城堡素材
     let s2 = pickFromPool(WC_TRADE_MAT_POOL);
     if (s2) stock.push(s2);
-    // 格 3：實戰裝備
-    let normalEq = _wcEligibleEquipIds(false, false);
+    // 格 3：實戰裝備（T1 一般／T2 高級）
+    let normalEq = _wcEligibleEquipIdsByRank(1, 2);
     if (normalEq.length) {
         let eqId = _wcPick(normalEq);
         usedIds.add(eqId);
         let s3 = _wcMakeEquipStockEntry(eqId, false, discountMult);
         if (s3) stock.push(s3);
     }
-    // 格 4：壓軸稀奇貨（遺物 / 傳說 / 屬性卷 / 高強化裝）
+    // 格 4：壓軸貨格（嚴格英雄以下；T4 英雄裝硬上限 1.0%，隨好感分段提升）
+    //   100(摯友)：T4 1.0% / T3 42%(商人+3%) / 進階卷軸 39% / T1~T2 精選 18%
+    //   80~99(密友)：T4 0.6% / T3 35%(商人+3%) / 進階卷軸 39.4% / T1~T2 精選 25%
+    //   50~79(好友)：T4 0.3% / T3 25.7%(商人+3%) / 進階卷軸 38% / T1~T2 精選 36%
+    //   20~49(熟客)：T4 0.0% / T3 13%(商人+3%) / 進階卷軸 35% / T1~T2 精選 52%
+    let heroChance = Math.min(WC_T4_HERO_CAP_CHANCE, isBond ? 0.01 : (isClose ? 0.006 : (isFriend ? 0.003 : 0)));
+    let rareChance = (isBond ? 0.42 : (isClose ? 0.35 : (isFriend ? 0.257 : 0.13))) + (isTrader ? 0.03 : 0);
+    let scrollChance = isBond ? 0.39 : (isClose ? 0.394 : (isFriend ? 0.38 : 0.35));
     let rareRoll = Math.random();
-    let relicChance = (isTrader ? 0.12 : 0.06) + (isBond ? 0.04 : 0);
     let s4 = null;
-    if (rareRoll < relicChance) {
-        let relics = _wcEligibleEquipIds(false, true);
-        if (relics.length) s4 = _wcMakeEquipStockEntry(_wcPick(relics), true, discountMult);
-    } else if (rareRoll < relicChance + 0.20) {
-        let legends = _wcEligibleEquipIds(true, false);
-        if (legends.length) s4 = _wcMakeEquipStockEntry(_wcPick(legends), true, discountMult);
-    } else if (rareRoll < relicChance + 0.56) {
+    if (rareRoll < heroChance) {
+        let heroes = _wcEligibleEquipIdsByRank(4, 4).filter(x => !usedIds.has(x));
+        if (heroes.length) s4 = _wcMakeEquipStockEntry(_wcPick(heroes), true, discountMult);
+    } else if (rareRoll < heroChance + rareChance) {
+        let rares = _wcEligibleEquipIdsByRank(3, 3).filter(x => !usedIds.has(x));
+        if (rares.length) s4 = _wcMakeEquipStockEntry(_wcPick(rares), true, discountMult);
+    } else if (rareRoll < heroChance + rareChance + scrollChance) {
         s4 = pickFromPool(WC_TRADE_RARE_SCROLL_POOL);
-    } else if (normalEq.length) {
+    }
+    if (!s4 && normalEq.length) {
         let eqPool2 = normalEq.filter(x => !usedIds.has(x));
         let eqId2 = _wcPick(eqPool2.length ? eqPool2 : normalEq);
         if (eqId2) s4 = _wcMakeEquipStockEntry(eqId2, true, discountMult);
     }
     if (s4) stock.push(s4);
-    // 格 5（商人專屬隱藏貨）
+    // 格 5（商人專屬隱藏貨：進階卷軸／一般素材）
     if (isTrader) {
         let s5 = Math.random() < 0.5 ? pickFromPool(WC_TRADE_RARE_SCROLL_POOL) : pickFromPool(WC_TRADE_MAT_POOL);
         if (s5) { s5.tag = '商人貨'; stock.push(s5); }
@@ -3637,7 +3803,7 @@ function worldChannelPrivateHaggle(idx, opts) {
     let bonusChance = Math.max(0, Math.min(15, Math.round(Number(opts && opts.bonusChance) || 0)));
     let fromAi = !!(opts && opts.fromAi);
     let personaBonus = { trader: -10, sarcastic: -5, veteran: 0, helpful: 10, newbie: 12 }[npc.persona] || 0;
-    let chance = Math.max(15, Math.min(95, 45 + (npc.privateEmotion || 0) * 3.5 + personaBonus + bonusChance));
+    let chance = Math.max(15, Math.min(95, 45 + (npc.privateEmotion || 0) * 0.35 + personaBonus + bonusChance));
     let itemName = _wcFormatItemLabel(s);
     if (!fromAi) _wcPrivatePush(npc, 'player', `「${itemName}」算便宜一點行不行？`);
     if (bonusChance > 0) _wcPrivatePush(npc, 'system', `💬 憑藉口頭議價口才，本次殺價成功率額外 +${bonusChance}%！`);
@@ -3659,7 +3825,7 @@ function worldChannelPrivateHaggle(idx, opts) {
             _wcPrivatePush(npc, 'npc', '再砍下去我都要虧本了，這個價不二價，愛買不買！');
             _wcPrivatePush(npc, 'system', npc.privateEmotionOutcome === 'bond'
                 ? '殺價失敗，該商品已鎖定價格（💖摯友關係不受影響）。'
-                : `殺價太狠被拒絕，該商品已鎖定價格（好感度 -1，目前 ${npc.privateEmotion}/10）。`);
+                : `殺價太狠被拒絕，該商品已鎖定價格（好感度 -1，目前 ${npc.privateEmotion}/${WC_EMOTION_MAX}）。`);
         } else {
             _wcPrivatePush(npc, 'npc', '這價錢已經很公道了，沒辦法再便宜啦。');
         }
@@ -3711,12 +3877,18 @@ function worldChannelPrivateBuy(idx) {
         _wcPrivatePush(npc, 'npc', npc.persona === 'trader'
             ? `成交！歡迎下次再來挖寶，這批貨絕對划算。`
             : `交易愉快！這件「${itemLabel}」你拿去好好用吧。`);
-        if (npc.privateEmotionOutcome !== 'bond' && (npc.privateEmotion || 0) < 10) {
-            npc.privateEmotion = Math.min(10, (npc.privateEmotion || 0) + 1);
-            if (npc.privateEmotion >= 10) {
+        if (npc.privateEmotionOutcome !== 'bond' && (npc.privateEmotion || 0) < WC_EMOTION_MAX) {
+            let beforeBuyEmo = Math.round(Number(npc.privateEmotion) || 0);
+            npc.privateEmotion = Math.min(WC_EMOTION_MAX, beforeBuyEmo + 2);
+            if (beforeBuyEmo < WC_EMOTION_CLOSE_REQ && npc.privateEmotion >= WC_EMOTION_CLOSE_REQ) {
+                npc.pinned = true;
+                _wcPrivatePush(npc, 'system', '⭐ 好感達 +80 成為密友！已自動啟用保護鎖並享交易 9 折優惠！');
+            }
+            if (npc.privateEmotion >= WC_EMOTION_BOND_REQ) {
+                npc.privateEmotion = WC_EMOTION_BOND_REQ;
                 npc.privateEmotionOutcome = 'bond';
                 npc.pinned = true;
-                _wcPrivatePush(npc, 'system', '💖 交易累積好感滿載成為摯友！已自動開啟⭐保護鎖，之後買東西享 9 折並解鎖定期回禮！');
+                _wcPrivatePush(npc, 'system', '💖 交易累積好感達 100 成為滿載摯友！已自動開啟⭐保護鎖，買賣享 85 折並享最高等級每日回禮！');
             }
         }
         if (typeof logSys === 'function') logSys(`<span class="text-amber-300 font-bold">🤝 私訊交易成交：</span>以 ${s.price.toLocaleString()} 金幣向 ${_wcStaticNameHtml(npc.name, npc.alignmentValue)} 購入「${itemLabel}」。`);
@@ -3795,12 +3967,18 @@ function worldChannelPrivateConfirmBarter(idx, uid) {
         let diffText = diff > 0 ? `＋補差額 ${diff.toLocaleString()} 金幣` : '（全額折抵・0 金幣）';
         _wcPrivatePush(npc, 'player', `以【${offerLabel}】${diffText} 交換【${targetLabel}】`);
         _wcPrivatePush(npc, 'npc', `這筆以物易物划算！你的「${offerLabel}」我收下，「${targetLabel}」歸你了！`);
-        if (npc.privateEmotionOutcome !== 'bond' && (npc.privateEmotion || 0) < 10) {
-            npc.privateEmotion = Math.min(10, (npc.privateEmotion || 0) + 1);
-            if (npc.privateEmotion >= 10) {
+        if (npc.privateEmotionOutcome !== 'bond' && (npc.privateEmotion || 0) < WC_EMOTION_MAX) {
+            let beforeBarEmo = Math.round(Number(npc.privateEmotion) || 0);
+            npc.privateEmotion = Math.min(WC_EMOTION_MAX, beforeBarEmo + 2);
+            if (beforeBarEmo < WC_EMOTION_CLOSE_REQ && npc.privateEmotion >= WC_EMOTION_CLOSE_REQ) {
+                npc.pinned = true;
+                _wcPrivatePush(npc, 'system', '⭐ 好感達 +80 成為密友！已自動啟用保護鎖並享交易 9 折優惠！');
+            }
+            if (npc.privateEmotion >= WC_EMOTION_BOND_REQ) {
+                npc.privateEmotion = WC_EMOTION_BOND_REQ;
                 npc.privateEmotionOutcome = 'bond';
                 npc.pinned = true;
-                _wcPrivatePush(npc, 'system', '💖 雙方成為摯友！已自動開啟⭐保護鎖，之後買賣享 9 折並解鎖定期回禮！');
+                _wcPrivatePush(npc, 'system', '💖 雙方好感達 100 成為滿載摯友！已自動開啟⭐保護鎖，買賣享 85 折並享最高等級每日回禮！');
             }
         }
         _wcPrivatePanelMode = 'trade';
@@ -3872,26 +4050,29 @@ function worldChannelPrivateRestock() {
 function _wcRelationshipBadgeHtml(npc) {
     let personaLbl = WC_PERSONA_LABELS[npc.persona] || '玩家';
     let tags = [`<span class="wc-rel-tag wc-rel-persona">${_wcEsc(personaLbl)}</span>`];
-    if (npc.privateEmotionOutcome === 'bond') {
-        tags.push('<span class="wc-rel-tag wc-rel-bond">💖 摯友（已保護）</span>');
+    let em = Math.round(Number(npc.privateEmotion) || 0);
+    if (npc.privateEmotionOutcome === 'bond' || em >= WC_EMOTION_BOND_REQ) {
+        tags.push('<span class="wc-rel-tag wc-rel-bond">💖 滿載摯友 100/100</span>');
     } else if (npc.privateEmotionOutcome === 'chase') {
         tags.push('<span class="wc-rel-tag wc-rel-chase">💀 追殺中</span>');
     } else {
-        let em = Math.round(Number(npc.privateEmotion) || 0);
-        let cls = em >= 3 ? 'wc-rel-friendly' : (em <= -3 ? 'wc-rel-hostile' : 'wc-rel-neutral');
-        tags.push(`<span class="wc-rel-tag ${cls}">好感 ${em >= 0 ? '+' + em : em}/10</span>`);
+        let tierName = em >= WC_EMOTION_CLOSE_REQ ? '密友' : (em >= WC_EMOTION_FRIEND_REQ ? '好友' : (em >= WC_EMOTION_TRADE_REQ ? '熟客' : '好感'));
+        let cls = em >= WC_EMOTION_TRADE_REQ ? 'wc-rel-friendly' : (em <= -3 ? 'wc-rel-hostile' : 'wc-rel-neutral');
+        tags.push(`<span class="wc-rel-tag ${cls}">${tierName} ${em >= 0 ? '+' + em : em}/${WC_EMOTION_MAX}</span>`);
     }
     return tags.join('');
 }
 function _wcRenderGiftPanelHtml(npc) {
     let items = _wcGiftableItems();
+    let now = Date.now();
+    let giftCd = npc.privateEmotionOutcome === 'chase' ? 0 : Math.max(0, (npc.lastPlayerGiftAt || 0) + WC_PLAYER_GIFT_COOLDOWN_MS - now);
     let hint = npc.privateEmotionOutcome === 'chase'
-        ? '<div class="wc-drawer-hint wc-drawer-warn">💀 對方追殺中：送出【貴重】或【珍稀】物品可立即賠罪解除追殺！</div>'
-        : (npc.privateEmotionOutcome === 'bond'
-            ? '<div class="wc-drawer-hint">💖 已是摯友：送出【貴重／珍稀】物品有 35% 機率立即收到回禮。</div>'
-            : '<div class="wc-drawer-hint">🎁 選擇背包未上鎖物品送給對方（每次送 1 個），好感 +3 解鎖交易、+10 成為⭐受保護摯友！</div>');
+        ? '<div class="wc-drawer-hint wc-drawer-warn">💀 對方追殺中：送出【貴重】或【珍稀】物品可立即賠罪解除追殺！（限英雄以下物品）</div>'
+        : (giftCd > 0
+            ? `<div class="wc-drawer-hint wc-drawer-warn">⏳ 送禮冷卻中（單一 NPC 每 24 小時限送 1 次）：尚餘 <b>${_wcFormatCooldown(giftCd)}</b>。</div>`
+            : '<div class="wc-drawer-hint">🎁 選擇未上鎖【英雄以下】物品送出（每 24 小時 1 次）：+20 解鎖交易、+50 好友回禮、+80 密友保護、+100 滿載摯友！</div>');
     if (!items.length) {
-        return `<div class="wc-private-drawer">${hint}<div class="wc-drawer-empty">背包沒有可送出的未上鎖物品。</div></div>`;
+        return `<div class="wc-private-drawer">${hint}<div class="wc-drawer-empty">背包沒有可送出的未上鎖（英雄以下）物品。</div></div>`;
     }
     let rows = items.slice(0, 30).map(it => {
         let val = _wcGiftValuation(it);
@@ -3900,13 +4081,13 @@ function _wcRenderGiftPanelHtml(npc) {
         let cnt = Math.max(1, Math.floor(Number(it.cnt) || 1));
         let effectTxt = npc.privateEmotionOutcome === 'chase'
             ? (val.canClearChase ? '🕊️ 可解除追殺' : '仇恨小降')
-            : (npc.privateEmotionOutcome === 'bond' ? `${val.label}禮` : `好感 +${val.emotionGain}`);
+            : (npc.privateEmotionOutcome === 'bond' ? `${val.label}禮（已滿載）` : `好感 +${val.emotionGain}`);
         return `<div class="wc-drawer-row">
             <div class="wc-drawer-info">
                 <div class="wc-drawer-name ${colorCls}">${_wcEsc(label)}${cnt > 1 ? ` <span class="text-slate-400">×${cnt}</span>` : ''}</div>
                 <div class="wc-drawer-sub">${val.label}・${effectTxt}</div>
             </div>
-            <button type="button" class="wc-mini-btn wc-mini-gift" onclick="worldChannelPrivateSendGift('${_wcEsc(it.uid)}')">送出</button>
+            <button type="button" class="wc-mini-btn wc-mini-gift" ${giftCd > 0 ? 'disabled' : ''} onclick="worldChannelPrivateSendGift('${_wcEsc(it.uid)}')">${giftCd > 0 ? '冷卻中' : '送出'}</button>
         </div>`;
     }).join('');
     return `<div class="wc-private-drawer">${hint}<div class="wc-drawer-list">${rows}</div></div>`;
@@ -4013,23 +4194,27 @@ function _wcPrivateApplyAiEmotionAndHatred(npc, message, aiRes) {
     }
 
     // 1. 好感度與摯友／追殺鎖定
-    npc.privateEmotion = Math.max(-10, Math.min(10, Math.round(Number(npc.privateEmotion) || 0)));
+    npc.privateEmotion = Math.max(WC_EMOTION_MIN, Math.min(WC_EMOTION_MAX, Math.round(Number(npc.privateEmotion) || 0)));
     npc.privateEmotionOutcome = npc.privateEmotionOutcome === 'chase' ? 'chase' : (npc.privateEmotionOutcome === 'bond' ? 'bond' : '');
     if (!npc.privateEmotionOutcome && emoDelta !== 0) {
         let beforeEmo = npc.privateEmotion;
-        npc.privateEmotion = Math.max(-10, Math.min(10, npc.privateEmotion + emoDelta));
+        npc.privateEmotion = Math.max(WC_EMOTION_MIN, Math.min(WC_EMOTION_MAX, npc.privateEmotion + emoDelta));
         out.emotionDelta = npc.privateEmotion - beforeEmo;
-        if (npc.privateEmotion <= -10) {
-            npc.privateEmotion = -10;
+        if (beforeEmo < WC_EMOTION_CLOSE_REQ && npc.privateEmotion >= WC_EMOTION_CLOSE_REQ) {
+            npc.pinned = true;
+            _wcPrivatePush(npc, 'system', '⭐ 好感達 +80 成為密友！已自動啟用聯絡人保護鎖並享交易 9 折優惠。');
+        }
+        if (npc.privateEmotion <= WC_EMOTION_MIN) {
+            npc.privateEmotion = WC_EMOTION_MIN;
             npc.privateEmotionOutcome = 'chase';
             out.outcome = 'chase';
             _wcAddGrudge(npc, { silent:true, noExpire:true, deferSave:true });
-        } else if (npc.privateEmotion >= 10) {
-            npc.privateEmotion = 10;
+        } else if (npc.privateEmotion >= WC_EMOTION_BOND_REQ) {
+            npc.privateEmotion = WC_EMOTION_BOND_REQ;
             npc.privateEmotionOutcome = 'bond';
             npc.pinned = true;
             out.outcome = 'bond';
-            _wcPrivatePush(npc, 'system', '💖 已成為摯友！已自動開啟⭐保護鎖，並解鎖「定期回禮」與摯友交易優惠。');
+            _wcPrivatePush(npc, 'system', '💖 好感達 100 成為滿載摯友！已自動開啟⭐保護鎖，享交易 85 折與最高等級每日回禮！');
             let roll = (typeof lootRng === 'function') ? lootRng('wc-private-gift') : Math.random();
             if (roll < WC_PRIVATE_BOND_GIFT_CHANCE) out.gift = _wcPrivateGrantGift(npc);
         }
@@ -4236,9 +4421,12 @@ function _wcPrivateRender() {
     let messages = Array.isArray(npc.privateMessages) ? npc.privateMessages : [];
     let pending = !!_wcPrivatePendingIds[_wcPrivateActiveId];
     let isProtected = _wcIsProtectedContact(npc);
-    let isBond = npc.privateEmotionOutcome === 'bond';
+    let isBond = npc.privateEmotionOutcome === 'bond' || (Number(npc.privateEmotion) || 0) >= WC_EMOTION_BOND_REQ;
+    let canReturn = _wcCanClaimNpcReturnGift(npc);
     let returnCd = Math.max(0, (npc.lastReturnGiftAt || 0) + WC_RETURN_GIFT_COOLDOWN_MS - Date.now());
-    let returnReady = isBond && returnCd <= 0;
+    let dailyGift = _wcGetDailyReturnGiftState();
+    let returnReady = canReturn && returnCd <= 0 && dailyGift.remain > 0;
+    let playerGiftCd = npc.privateEmotionOutcome === 'chase' ? 0 : Math.max(0, (npc.lastPlayerGiftAt || 0) + WC_PLAYER_GIFT_COOLDOWN_MS - Date.now());
     let aiLang = (typeof window !== 'undefined') ? window.idleLineageNpcLanguage : null;
     let aiSt = null;
     try { aiSt = aiLang && typeof aiLang.getStatus === 'function' ? aiLang.getStatus() : null; } catch (e) {}
@@ -4256,12 +4444,12 @@ function _wcPrivateRender() {
         </div>`
         : '';
     let toolbar = `<div class="wc-private-toolbar">
-        <button type="button" class="wc-tool-btn ${_wcPrivatePanelMode === 'gift' ? 'active' : ''}" ${pending ? 'disabled' : ''} onclick="worldChannelPrivateSetPanel('gift')">🎁 送禮</button>
+        <button type="button" class="wc-tool-btn ${_wcPrivatePanelMode === 'gift' ? 'active' : ''}" ${pending ? 'disabled' : ''} onclick="worldChannelPrivateSetPanel('gift')">${playerGiftCd > 0 ? '🎁 ' + _wcFormatCooldown(playerGiftCd) : '🎁 送禮'}</button>
         <button type="button" class="wc-tool-btn ${(_wcPrivatePanelMode === 'trade' || _wcPrivatePanelMode === 'barter') ? 'active' : ''}" ${pending ? 'disabled' : ''} onclick="worldChannelPrivateSetPanel('trade')">🤝 交易</button>
         <button type="button" class="wc-tool-btn ${_wcPrivatePanelMode === 'profile' ? 'active' : ''}" ${pending ? 'disabled' : ''} onclick="worldChannelPrivateSetPanel('profile')" title="查看 NPC 活人檔案、近況與對你的長期記憶">📋 檔案${memCount ? `(${memCount})` : ''}</button>
-        ${isBond
-            ? `<button type="button" class="wc-tool-btn wc-tool-return ${returnReady ? 'ready' : ''}" ${pending || !returnReady ? 'disabled' : ''} onclick="worldChannelPrivateClaimReturnGift()">${returnReady ? '🎉 領回禮' : '⏳ ' + _wcFormatCooldown(returnCd)}</button>`
-            : `<button type="button" class="wc-tool-btn" disabled title="好感達 +10 成為摯友後解鎖定期回禮">🔒 回禮</button>`}
+        ${canReturn
+            ? `<button type="button" class="wc-tool-btn wc-tool-return ${returnReady ? 'ready' : ''}" ${pending || !returnReady ? 'disabled' : ''} title="每位 NPC 24 小時 1 次・今日全 NPC 剩餘 ${dailyGift.remain}/${WC_DAILY_RETURN_GIFT_CAP} 次" onclick="worldChannelPrivateClaimReturnGift()">${returnReady ? `🎉 領回禮(${dailyGift.remain}/${WC_DAILY_RETURN_GIFT_CAP})` : (dailyGift.remain <= 0 ? `今日已滿(${WC_DAILY_RETURN_GIFT_CAP}/${WC_DAILY_RETURN_GIFT_CAP})` : '⏳ ' + _wcFormatCooldown(returnCd))}</button>`
+            : `<button type="button" class="wc-tool-btn" disabled title="好感達 +${WC_EMOTION_FRIEND_REQ} 成為好友後解鎖每日回禮（每 NPC 24 小時 1 次・全域每日限 ${WC_DAILY_RETURN_GIFT_CAP} 次）">🔒 回禮(+${WC_EMOTION_FRIEND_REQ})</button>`}
     </div>`;
     let drawer = '';
     if (_wcPrivatePanelMode === 'gift') drawer = _wcRenderGiftPanelHtml(npc);
@@ -4454,7 +4642,7 @@ function worldChannelPrivateSend(rawMessage) {
                 _wcPrivatePush(npc, 'npc', aiRes.reply, { actions: actBundle.actions, aiModel: aiRes.modelUsed });
                 if (emoResult.emotionDelta !== 0 && !emoResult.outcome) {
                     let sign = emoResult.emotionDelta > 0 ? `+${emoResult.emotionDelta}` : `${emoResult.emotionDelta}`;
-                    _wcPrivatePush(npc, 'system', `${emoResult.emotionDelta > 0 ? '💗' : '💢'} 好感度 ${sign}（目前 ${npc.privateEmotion}/10）`);
+                    _wcPrivatePush(npc, 'system', `${emoResult.emotionDelta > 0 ? '💗' : '💢'} 好感度 ${sign}（目前 ${npc.privateEmotion}/${WC_EMOTION_MAX}）`);
                 }
                 if (savedMem) {
                     _wcPrivatePush(npc, 'system', `🧠 ${npc.name} 記住了：「${savedMem.text}」`);

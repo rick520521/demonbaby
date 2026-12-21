@@ -1318,8 +1318,13 @@ function pvpEnsureState() {
             text:String(entry && entry.text || '').trim().slice(0, 240),
             at:Math.max(0, Math.floor(Number(entry && entry.at) || 0))
         })).filter(entry => entry.text);
-        let emotion = Math.max(-10, Math.min(10, Math.round(Number(raw.privateEmotion) || 0)));
         let outcome = raw.privateEmotionOutcome === 'chase' ? 'chase' : (raw.privateEmotionOutcome === 'bond' ? 'bond' : '');
+        let rawEmo = Math.round(Number(raw.privateEmotion) || 0);
+        if (raw.emotionScale !== 100) {
+            if (outcome === 'bond') rawEmo = 100;
+            else if (rawEmo > 0 && rawEmo <= 10) rawEmo = rawEmo * 10;
+        }
+        let emotion = Math.max(-10, Math.min(100, rawEmo));
         let stock = Array.isArray(raw.tradeStock) ? raw.tradeStock.slice(0, 6).filter(s => s && typeof s.id === 'string' && s.id).map(s => ({
             id: String(s.id).slice(0, 64),
             cnt: Math.max(0, Math.floor(Number(s.cnt) || 0)),
@@ -1347,8 +1352,10 @@ function pvpEnsureState() {
             pinned:!!raw.pinned,
             privateHatred:Math.max(0, Math.min(100, Math.round(Number(raw.privateHatred) || 0))),
             privateEmotion:emotion,
+            emotionScale:100,
             privateEmotionOutcome:outcome,
             lastReturnGiftAt:Math.max(0, Math.floor(Number(raw.lastReturnGiftAt) || 0)),
+            lastPlayerGiftAt:Math.max(0, Math.floor(Number(raw.lastPlayerGiftAt) || 0)),
             tradeRefreshAt:Math.max(0, Math.floor(Number(raw.tradeRefreshAt) || 0)),
             tradeRestockAt:Math.max(0, Math.floor(Number(raw.tradeRestockAt) || 0)),
             tradeCount:Math.max(0, Math.floor(Number(raw.tradeCount) || 0)),
@@ -1362,9 +1369,17 @@ function pvpEnsureState() {
     });
     // ⭐ 摯友／釘選鎖定保護：已釘選或摯友(bond)不佔一般 20 人淘汰額度、永不被擠掉（受保護區另設 50 人保底上限）
     let allSocial = Object.keys(socialByName).map(name => socialByName[name]).sort((a, b) => b.lastChatAt - a.lastChatAt);
-    let protectedSocial = allSocial.filter(r => r.pinned || r.privateEmotionOutcome === 'bond').slice(0, 50);
-    let regularSocial = allSocial.filter(r => !r.pinned && r.privateEmotionOutcome !== 'bond').slice(0, 20);
+    let protectedSocial = allSocial.filter(r => r.pinned || r.privateEmotionOutcome === 'bond' || (Number(r.privateEmotion) || 0) >= 80).slice(0, 50);
+    let regularSocial = allSocial.filter(r => !r.pinned && r.privateEmotionOutcome !== 'bond' && (Number(r.privateEmotion) || 0) < 80).slice(0, 20);
     player.socialNpcContacts = protectedSocial.concat(regularSocial);
+    if (player.wcDailyReturnGift && typeof player.wcDailyReturnGift === 'object') {
+        player.wcDailyReturnGift = {
+            day: String(player.wcDailyReturnGift.day || '').slice(0, 16),
+            cnt: Math.max(0, Math.min(20, Math.floor(Number(player.wcDailyReturnGift.cnt) || 0)))
+        };
+    } else {
+        player.wcDailyReturnGift = null;
+    }
     player.socialNpcContacts.forEach(rec => {
         rec.alignmentValue = pvpLockAlignment(rec.n, rec.alignmentValue, rec.clanId);
     });

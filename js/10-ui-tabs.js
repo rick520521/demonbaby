@@ -3283,17 +3283,18 @@ function _socialNpcRow(rec) {
         : `<span class="font-bold">${_pvpTabEsc(rec.n)}</span>`;
     let arg = encodeURIComponent(rec.n).replace(/'/g, '%27');
     let clan = rec.clanName ? `${rec.clanLeader ? '盟主・' : ''}${_pvpTabEsc(rec.clanName)}` : '無血盟';
-    let isBond = rec.privateEmotionOutcome === 'bond';
+    let em = Math.round(Number(rec.privateEmotion) || 0);
+    let isBond = rec.privateEmotionOutcome === 'bond' || em >= 100;
     let isChase = rec.privateEmotionOutcome === 'chase';
-    let isPinned = !!rec.pinned;
+    let isPinned = !!rec.pinned || em >= 80;
     let isProtected = isPinned || isBond;
     let badges = [];
-    if (isBond) badges.push('<span class="wc-rel-tag wc-rel-bond">💖 摯友</span>');
+    if (isBond) badges.push('<span class="wc-rel-tag wc-rel-bond">💖 摯友 100/100</span>');
     else if (isChase) badges.push('<span class="wc-rel-tag wc-rel-chase">💀 追殺中</span>');
-    else if (Number(rec.privateEmotion)) {
-        let em = Math.round(Number(rec.privateEmotion));
-        let cls = em >= 3 ? 'wc-rel-friendly' : (em <= -3 ? 'wc-rel-hostile' : 'wc-rel-neutral');
-        badges.push(`<span class="wc-rel-tag ${cls}">好感 ${em > 0 ? '+' + em : em}</span>`);
+    else if (em) {
+        let lbl = em >= 80 ? '密友' : (em >= 50 ? '好友' : (em >= 20 ? '熟客' : '好感'));
+        let cls = em >= 20 ? 'wc-rel-friendly' : (em <= -3 ? 'wc-rel-hostile' : 'wc-rel-neutral');
+        badges.push(`<span class="wc-rel-tag ${cls}">${lbl} ${em > 0 ? '+' + em : em}/100</span>`);
     }
     if (rec.persona === 'trader') badges.push('<span class="wc-rel-tag wc-rel-trader">💰 商人</span>');
     let pinTitle = isPinned
@@ -3334,7 +3335,7 @@ function _socialPrivatePanelHtml() {
             <div class="text-xs text-slate-400">${protectedList.length} / ${protMax}</div>
         </div>
         <div class="flex flex-col gap-2">
-            ${protectedList.map(_socialNpcRow).join('') || '<div class="text-slate-500 text-xs bg-slate-900/60 border border-slate-800 rounded p-3 text-center">尚無釘選或摯友聯絡人。點擊 ☆ 或送禮達好感 +10 成為摯友即可永久保留！</div>'}
+            ${protectedList.map(_socialNpcRow).join('') || '<div class="text-slate-500 text-xs bg-slate-900/60 border border-slate-800 rounded p-3 text-center">尚無釘選或摯友聯絡人。點擊 ☆ 或送禮達好感 +80 成為密友／+100 成為摯友即可永久保留！</div>'}
         </div>
         <div class="social-section-head">
             <div class="font-bold text-cyan-200">💬 最近私訊（一般名單）</div>
