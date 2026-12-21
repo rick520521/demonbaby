@@ -1,4 +1,4 @@
-/* 放置天堂：神話開端 — 百科全書核心引擎（11 大分頁＋雙向掉落＋AND/OR 篩選＋鍛造解說） */
+/* 放置天堂：神話開端 — 百科全書核心引擎（v4.36a 全面修復版：11 大分頁＋零破圖＋零英文代碼＋雙向掉落＋AND/OR 篩選＋鍛造解說） */
 (function () {
   if (typeof window._wikiRestoreTimers === 'function') window._wikiRestoreTimers();
 
@@ -11,6 +11,14 @@
     if (n >= 1e4) return (n / 1e4).toFixed(n % 1e4 === 0 ? 0 : 1) + ' 萬';
     return fmtNum(n);
   };
+
+  // ==================== 通用資產路徑（確保在 wiki/ 子目錄永遠補上 ../） ====================
+  function wikiAssetUrl(u) {
+    if (!u || typeof u !== 'string') return '';
+    if (/^(?:\.\.\/|\/|https?:|data:)/i.test(u)) return u;
+    return '../' + u.replace(/^\.\//, '');
+  }
+
   const CLS_NAMES = {
     royal: '王族', knight: '騎士', elf: '妖精', mage: '法師',
     dark: '黑暗妖精', dragon: '龍騎士', illusion: '幻術士', warrior: '戰士', fencer: '劍士'
@@ -20,6 +28,21 @@
     wpn: '武器', shield: '盾牌/臂甲', helm: '頭盔', armor: '盔甲', shin: '脛甲',
     tshirt: 'T恤', cloak: '斗篷', gloves: '手套', boots: '長靴', amulet: '項鍊',
     ear: '耳環', ring: '戒指', belt: '腰帶', eye: '魔眼', totem: '圖騰', doll: '魔法娃娃', arrow: '箭矢'
+  };
+  const ELE_NAMES = {
+    fire: '火', water: '水', wind: '風', earth: '地', dark: '闇', light: '光', holy: '聖', poison: '毒'
+  };
+  const STAT_LABELS = {
+    ac: 'AC', dr: '傷害減免', mr: '魔防 MR', er: '遠閃 ER',
+    mhp: '最大 HP', mmp: '最大 MP', hpR: '回血', mpR: '回魔',
+    extraDmg: '額外傷害', extraHit: '額外命中', dmgBonus: '額外傷害', hit: '命中',
+    meleeDmg: '近距離傷害', meleeHit: '近距離命中', rangedDmg: '遠距離傷害', rangedHit: '遠距離命中',
+    magicDmg: '魔法傷害', magicHit: '魔法命中', sp: '魔攻 SP', extraMp: '魔攻 SP',
+    str: '力量', dex: '敏捷', con: '體質', int: '智力', wis: '精神', cha: '魅力',
+    weight: '負重上限', weightCap: '負重上限', atkSpdPct: '攻擊速度', moveSpdPct: '移動速度',
+    resFire: '火抗', resWater: '水抗', resWind: '風抗', resEarth: '地抗',
+    crit: '爆擊率', mcrit: '近戰爆擊', rcrit: '遠距爆擊', magicCrit: '魔法爆擊',
+    dodge: '閃避率', lifesteal: '吸血'
   };
 
   function gradeOfRate(pct) {
@@ -32,22 +55,65 @@
 
   function itemIcon(it) {
     if (!it) return '';
-    return typeof getIconUrl === 'function' ? getIconUrl(it) : '';
+    const u = typeof getIconUrl === 'function' ? getIconUrl(it, false) : '';
+    return wikiAssetUrl(u);
+  }
+
+  function skillIcon(sk) {
+    if (!sk) return '';
+    const u = typeof getIconUrl === 'function' ? getIconUrl(sk, true) : ('assets/icons/skills/' + (sk.ico || sk.n || '') + '.png');
+    return wikiAssetUrl(u);
+  }
+
+  function pickAnimFrame(dirKey) {
+    if (typeof ANIM_MANIFEST === 'undefined' || !ANIM_MANIFEST) return '';
+    const ent = ANIM_MANIFEST[dirKey];
+    if (!ent) return '';
+    const encoded = dirKey.split('/').map(seg => encodeURIComponent(seg)).join('/');
+    if (ent['idle_'] > 0) return wikiAssetUrl(encoded + '/idle_0.png');
+    if (ent['d5/idle_'] > 0) return wikiAssetUrl(encoded + '/d5/idle_0.png');
+    if (ent['d0/idle_'] > 0) return wikiAssetUrl(encoded + '/d0/idle_0.png');
+    if (ent['walk_'] > 0) return wikiAssetUrl(encoded + '/walk_0.png');
+    if (ent['d5/walk_'] > 0) return wikiAssetUrl(encoded + '/d5/walk_0.png');
+    if (ent['d0/walk_'] > 0) return wikiAssetUrl(encoded + '/d0/walk_0.png');
+    // 任意首個非陰影/非特效幀
+    for (const pfx of Object.keys(ent)) {
+      if (ent[pfx] > 0 && !/_s_$|_w\d?_$|effect/.test(pfx)) {
+        return wikiAssetUrl(encoded + '/' + pfx + '0.png');
+      }
+    }
+    return '';
   }
 
   function mobIcon(m) {
     if (!m) return '';
-    const n = m.n || '';
-    if (typeof ANIM_MANIFEST !== 'undefined' && ANIM_MANIFEST) {
-      const k = 'assets/anim/' + n;
-      const ent = ANIM_MANIFEST[k];
-      if (ent) {
-        if (ent['idle_'] > 0) return '../assets/anim/' + encodeURIComponent(n) + '/idle_0.png';
-        if (ent['d5/idle_'] > 0) return '../assets/anim/' + encodeURIComponent(n) + '/d5/idle_0.png';
-        if (ent['d0/idle_'] > 0) return '../assets/anim/' + encodeURIComponent(n) + '/d0/idle_0.png';
-      }
+    const n = typeof m === 'string' ? m : (m.n || '');
+    if (!n) return '';
+    let u = pickAnimFrame('assets/anim/' + n);
+    if (u) return u;
+    if (typeof MOB_ANIM_ALIAS !== 'undefined' && MOB_ANIM_ALIAS && MOB_ANIM_ALIAS[n]) {
+      u = pickAnimFrame('assets/anim/' + MOB_ANIM_ALIAS[n]);
+      if (u) return u;
     }
-    return '../assets/icons/monsters/' + encodeURIComponent(n) + '.png';
+    return '';
+  }
+
+  function morphThumbInfo(f) {
+    if (!f) return null;
+    try {
+      if (typeof lrMorphPreviewSource === 'function') {
+        const info = lrMorphPreviewSource(f, typeof player !== 'undefined' ? player : null);
+        if (info && info.thumb) {
+          return {
+            src: wikiAssetUrl(info.thumb),
+            fallback: info.fallbackThumb ? wikiAssetUrl(info.fallbackThumb) : ''
+          };
+        }
+      }
+    } catch (e) {}
+    const base = f.morphBase || f.n;
+    const u = pickAnimFrame('assets/morphanim/' + base) || pickAnimFrame('assets/anim/' + base);
+    return u ? { src: u, fallback: '' } : null;
   }
 
   function reqText(req) {
@@ -55,24 +121,242 @@
     return String(req).split(',').map(k => CLS_NAMES[k.trim()] || k.trim()).join('、');
   }
 
+  // 過濾非遊戲出沒怪物／內部測試怪／攻城建築／樓梯
+  function isHiddenMob(id, m) {
+    if (!m || !m.n) return true;
+    if (m.race === '建築') return true;
+    if (/^(siege_|troll|esti_|aton_|julian_|ovi_|joe_|senis_)/i.test(id)) return true;
+    if (/城門$|守護塔$|往上層的樓梯/.test(m.n)) return true;
+    return false;
+  }
+
+  // 過濾純內部武器／遺物觸發用假技能（無職業歸屬、無技能書、無圖示）
+  const INTERNAL_PROC_SKILL_IDS = new Set([
+    'sk_fireball_burst', 'sk_darkwave', 'sk_relic_stun', 'sk_relic_freeze',
+    'sk_relic_paralyze', 'sk_relic_silence', 'sk_relic_slow', 'sk_relic_stone',
+    'sk_relic_broken', 'sk_holy_lightning', 'sk_demon_kiss', 'sk_revenge_spike',
+    'sk_earth_collapse'
+  ]);
+
+  function formatSkillEffectObj(obj) {
+    if (!obj || typeof obj !== 'object') return '';
+    const parts = [];
+    Object.keys(obj).forEach(k => {
+      const v = obj[k];
+      if (v == null || v === false || v === 0) return;
+      if (k === 'ac') { parts.push(`防禦 AC ${v > 0 ? '-' + v : '+' + Math.abs(v)}`); return; }
+      if (k === 'dur') { parts.push(`持續 ${v} 秒`); return; }
+      const lbl = STAT_LABELS[k];
+      if (lbl) {
+        const suffix = /Pct$|crit|dodge|lifesteal/i.test(k) ? '%' : '';
+        parts.push(`${lbl} ${v > 0 ? '+' : ''}${v}${suffix}`);
+      }
+    });
+    return parts.join('、');
+  }
+
+  function formatSkillDesc(sk) {
+    if (!sk) return '';
+    if (typeof sk.desc === 'string' && sk.desc.trim()) return sk.desc.trim();
+    if (typeof sk.d === 'string' && sk.d.trim()) return sk.d.trim();
+
+    const parts = [];
+    if (sk.d && typeof sk.d === 'object') {
+      const s = formatSkillEffectObj(sk.d);
+      if (s) parts.push(s);
+    }
+    if (sk.eff && typeof sk.eff === 'object') {
+      const s = formatSkillEffectObj(sk.eff);
+      if (s && !parts.includes(s)) parts.push(s);
+    }
+    if (sk.type === 'heal') {
+      if (sk.healDice && Array.isArray(sk.healDice)) {
+        parts.push(`恢復量 ${sk.healDice[0]}d${sk.healDice[1]}${sk.healBase ? ' + ' + sk.healBase : ''}（受智力與魔攻加成）`);
+      } else {
+        parts.push('恢復角色生命值');
+      }
+    } else if (sk.type === 'atk') {
+      const ele = sk.ele && ELE_NAMES[sk.ele] ? `${ELE_NAMES[sk.ele]}屬性` : '';
+      const scope = sk.aoe ? '範圍' : '單體';
+      if (sk.valDice && Array.isArray(sk.valDice)) {
+        parts.push(`${ele}${scope}魔法攻擊（基礎 ${sk.valDice[0]}d${sk.valDice[1]}${sk.valBase ? ' + ' + sk.valBase : ''}）`);
+      } else if (sk.mult) {
+        parts.push(`${ele}${scope}技能攻擊（威力倍率 ×${sk.mult}）`);
+      } else {
+        parts.push(`${ele}${scope}攻擊技能`);
+      }
+    } else if (sk.type === 'buff' && !parts.length) {
+      parts.push('施放增益強化狀態');
+    } else if (sk.type === 'passive' && !parts.length) {
+      parts.push('常駐被動能力強化');
+    } else if (sk.type === 'summon' && !parts.length) {
+      parts.push('召喚精靈或魔物協同作戰');
+    }
+    if (sk.dur && !parts.some(p => p.includes('持續'))) parts.push(`持續 ${sk.dur} 秒`);
+    if (sk.aoe && !parts.some(p => p.includes('範圍'))) parts.push('範圍效果');
+    if (parts.length) return parts.join('・');
+    if (typeof sk.msg === 'string' && sk.msg.trim()) return sk.msg.trim();
+    return '職業專屬魔法與戰鬥技能';
+  }
+
+  // ==================== 地圖中文對照表（補齊所有副本／巢穴／傲慢之塔樓層） ====================
+  const EXTRA_MAP_NAMES = {
+    // 經典固定王室與隱藏區域
+    antaras_lair: '安塔瑞斯棲息地（固定點・30分冷卻）',
+    antharas_lair: '安塔瑞斯棲息地（副本王座）',
+    fafurion_lair: '法利昂棲息地（固定點・30分冷卻）',
+    valakas_lair: '巴拉卡斯棲息地（固定點・30分冷卻）',
+    sandworm_lair: '風木沙漠・沙蟲巢穴',
+    zeros_lair: '龍之谷深處・傑羅斯領域',
+    dark_dragon_1f: '闇龍地監 1 樓',
+    dark_dragon_2f: '闇龍地監 2 樓',
+    rasta_silent_hall: '沉默的拉斯塔巴德・迴廊',
+    rasta_giltas_throne: '沉默的拉斯塔巴德・吉爾塔斯王座（每日 1 次）',
+    elder_room: '拉斯塔巴德・長老之室',
+    dark_elf_sanctuary: '黑暗妖精聖地',
+    cursed_dark_elf_sanctuary: '受詛咒的黑暗妖精聖地',
+    collapsed_elder_council_hall: '崩壞的長老會議廳',
+    windwood_dungeon: '風木地監',
+    oblivion_travel: '遺忘之島航線',
+    oblivion_island: '遺忘之島',
+    // 象牙塔隱藏實驗室與封印地
+    hidden_lab_nolife: '象牙塔・無生命實驗室',
+    hidden_lab_darkmagic: '象牙塔・暗黑魔法實驗室',
+    hidden_seal_spirit: '象牙塔・精靈封印地',
+    hidden_seal_monster: '象牙塔・怪物封印地',
+    hidden_seal_demon: '象牙塔・惡魔封印地',
+    hidden_antqueen: '隱藏巨蟻洞窟',
+    // 六龍副本巢穴與王座
+    antharas_nest_1: '安塔瑞斯巢穴 1 層',
+    antharas_nest_2: '安塔瑞斯巢穴 2 層',
+    antharas_nest_3: '安塔瑞斯巢穴 3 層',
+    fafurion_nest_1: '法利昂巢穴 1 層',
+    fafurion_nest_2: '法利昂巢穴 2 層',
+    fafurion_nest_3: '法利昂巢穴 3 層',
+    fafurion_lair_raid: '法利昂棲息地（副本王座）',
+    lindvior_nest_1: '林德拜爾巢穴 1 層',
+    lindvior_nest_2: '林德拜爾巢穴 2 層',
+    lindvior_nest_3: '林德拜爾巢穴 3 層',
+    lindvior_lair_raid: '林德拜爾棲息地（副本王座）',
+    valakas_nest_1: '巴拉卡斯巢穴 1 層',
+    valakas_nest_2: '巴拉卡斯巢穴 2 層',
+    valakas_nest_3: '巴拉卡斯巢穴 3 層',
+    valakas_lair_raid: '巴拉卡斯棲息地（副本王座）',
+    halpas_nest_1: '哈爾巴斯巢穴 1 層',
+    halpas_nest_2: '哈爾巴斯巢穴 2 層',
+    halpas_nest_3: '哈爾巴斯巢穴 3 層',
+    halpas_lair_raid: '哈爾巴斯的藏身處（副本王座）',
+    aurakia_nest_1: '奧拉奇里亞巢穴 1 層',
+    aurakia_nest_2: '奧拉奇里亞巢穴 2 層',
+    aurakia_nest_3: '奧拉奇里亞巢穴 3 層',
+    aurakia_lair_raid: '奧拉奇里亞的淨化聖壇（副本王座）',
+    // 巨蟻女皇副本與反王逆襲
+    aq_raid_1: '巨蟻女皇黃金巢穴 1 層',
+    aq_raid_2: '巨蟻女皇黃金巢穴 2 層',
+    aq_raid_3: '巨蟻女皇黃金巢穴 3 層',
+    aq_raid_lair: '巨蟻女皇黃金巢穴・女皇王座',
+    ant_queen_raid: '巨蟻女皇黃金巢穴（副本）',
+    aden_ken_stage_1: '亞丁王城・反王逆襲 第 1 關',
+    aden_ken_stage_2: '亞丁王城・反王逆襲 第 2 關',
+    aden_ken_stage_3: '亞丁王城・反王逆襲 第 3 關',
+    aden_ken_stage_4: '亞丁王城・反王逆襲 最終關',
+    // 攻城戰區域
+    giran_outer: '攻城戰・奇岩城（外城）',
+    giran_inner: '攻城戰・奇岩城（內城）',
+    dwarf_outer: '攻城戰・侏儒城（外城）',
+    dwarf_inner: '攻城戰・侏儒城（內城）',
+    aden_outer: '攻城戰・亞丁城（外城）',
+    aden_inner: '攻城戰・亞丁城（內城）',
+    kent_outer: '攻城戰・肯特城（外城）',
+    kent_inner: '攻城戰・肯特城（內城）',
+    ww_outer: '攻城戰・風木城（外城）',
+    ww_inner: '攻城戰・風木城（內城）',
+    heine_outer: '攻城戰・海音城（外城）',
+    heine_inner: '攻城戰・海音城（內城）',
+    wild_egg: '任一野外地圖（攜帶幼龍蛋 20% 觸發）'
+  };
+
+  function resolveMapName(mk) {
+    if (IDX.mapNameByKey[mk]) return IDX.mapNameByKey[mk];
+    const mPride = /^pride_f(\d+)$/i.exec(mk);
+    if (mPride) return `傲慢之塔 ${mPride[1]} 樓`;
+    return EXTRA_MAP_NAMES[mk] || mk;
+  }
+
+  // 套裝英文識別碼 → 正式中文套裝名與效果摘要
+  const SET_NAME_ZH = {
+    leather: '皮套裝',
+    oasis: '歐西斯套裝',
+    gnome: '侏儒套裝',
+    silver: '銀釘套裝',
+    bone: '骷髏套裝',
+    steel: '鋼鐵套裝',
+    mage: '法師套裝',
+    dk: '死亡騎士套裝',
+    kurt: '克特套裝',
+    mr: '抗魔套裝',
+    guard: '守護套裝',
+    kinglord: '四大軍王套裝',
+    emperor: '冥皇執行套裝',
+    demon: '惡魔套裝',
+    darkelf: '黑暗妖精套裝',
+    kenrauhel: '反王肯恩套裝',
+    senis: '賽尼斯套裝',
+    reaper_dom: '死神支配套裝',
+    ancient_demon: '古代魔神套裝',
+    orin: '歐林飾品套裝',
+    icequeen_charm: '冰之女王魅力套裝',
+    frost: '極寒冰霜套裝',
+    priest: '神官套裝',
+    bluepirate: '藍色海賊套裝'
+  };
+
+  const SET_BONUS_HINT = {
+    '皮套裝': '全套額外 AC -1',
+    '歐西斯套裝': '全套額外 AC -2',
+    '侏儒套裝': '全套額外 AC -2、負重上限提升',
+    '銀釘套裝': '全套額外 AC -2、HP 上限提升',
+    '骷髏套裝': '全套額外 AC -2、HP +10、HP 恢復提升',
+    '鋼鐵套裝': '全套額外 AC -3',
+    '法師套裝': '全套 MP 恢復與魔攻強化',
+    '死亡騎士套裝': '4 件啟動死亡騎士專屬套裝變身＋AC -10、額傷與攻速強化',
+    '克特套裝': '4 件啟動克特專屬套裝變身＋AC -10、高防禦與抗性強化',
+    '抗魔套裝': '全套大幅提升魔法防禦 MR',
+    '守護套裝': '全套強化防禦 AC 與生命值',
+    '四大軍王套裝': '4 件套裝大幅提升近戰輸出、防禦與減傷',
+    '惡魔套裝': '4 件啟動惡魔專屬外觀與高攻防屬性',
+    '黑暗妖精套裝': '全套強化敏捷、閃避與暴擊輸出',
+    '反王肯恩套裝': '4 件啟動反王肯恩套裝變身＋全屬性與傷害強化',
+    '賽尼斯套裝': '4 件啟動賽尼斯套裝變身＋魔攻 SP 與回魔大幅強化',
+    '死神支配套裝': '全套大幅強化額傷、爆擊、無視硬皮與全抗性',
+    '古代魔神套裝': '2/4/6/8 件分段解鎖超高攻防、傷害減免與終局抗性',
+    '冰之女王魅力套裝': '3 件套力量 +2、魅力 +2 與寒冰抗性強化',
+    '極寒冰霜套裝': '全套水屬性抗性與防禦強化',
+    '歐林飾品套裝': '全套魔攻、魔防與 MP 恢復強化',
+    '神官套裝': '全套魔防、回魔與治療輔助強化',
+    '藍色海賊套裝': '全套防禦與屬性抗性強化'
+  };
+
   // ==================== 資料索引建構（一次性快取） ====================
   const IDX = {
-    maps: [],          // [{ key, name, region, mobs: [mobId] }]
+    maps: [],          // [{ key, name, mobs: [mobId] }]
     mapNameByKey: {},
     mobMaps: {},       // mobName -> Set<mapKey>
     mobByName: {},     // mobName -> { id, mob }
+    playableMobIds: new Set(),
     dropRows: [],      // [{ mobName, mobLv, mobBoss, itemId, itemName, rate, grade, maps: [mapName] }]
     itemDrops: {},     // itemId -> [{ mobName, mobLv, grade, rank }]
     itemCraft: {},     // itemId -> [{ npcName, townName }]
-    craftGroups: [],   // [{ town, npcId, npcName, npcTitle, npcDesc, recipes: [{ resultId, resultName, cnt, gold, req: [{id,cnt}], desc }] }]
-    skillBookDrop: {}, // skillId -> [{ bookId, bookName, sources: [...] }]
-    sets: {}           // setKey -> { name, items: [{id,it}] }
+    craftGroups: [],   // [{ town, npcId, npcName, npcTitle, npcDesc, recipes: [...] }]
+    skillBookDrop: {}, // skillId -> [{ bookId, bookName }]
+    sets: []           // [{ name, items: [{id,it}], bonusHint }]
   };
 
   function buildIndexes() {
-    const db = (typeof DB !== 'undefined' && DB) ? DB : { items: {}, mobs: {}, maps: {}, skills: {}, npcs: {} };
+    const db = (typeof DB !== 'undefined' && DB) ? DB : { items: {}, mobs: {}, maps: {}, skills: {}, towns: {}, sets: {} };
 
-    // 1. 地圖名稱表
+    // 1. 完整地圖中文名稱表
+    Object.assign(IDX.mapNameByKey, EXTRA_MAP_NAMES);
     if (typeof MAP_CATEGORIES !== 'undefined' && MAP_CATEGORIES) {
       Object.keys(MAP_CATEGORIES).forEach(cat => {
         (MAP_CATEGORIES[cat] || []).forEach(e => {
@@ -93,67 +377,67 @@
     if (typeof ABYSS_MAPS !== 'undefined' && Array.isArray(ABYSS_MAPS)) {
       ABYSS_MAPS.forEach(m => { if (m && m.mapId) IDX.mapNameByKey[m.mapId] = m.name || m.mapId; });
     }
-    Object.assign(IDX.mapNameByKey, {
-      antaras_lair: '安塔瑞斯棲息地（固定點・30分冷卻）',
-      fafurion_lair: '法利昂棲息地（固定點・30分冷卻）',
-      valakas_lair: '巴拉卡斯棲息地（固定點・30分冷卻）',
-      sandworm_lair: '風木沙漠・沙蟲巢穴',
-      zeros_lair: '龍之谷深處・傑羅斯領域',
-      dark_dragon_1f: '闇龍地監 1 樓',
-      dark_dragon_2f: '闇龍地監 2 樓',
-      rasta_silent_hall: '沉默的拉斯塔巴德・迴廊',
-      rasta_giltas_throne: '沉默的拉斯塔巴德・吉爾塔斯王座（每日 1 次）',
-      elder_room: '拉斯塔巴德・長老之室',
-      cursed_dark_elf_sanctuary: '受詛咒的黑暗妖精聖地',
-      collapsed_elder_council_hall: '崩壞的長老會議廳',
-      ant_queen_raid: '巨蟻女皇的黃金巢穴（副本）'
-    });
 
-    // 2. 地圖與怪物反查
+    // 2. 地圖與可出沒怪物反查（排除未出沒、攻城建築、樓梯與測試怪）
     Object.keys(db.mobs || {}).forEach(id => {
       const m = db.mobs[id];
-      if (!m || !m.n) return;
+      if (isHiddenMob(id, m)) return;
       if (!IDX.mobByName[m.n]) IDX.mobByName[m.n] = { id, mob: m };
     });
+
     Object.keys(db.maps || {}).forEach(mk => {
       const list = db.maps[mk];
       if (!Array.isArray(list) || !list.length) return;
-      const uniq = [...new Set(list.filter(id => db.mobs[id]))];
+      const uniq = [...new Set(list.filter(id => !isHiddenMob(id, db.mobs[id])))];
       if (!uniq.length) return;
-      const mName = IDX.mapNameByKey[mk] || mk;
+      const mName = resolveMapName(mk);
+      IDX.mapNameByKey[mk] = mName;
       IDX.maps.push({ key: mk, name: mName, mobs: uniq });
       uniq.forEach(mid => {
         const m = db.mobs[mid];
-        if (!m || !m.n) return;
+        IDX.playableMobIds.add(mid);
         if (!IDX.mobMaps[m.n]) IDX.mobMaps[m.n] = new Set();
         IDX.mobMaps[m.n].add(mk);
       });
     });
-    // 補充觸發型怪物地圖
-    if (!IDX.mobMaps['林德拜爾']) IDX.mobMaps['林德拜爾'] = new Set(['wild_egg']);
-    IDX.mapNameByKey['wild_egg'] = '任一野外地圖（攜帶幼龍蛋 20% 觸發）';
-    if (!IDX.mobMaps['卡瑞']) IDX.mobMaps['卡瑞'] = new Set(['zone_31']);
-    if (!IDX.mobMaps['巨大飛龍王']) IDX.mobMaps['巨大飛龍王'] = new Set(['dragon_valley']);
-    IDX.maps.sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
 
-    // 3. 掉落雙向索引（普通 MOB_DROPS + 天堂R BOSS 技能書）
-    const seenDrop = new Map(); // mobName|itemId -> row
+    // 補充觸發型特殊頭目出沒資訊（讓這些實際可打的隱藏 BOSS 留在怪物圖鑑中）
+    const triggerBosses = [
+      ['林德拜爾', 'wild_egg'],
+      ['卡瑞', 'zone_31'],
+      ['巨大飛龍王', 'dragon_valley'],
+      ['魔族暗殺團', 'zone_38']
+    ];
+    triggerBosses.forEach(([mobName, mk]) => {
+      if (!IDX.mobMaps[mobName]) IDX.mobMaps[mobName] = new Set();
+      IDX.mobMaps[mobName].add(mk);
+      const hit = IDX.mobByName[mobName];
+      if (hit) IDX.playableMobIds.add(hit.id);
+    });
+
+    // 地圖依中文名自然排序（讓「傲慢之塔 1 樓、2 樓...」依數字順排）
+    IDX.maps.sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant', { numeric: true }));
+
+    // 3. 掉落雙向索引（只收錄真實存在於遊戲地圖／觸發頭目的怪物）
+    const seenDrop = new Map();
     const addDropRow = (mobName, itemId, ratePct, mapHint) => {
       const it = db.items[itemId];
-      if (!it) return;
-      const key = mobName + '|' + itemId;
+      if (!it || !it.n) return;
       const info = IDX.mobByName[mobName];
+      // 若怪物完全不在任何遊戲地圖或觸發頭目清單中，跳過未啟用代碼怪
+      const mks = IDX.mobMaps[mobName] ? [...IDX.mobMaps[mobName]] : [];
+      if (!mks.length && !mapHint) return;
+      const key = mobName + '|' + itemId;
       const lv = (info && info.mob && info.mob.lv) || 0;
       const isBoss = !!(info && info.mob && info.mob.boss);
       const g = gradeOfRate(ratePct);
       let row = seenDrop.get(key);
       if (!row) {
-        const mks = IDX.mobMaps[mobName] ? [...IDX.mobMaps[mobName]] : [];
-        const mapNames = mks.map(k => IDX.mapNameByKey[k] || k);
+        const mapNames = mks.map(k => resolveMapName(k));
         if (mapHint && !mapNames.includes(mapHint)) mapNames.push(mapHint);
         row = {
           mobName, mobLv: lv, mobBoss: isBoss,
-          itemId, itemName: it.n || itemId,
+          itemId, itemName: it.n,
           rate: ratePct, grade: g, maps: mapNames
         };
         seenDrop.set(key, row);
@@ -194,39 +478,48 @@
       IDX.itemDrops[id].sort((a, b) => b.rank - a.rank || a.mobLv - b.mobLv);
     });
 
-    // 4. 套裝索引
+    // 4. 套裝索引（合併 DB.sets 正式中文名與 it.set，避免英文鍵與重複組）
+    const setByName = new Map();
+    const addSetItem = (setName, itemId) => {
+      const it = db.items[itemId];
+      if (!it || !it.n) return;
+      if (!setByName.has(setName)) {
+        setByName.set(setName, { name: setName, items: [], seen: new Set(), bonusHint: SET_BONUS_HINT[setName] || '' });
+      }
+      const grp = setByName.get(setName);
+      if (!grp.seen.has(itemId)) {
+        grp.seen.add(itemId);
+        grp.items.push({ id: itemId, it });
+      }
+    };
+    Object.values(db.sets || {}).forEach(s => {
+      if (!s || !s.n || !Array.isArray(s.items)) return;
+      const canonical = s.n === '反王套裝' ? '反王肯恩套裝' : s.n;
+      s.items.forEach(id => addSetItem(canonical, id));
+    });
     Object.keys(db.items || {}).forEach(id => {
       const it = db.items[id];
-      if (it && it.set) {
-        if (!IDX.sets[it.set]) IDX.sets[it.set] = { key: it.set, items: [] };
-        IDX.sets[it.set].items.push({ id, it });
-      }
+      if (!it || !it.set) return;
+      const zhName = SET_NAME_ZH[it.set] || it.set;
+      addSetItem(zhName, id);
     });
+    IDX.sets = [...setByName.values()].filter(g => g.items.length > 0);
 
     // 5. 技能書對應技能索引
     Object.keys(db.items || {}).forEach(id => {
       const it = db.items[id];
       if (!it || !it.learn) return;
       if (!IDX.skillBookDrop[it.learn]) IDX.skillBookDrop[it.learn] = [];
-      IDX.skillBookDrop[it.learn].push({ bookId: id, bookName: it.n || id });
+      IDX.skillBookDrop[it.learn].push({ bookId: id, bookName: it.n || '' });
     });
 
-    // 6. NPC 所在村莊表 & 製作菜單索引
+    // 6. NPC 所在村莊表（從真實結構 DB.towns 讀取）與完整製作菜單
     const npcTownMap = {};
     const npcMeta = {};
-    const townLabels = {
-      town_talking: '說話之島', town_gludio: '古魯丁村', town_kent: '肯特村',
-      town_silver: '銀騎士村', town_woodbec: '風木村', town_elf: '妖精森林',
-      town_giran: '奇岩城鎮', town_heine: '海音城鎮', town_werldern: '威頓村',
-      town_oren: '歐瑞村', town_aden: '亞丁城鎮', town_ivory: '象牙塔入口',
-      town_silent: '沉默洞穴', town_pride_entrance: '傲慢之塔入口',
-      town_elder_hall: '長老會議廳', town_behemoth: '貝希摩斯村', town_silveria: '希爾黛斯/妖魔堡'
-    };
-    Object.keys(db.npcs || {}).forEach(tk => {
-      const arr = db.npcs[tk];
-      if (!Array.isArray(arr)) return;
-      const tLabel = townLabels[tk] || IDX.mapNameByKey[tk] || tk;
-      arr.forEach(npc => {
+    Object.values(db.towns || {}).forEach(town => {
+      if (!town || !Array.isArray(town.npcs)) return;
+      const tLabel = town.n || '城鎮工坊';
+      town.npcs.forEach(npc => {
         if (!npc || !npc.id) return;
         npcTownMap[npc.id] = tLabel;
         npcMeta[npc.id] = npc;
@@ -239,16 +532,22 @@
       recipes.forEach(r => {
         const resId = r.result || r.id || r.itemId;
         const it = db.items[resId];
-        const resName = (it && it.n) || r.name || resId || '未知成品';
+        const resName = (it && it.n) || r.name;
+        if (!resName) return;
         const reqs = [];
+        if (r.src) {
+          const srcIt = db.items[r.src];
+          reqs.push({ id: r.src, name: (r.srcName || (srcIt && srcIt.n) || '') + '（+7以上）', cnt: 1 });
+        }
+        let gold = r.gold || 0;
         (r.req || r.mats || r.materials || []).forEach(q => {
           if (!q || !q.id) return;
-          if (q.id === 'gold') return;
-          reqs.push({ id: q.id, cnt: q.cnt || q.qty || 1 });
+          if (q.id === 'gold') { gold += (q.cnt || q.qty || 0); return; }
+          const qIt = db.items[q.id];
+          reqs.push({ id: q.id, name: (qIt && qIt.n) || q.name || '', cnt: q.cnt || q.qty || 1 });
         });
-        let gold = r.gold || 0;
-        (r.req || []).forEach(q => { if (q && q.id === 'gold') gold += (q.cnt || 0); });
-        clean.push({ resultId: resId, resultName: resName, cnt: r.cnt || 1, gold, req: reqs, desc: r.desc || r.tag || '' });
+        const extraDesc = r.desc || r.tag || '';
+        clean.push({ resultId: resId, resultName: resName, cnt: r.cnt || 1, gold, req: reqs.filter(x => x.name), desc: extraDesc });
         if (resId) {
           if (!IDX.itemCraft[resId]) IDX.itemCraft[resId] = [];
           if (!IDX.itemCraft[resId].some(x => x.npcName === npcName)) {
@@ -261,25 +560,50 @@
 
     if (typeof CRAFT_RECIPES !== 'undefined' && CRAFT_RECIPES) {
       Object.keys(CRAFT_RECIPES).forEach(nid => {
-        const meta = npcMeta[nid] || {};
-        const town = npcTownMap[nid] || '各城鎮工坊';
-        pushGroup(town, nid, meta.n || nid, meta.title || '製作', meta.d || '', CRAFT_RECIPES[nid]);
+        const meta = npcMeta[nid];
+        if (!meta || !meta.n) return; // 不列出沒有正式中文 NPC 的空代碼
+        const town = npcTownMap[nid] || '亞丁大陸';
+        pushGroup(town, nid, meta.n, meta.title || '工坊製作', meta.d || '', CRAFT_RECIPES[nid]);
       });
     }
+    if (typeof DEMONKING_RECIPES !== 'undefined' && Array.isArray(DEMONKING_RECIPES)) {
+      const m = npcMeta.npc_flame_shadow || {};
+      const extraMats = (typeof DEMONKING_COMMON_MATS !== 'undefined' && Array.isArray(DEMONKING_COMMON_MATS)) ? DEMONKING_COMMON_MATS : [];
+      const merged = DEMONKING_RECIPES.map(r => ({ ...r, mats: [...extraMats], desc: '消耗 +7 以上對應惡魔武器升級為惡魔王武器' }));
+      pushGroup(npcTownMap.npc_flame_shadow || '炎魔謁見所', 'npc_flame_shadow_dk', (m.n || '炎魔的影子') + '（惡魔王武器）', '高階魔族武器鍛造',
+        '以 +7 以上惡魔武器搭配火焰之影核心素材，進階鍛造惡魔王系列武器。', merged);
+    }
+    if (typeof LUMIEL_RECIPES !== 'undefined' && Array.isArray(LUMIEL_RECIPES)) {
+      const m = npcMeta.npc_lumiel || {};
+      pushGroup(npcTownMap.npc_lumiel || '海音城鎮', 'npc_lumiel', m.n || '琉米埃爾', '神聖執行團改造',
+        '消耗 +7 以上戰士團頭盔／斗篷，繼承強化值與詞綴升級為神聖執行團裝備。', LUMIEL_RECIPES);
+    }
+    if (typeof MYSTICWAND_RECIPES !== 'undefined' && Array.isArray(MYSTICWAND_RECIPES)) {
+      const m = npcMeta.npc_mystic_mage || {};
+      const extraMats = (typeof MYSTICWAND_COMMON_MATS !== 'undefined' && Array.isArray(MYSTICWAND_COMMON_MATS)) ? MYSTICWAND_COMMON_MATS : [];
+      const merged = MYSTICWAND_RECIPES.map(r => ({ ...r, mats: [...extraMats], desc: '消耗 +7 以上原魔杖進階改造' }));
+      pushGroup(npcTownMap.npc_mystic_mage || '象牙塔入口', 'npc_mystic_mage', m.n || '神秘的魔法師', '魔杖進階改造',
+        '將 +7 以上瑪那魔杖與鋼鐵瑪那魔杖改造為進階高魔攻法杖。', merged);
+    }
+    if (typeof SLAYER_RECIPES !== 'undefined' && Array.isArray(SLAYER_RECIPES)) {
+      const merged = SLAYER_RECIPES.map(r => ({ ...r, src: 'arm_69', srcName: '抗魔法鏈甲', desc: '消耗 +7 以上抗魔法鏈甲與古老鎧甲鍛造屠龍甲' }));
+      pushGroup('威頓村', 'npc_slayer_craft', '屠龍甲鍛造工坊', '屠龍系列防具',
+        '以 +7 以上抗魔法鏈甲搭配古老鎧甲與 1,000 萬金幣鍛造屠龍者專用防具。', merged);
+    }
     if (typeof HEKTOR_RECIPES !== 'undefined' && Array.isArray(HEKTOR_RECIPES)) {
-      pushGroup('傲慢之塔入口', 'npc_hektor', '赫克托爾', '燃燒的炎魔要塞工匠',
+      pushGroup(npcTownMap.npc_hektor || '傲慢之塔入口', 'npc_hektor', '赫克托爾', '燃燒的炎魔要塞工匠',
         (npcMeta.npc_hektor && npcMeta.npc_hektor.d) || '鍛造古代魔神四件套、覺醒版本、英雄／傳說技能自選箱與炎魔變身符。', HEKTOR_RECIPES);
     }
     if (typeof UBUNI_RECIPES !== 'undefined' && Array.isArray(UBUNI_RECIPES)) {
-      pushGroup('傲慢之塔入口', 'npc_ubuni', '烏布尼', '地下神殿聖物製作',
+      pushGroup(npcTownMap.npc_ubuni || '傲慢之塔入口', 'npc_ubuni', '烏布尼', '地下神殿聖物製作',
         (npcMeta.npc_ubuni && npcMeta.npc_ubuni.d) || '合成地下神殿移動卷軸、狂信徒→魔神十字架與神話神盾埃癸斯。', UBUNI_RECIPES);
     }
     if (typeof ROAN_RECIPES !== 'undefined' && Array.isArray(ROAN_RECIPES)) {
-      pushGroup('傲慢之塔入口', 'npc_roan', '羅安', '覺醒的殘渣製作',
+      pushGroup(npcTownMap.npc_roan || '傲慢之塔入口', 'npc_roan', '羅安', '覺醒的殘渣製作',
         (npcMeta.npc_roan && npcMeta.npc_roan.d) || '鍛造死神支配套裝神話飾品、夢幻支配者傳送符與七階娃娃。', ROAN_RECIPES);
     }
     if (typeof LUDA_RECIPES !== 'undefined' && Array.isArray(LUDA_RECIPES)) {
-      pushGroup('長老會議廳', 'npc_luda', '盧達', '拉斯塔巴德聖物匠師',
+      pushGroup(npcTownMap.npc_luda || '長老會議廳', 'npc_luda', '盧達', '拉斯塔巴德聖物匠師',
         (npcMeta.npc_luda && npcMeta.npc_luda.d) || '鍛造拉斯塔巴德聖物 0～5 階、吉爾塔斯變身戒指與神話技能自選箱。', LUDA_RECIPES);
     }
     if (typeof AQWK_CRAFT_RECIPES !== 'undefined' && Array.isArray(AQWK_CRAFT_RECIPES)) {
@@ -310,24 +634,15 @@
   const S = {
     page: 'home',
     q: '',
-    // classes
     selClass: 'knight',
-    // skills
     skCls: 'all', skGrade: 'all',
-    // items
     itCat: 'all', itSub: 'all', itPage: 1,
     advOpen: false, advMode: 'AND', advClasses: new Set(), advAttrs: new Set(), advRelicOnly: false,
-    // mobs
     mobMap: 'ALL', mobBossOnly: false, mobPage: 1,
-    // craft
     craftTown: 'all',
-    // collections
     colTab: 'equip', colSub: '',
-    // pets
     petTab: 'book', petTier: 'all',
-    // morphs
     morphTab: 'list', morphTier: 'all', morphRole: 'all',
-    // drops
     dropSort: 'rank', dropDir: -1
   };
 
@@ -365,9 +680,9 @@
   function renderHome() {
     setHeader('首頁簡介', '即時同步遊戲資料庫');
     const db = DB || {};
-    const itemCnt = Object.keys(db.items || {}).length;
-    const skCnt = Object.keys(db.skills || {}).length;
-    const mobCnt = Object.keys(db.mobs || {}).length;
+    const itemCnt = Object.values(db.items || {}).filter(it => it && it.n).length;
+    const skCnt = Object.keys(db.skills || {}).filter(id => !INTERNAL_PROC_SKILL_IDS.has(id) && db.skills[id] && db.skills[id].n).length;
+    const mobCnt = IDX.playableMobIds.size;
     const morphCnt = typeof lrGetAllSelectableMorphs === 'function' ? lrGetAllSelectableMorphs().length : 0;
     const petCnt = typeof PET_BOOK !== 'undefined' ? Object.keys(PET_BOOK).length : 0;
     const quick = [
@@ -398,7 +713,7 @@
         <div class="w-stats-strip">
           <span>道具裝備 <b>${fmtNum(itemCnt)}</b></span>
           <span>技能魔法 <b>${fmtNum(skCnt)}</b></span>
-          <span>怪物頭目 <b>${fmtNum(mobCnt)}</b></span>
+          <span>出沒怪物 <b>${fmtNum(mobCnt)}</b></span>
           <span>變身外觀 <b>${fmtNum(morphCnt)}</b></span>
           <span>掉落條目 <b>${fmtNum(IDX.dropRows.length)}</b></span>
         </div>
@@ -407,16 +722,16 @@
 
   // ==================== 2. 職業與任務 ====================
   const CLASS_PROFILES = {
-    royal:    { icon: '👑', name: '王族 (Royal)', av: '王子', tags: ['血盟領袖', '王者光環', '組隊增益'], desc: '血盟核心與團隊指揮，自帶「王者威儀」全隊物理增傷，並依存活傭兵／寵物數量疊加額外輸出。', quests: ['Lv.15 傑羅試煉：收集紅色頭巾與任務物，換取王族專屬武器與魔法書', 'Lv.30 艾莉亞試煉：取得村民證物與王族徽章', 'Lv.45 瑪沙試煉：收集守護者印記，解鎖王族高階技能', 'Lv.50 試煉：前往大洞穴／魔族神殿完成最終王族試煉'] },
-    knight:   { icon: '⚔️', name: '騎士 (Knight)', av: '男騎士', tags: ['高坦度', '勇綠爆發', '反擊屏障'], desc: '攻守兼備的近戰王者，勇敢藥水 ×1.33 二段加速，擁有衝擊之暈、反擊屏障與生存防禦轉傷精通。', quests: ['Lv.15 瑞奇試煉：打倒黑騎士取得契約書換取騎士裝備', 'Lv.30 傑瑞德試煉：通過地下試煉房考驗', 'Lv.45 騎士范德試煉：收集古代遺物換取騎士面甲／長劍', 'Lv.50 試煉：擊敗魔族神殿目標換取死亡騎士級神兵'] },
-    elf:      { icon: '🏹', name: '妖精 (Elf)', av: '女妖精', tags: ['四屬性精靈', '弓箭／火劍', '精靈餅乾'], desc: '靈活多變的遠近雙修職業，四屬性（火／水／風／地）路線鮮明；火妖主近戰暴擊、風妖主遠距暴擊、水妖主治癒續航、地妖主防禦轉攻。', quests: ['Lv.15 瑪勒巴試煉：收集精靈羽翼素材', 'Lv.30 達克馬勒試煉：探索妖精森林深處', 'Lv.45 瑪夏試煉：完成四屬性精靈共鳴試煉', 'Lv.50 試煉：大洞穴隱遁者村莊 20% 觸發「魔族暗殺團」取得密封情報書'] },
-    mage:     { icon: '🔮', name: '法師 (Mage)', av: '女法師', tags: ['最高施速', '範圍爆發', '究光／聖結界'], desc: '擁有全職最快基礎施法速度（48/分）與最強單體／範圍法術，兼具聖結界、究極光裂術、召喚與終極返生術。', quests: ['Lv.15 吉倫試煉：取得食屍鬼與骷髏材料', 'Lv.30 塔拉斯試煉：解鎖法師專屬高魔攻裝備', 'Lv.45 歐林／神秘岩石試煉：取得法師神秘道具', 'Lv.50 試煉：大洞穴隱遁者村莊 20% 觸發「魔族暗殺團」取得間諜報告書'] },
-    dark:     { icon: '🗡️', name: '黑暗妖精 (Dark Elf)', av: '女黑暗妖精', tags: ['雙刀／鋼爪', '行走加速', '致命雙擊'], desc: '極致爆發的刺客職業，雙刀／鋼爪高機率觸發雙擊與爆擊，搭配行走加速（+25% 攻速）與暗影閃避。', quests: ['Lv.15 康試煉：沉默洞穴基礎暗殺試煉', 'Lv.30 倫得試煉：取得暗黑妖精徽章', 'Lv.45 布魯迪卡試煉：解鎖雙刀／鋼爪進階秘技', 'Lv.50 試煉：深入拉斯塔巴德完成暗殺者試煉'] },
-    dragon:   { icon: '🐉', name: '龍騎士 (Dragon Knight)', av: '男龍騎士', tags: ['鎖鏈劍', '四龍覺醒', '血之渴望'], desc: '揮舞鎖鏈劍的龍血戰士，可開啟四大龍覺醒強化屬性與攻速，「血之渴望」提供二段加速（與勇水互斥）。', quests: ['Lv.15～45 貝希摩斯長老試煉：解鎖龍騎士專屬鎖鏈劍與護甲', 'Lv.50 試煉：完成魔族神殿挑戰，開放高階龍血技'] },
-    illusion: { icon: '✨', name: '幻術士 (Illusionist)', av: '女幻術士', tags: ['奇古獸必中', '最高施速', '立方領域'], desc: '以奇古獸打出無視閃避的魔法普攻，基礎施法速度與法師並列第一（48/分），並可展開四大立方領域支援全隊。', quests: ['Lv.15～45 希爾黛斯長老試煉：解鎖奇古獸與幻術立方', 'Lv.50 試煉：完成魔族神殿任務換取高階奇古獸'] },
-    warrior:  { icon: '🪓', name: '戰士 (Warrior)', av: '男戰士', tags: ['雙持雙斧', '超高血量', '亡命之徒'], desc: '天生最高血量成長與雙持單手斧輸出，搭配體能強化、護甲身軀與亡命之徒，愈戰愈勇。', quests: ['Lv.15～45 戰士導師試煉：解鎖雙持雙斧與泰坦被動', 'Lv.50 試煉：完成魔族神殿挑戰'] },
-    fencer:   { icon: '⚜️', name: '劍士 (Fencer)', av: '男劍士', tags: ['單手劍 70 APM', '劍氣連斬專屬', '成長經驗+10%'], desc: '《神話開端》第 9 職業！單手劍基礎攻速高達 70/分，專屬觸發「劍氣連斬」，並擁有「成長（經驗+10%）」「肆虐」「艾斯帕達領域」與全套高階劍技。', quests: ['Lv.15～50 劍士試煉：解鎖專屬劍技與高階單手劍精通', '高階技能書：可由傳說／神話自選箱與高階頭目取得（註：英雄箱無劍士書，請打傳說／神話）'] },
-    common:   { icon: '📜', name: '全職業共通＆終局任務', av: '', tags: ['主線劇情', '隱藏觸發', '終局副本'], desc: '涵蓋主線章節推進、卡瑞四道具、幼龍蛋喚風龍、巨蟻女皇巢穴、侵蝕六龍與反王的逆襲。', quests: ['主線劇情：透過主線面板依章節挑戰劇情頭目（反王肯恩等）獲得大量獎勵', '卡瑞觸發：同時攜帶「飛龍的爪子／蜥蜴的角／水晶球／妖魔戰士護身符」於龍之谷地監 6F 20% 遇見卡瑞', '風龍林德拜爾：背包持有「頑皮／淘氣幼龍蛋」於任一野外地圖 20% 喚出', '巨大飛龍王：龍之谷連續討伐 10～20 隻 BOSS 飛龍必定覺醒降臨'] }
+    royal:    { icon: '👑', name: '王族', av: '王子', tags: ['血盟領袖', '王者光環', '組隊增益'], desc: '血盟核心與團隊指揮，自帶「王者威儀」全隊物理增傷，並依存活傭兵／寵物數量疊加額外輸出。', quests: ['Lv.15 傑羅試煉：收集紅色頭巾與任務物，換取王族專屬武器與魔法書', 'Lv.30 艾莉亞試煉：取得村民證物與王族徽章', 'Lv.45 瑪沙試煉：收集守護者印記，解鎖王族高階技能', 'Lv.50 試煉：前往大洞穴／魔族神殿完成最終王族試煉'] },
+    knight:   { icon: '⚔️', name: '騎士', av: '男騎士', tags: ['高坦度', '勇綠爆發', '反擊屏障'], desc: '攻守兼備的近戰王者，勇敢藥水 ×1.33 二段加速，擁有衝擊之暈、反擊屏障與生存防禦轉傷精通。', quests: ['Lv.15 瑞奇試煉：打倒黑騎士取得契約書換取騎士裝備', 'Lv.30 傑瑞德試煉：通過地下試煉房考驗', 'Lv.45 騎士范德試煉：收集古代遺物換取騎士面甲／長劍', 'Lv.50 試煉：擊敗魔族神殿目標換取死亡騎士級神兵'] },
+    elf:      { icon: '🏹', name: '妖精', av: '女妖精', tags: ['四屬性精靈', '弓箭／火劍', '精靈餅乾'], desc: '靈活多變的遠近雙修職業，四屬性（火／水／風／地）路線鮮明；火妖主近戰暴擊、風妖主遠距暴擊、水妖主治癒續航、地妖主防禦轉攻。', quests: ['Lv.15 瑪勒巴試煉：收集精靈羽翼素材', 'Lv.30 達克馬勒試煉：探索妖精森林深處', 'Lv.45 瑪夏試煉：完成四屬性精靈共鳴試煉', 'Lv.50 試煉：大洞穴隱遁者村莊 20% 觸發「魔族暗殺團」取得密封情報書'] },
+    mage:     { icon: '🔮', name: '法師', av: '女法師', tags: ['最高施速', '範圍爆發', '究光／聖結界'], desc: '擁有全職最快基礎施法速度（48 次/分）與最強單體／範圍法術，兼具聖結界、究極光裂術、召喚與終極返生術。', quests: ['Lv.15 吉倫試煉：取得食屍鬼與骷髏材料', 'Lv.30 塔拉斯試煉：解鎖法師專屬高魔攻裝備', 'Lv.45 歐林／神秘岩石試煉：取得法師神秘道具', 'Lv.50 試煉：大洞穴隱遁者村莊 20% 觸發「魔族暗殺團」取得間諜報告書'] },
+    dark:     { icon: '🗡️', name: '黑暗妖精', av: '女黑暗妖精', tags: ['雙刀／鋼爪', '行走加速', '致命雙擊'], desc: '極致爆發的刺客職業，雙刀／鋼爪高機率觸發雙擊與爆擊，搭配行走加速（+25% 攻速）與暗影閃避。', quests: ['Lv.15 康試煉：沉默洞穴基礎暗殺試煉', 'Lv.30 倫得試煉：取得暗黑妖精徽章', 'Lv.45 布魯迪卡試煉：解鎖雙刀／鋼爪進階秘技', 'Lv.50 試煉：深入拉斯塔巴德完成暗殺者試煉'] },
+    dragon:   { icon: '🐉', name: '龍騎士', av: '男龍騎士', tags: ['鎖鏈劍', '四龍覺醒', '血之渴望'], desc: '揮舞鎖鏈劍的龍血戰士，可開啟四大龍覺醒強化屬性與攻速，「血之渴望」提供二段加速（與勇水互斥）。', quests: ['Lv.15～45 貝希摩斯長老試煉：解鎖龍騎士專屬鎖鏈劍與護甲', 'Lv.50 試煉：完成魔族神殿挑戰，開放高階龍血技'] },
+    illusion: { icon: '✨', name: '幻術士', av: '女幻術士', tags: ['奇古獸必中', '最高施速', '立方領域'], desc: '以奇古獸打出無視閃避的魔法普攻，基礎施法速度與法師並列第一（48 次/分），並可展開四大立方領域支援全隊。', quests: ['Lv.15～45 希爾黛斯長老試煉：解鎖奇古獸與幻術立方', 'Lv.50 試煉：完成魔族神殿任務換取高階奇古獸'] },
+    warrior:  { icon: '🪓', name: '戰士', av: '男戰士', tags: ['雙持雙斧', '超高血量', '亡命之徒'], desc: '天生最高血量成長與雙持單手斧輸出，搭配體能強化、護甲身軀與亡命之徒，愈戰愈勇。', quests: ['Lv.15～45 戰士導師試煉：解鎖雙持雙斧與泰坦被動', 'Lv.50 試煉：完成魔族神殿挑戰'] },
+    fencer:   { icon: '⚜️', name: '劍士', av: '男劍士', tags: ['單手劍 70 次/分', '劍氣連斬專屬', '成長經驗+10%'], desc: '《神話開端》第 9 職業！單手劍基礎攻速高達 70 次/分，專屬觸發「劍氣連斬」，並擁有「成長（經驗+10%）」「肆虐」「艾斯帕達領域」與全套高階劍技。', quests: ['Lv.15～50 劍士試煉：解鎖專屬劍技與高階單手劍精通', '高階技能書：可由傳說／神話自選箱與高階頭目取得（註：英雄箱無劍士書，請打傳說／神話）'] },
+    common:   { icon: '📜', name: '全職業共通＆終局任務', av: '', tags: ['主線劇情', '隱藏觸發', '終局副本'], desc: '涵蓋主線章節推進、卡瑞四道具、幼龍蛋喚風龍、巨蟻女皇巢穴、侵蝕六龍與反王的逆襲。', quests: ['主線劇情：透過主線面板依章節挑戰劇情頭目（反王肯恩等）獲得大量獎勵', '卡瑞觸發：同時攜帶「飛龍的爪子／蜥蜴的角／水晶球／妖魔戰士護身符」於龍之谷地監 6 樓 20% 遇見卡瑞', '風龍林德拜爾：背包持有「頑皮／淘氣幼龍蛋」於任一野外地圖 20% 喚出', '巨大飛龍王：龍之谷連續討伐 10～20 隻頭目飛龍必定覺醒降臨'] }
   };
 
   function renderClasses() {
@@ -443,14 +758,14 @@
         <p style="margin:0 0 10px;color:#cbd5e1;font-size:13.5px;">${cur.desc}</p>
         ${apmRow ? `
           <div class="w-stat-list" style="margin-bottom:12px;">
-            <span class="w-stat-chip">單手劍 <b>${apmRow['單手劍']}</b>/分</span>
-            <span class="w-stat-chip">雙手劍 <b>${apmRow['雙手劍']}</b>/分</span>
-            <span class="w-stat-chip">匕首 <b>${apmRow['匕首']}</b>/分</span>
-            <span class="w-stat-chip">弓 <b>${apmRow['弓']}</b>/分</span>
-            <span class="w-stat-chip">魔杖 <b>${apmRow['魔杖']}</b>/分</span>
+            <span class="w-stat-chip">單手劍 <b>${apmRow['單手劍']}</b> 次/分</span>
+            <span class="w-stat-chip">雙手劍 <b>${apmRow['雙手劍']}</b> 次/分</span>
+            <span class="w-stat-chip">匕首 <b>${apmRow['匕首']}</b> 次/分</span>
+            <span class="w-stat-chip">弓 <b>${apmRow['弓']}</b> 次/分</span>
+            <span class="w-stat-chip">魔杖 <b>${apmRow['魔杖']}</b> 次/分</span>
             <span class="w-stat-chip">雙刀/鋼爪 <b>${apmRow['雙刀']}/${apmRow['鋼爪']}</b></span>
             <span class="w-stat-chip">鎖鏈/雙斧/奇古 <b>${apmRow['鎖鏈劍']}/${apmRow['雙斧']}/${apmRow['奇古獸']}</b></span>
-            ${castT ? `<span class="w-stat-chip">基礎施法 <b>${(600 / castT).toFixed(0)}</b> 次/分 (${(castT / 10).toFixed(2)}s)</span>` : ''}
+            ${castT ? `<span class="w-stat-chip">基礎施法 <b>${(600 / castT).toFixed(0)}</b> 次/分 (${(castT / 10).toFixed(2)} 秒)</span>` : ''}
           </div>` : ''}
         <div class="w-guide-sec" style="margin-bottom:0;">
           <h3 style="font-size:14px;">📋 試煉與關鍵任務路線</h3>
@@ -467,28 +782,31 @@
       LINEAGE_R_SKILL_REGISTRY.forEach(r => { if (r && r.skId) lrMap[r.skId] = r; });
     }
     const kw = S.q.trim().toLowerCase();
-    const list = Object.keys(db.skills || {}).map(id => {
+    const list = Object.keys(db.skills || {}).filter(id => !INTERNAL_PROC_SKILL_IDS.has(id)).map(id => {
       const sk = db.skills[id];
       const lr = lrMap[id] || null;
       const clsList = [];
+      let extraOwner = '';
       if (lr && lr.cls) clsList.push(lr.cls);
-      if (sk.reqR != null) clsList.push('royal');
+      if (sk.reqR != null || /^sk_royal_/.test(id)) clsList.push('royal');
       if (sk.reqK != null) clsList.push('knight');
       if (sk.reqE != null) clsList.push('elf');
       if (sk.reqM != null) clsList.push('mage');
       if (sk.reqD != null) clsList.push('dark');
-      if (sk.reqDr != null) clsList.push('dragon');
+      if (sk.reqDr != null || /^sk_dragon_/.test(id)) clsList.push('dragon');
       if (sk.reqI != null) clsList.push('illusion');
       if (sk.reqW != null) clsList.push('warrior');
       if (sk.reqF != null) clsList.push('fencer');
+      if (/^sk_helm_/.test(id)) extraOwner = '魔法頭盔附帶';
       const grade = (lr && lr.grade) || (sk.mythic ? '神話' : (sk.legend ? '傳說' : '基礎'));
-      return { id, sk, lr, clsList: [...new Set(clsList)], grade };
+      const descText = formatSkillDesc(sk);
+      return { id, sk, lr, clsList: [...new Set(clsList)], extraOwner, grade, descText };
     }).filter(x => {
       if (!x.sk || !x.sk.n) return false;
       if (S.skCls !== 'all' && !x.clsList.includes(S.skCls)) return false;
       if (S.skGrade !== 'all' && x.grade !== S.skGrade) return false;
       if (kw) {
-        const hay = `${x.sk.n} ${x.sk.desc || ''} ${x.sk.d || ''} ${x.id} ${x.grade}`.toLowerCase();
+        const hay = `${x.sk.n} ${x.descText} ${x.grade} ${x.extraOwner}`.toLowerCase();
         if (!hay.includes(kw)) return false;
       }
       return true;
@@ -506,18 +824,19 @@
         ${grades.map(g => `<button class="w-pill gold${S.skGrade === g ? ' active' : ''}" onclick="WikiApp.set('skGrade','${g}')">${g === 'all' ? '全部階級' : g}</button>`).join('')}
       </div>
       <div class="w-grid-3">
-        ${list.slice(0, 120).map(({ id, sk, lr, clsList, grade }) => {
-          const books = IDX.skillBookDrop[id] || (lr && lr.bookId ? [{ bookId: lr.bookId, bookName: (DB.items[lr.bookId] && DB.items[lr.bookId].n) || lr.bookId }] : []);
+        ${list.slice(0, 120).map(({ id, sk, lr, clsList, extraOwner, grade, descText }) => {
+          const books = IDX.skillBookDrop[id] || (lr && lr.bookId && db.items[lr.bookId] ? [{ bookId: lr.bookId, bookName: db.items[lr.bookId].n }] : []);
           const dropHints = [];
           books.forEach(b => {
             const ds = IDX.itemDrops[b.bookId] || [];
-            ds.slice(0, 3).forEach(d => dropHints.push(`${d.mobName}(${d.grade.label})`));
+            ds.slice(0, 3).forEach(d => dropHints.push(`${d.mobName}（${d.grade.label}）`));
           });
           if (grade === '英雄') dropHints.push('赫克托爾・英雄自選箱');
           if (grade === '傳說') dropHints.push('赫克托爾・傳說自選箱');
           if (grade === '神話') dropHints.push('盧達・神話自選箱');
-          const ico = '../assets/icons/skills/' + encodeURIComponent(sk.n) + '.png';
+          const ico = skillIcon(sk);
           const badgeCls = grade === '神話' || grade === '唯一' ? 'w-b-mythic' : (grade === '傳說' ? 'w-b-legend' : (grade === '英雄' ? 'w-b-low' : ''));
+          const ownerText = clsList.length ? clsList.map(c => CLS_NAMES[c] || c).join('、') : (extraOwner || '通用');
           return `
             <div class="w-card">
               <div class="w-item-head">
@@ -528,13 +847,13 @@
                     <span class="w-badge ${badgeCls}">${esc(grade)}</span>
                     ${sk.tier ? `<span class="w-badge">第 ${sk.tier} 階</span>` : ''}
                     ${sk.mp ? `<span class="w-badge">MP ${sk.mp}</span>` : ''}
-                    ${sk.cd ? `<span class="w-badge">CD ${sk.cd}s</span>` : ''}
+                    ${sk.cd ? `<span class="w-badge">冷卻 ${sk.cd} 秒</span>` : ''}
                   </div>
                 </div>
               </div>
-              <div class="w-desc">${esc(sk.desc || sk.d || '（詳見遊戲內技能說明）')}</div>
+              <div class="w-desc">${esc(descText)}</div>
               <div class="w-meta-line">
-                職業：${clsList.length ? clsList.map(c => CLS_NAMES[c] || c).join('、') : '通用'}
+                職業：${esc(ownerText)}
                 ${dropHints.length ? `<br>📍 取得：${esc([...new Set(dropHints)].slice(0, 4).join(' ／ '))}` : ''}
               </div>
             </div>`;
@@ -545,9 +864,9 @@
 
   // ==================== 4. 道具裝備（含 AND/OR 進階篩選） ====================
   const ADV_ATTR_GROUPS = [
-    { title: '基本屬性', attrs: [['str', '力量 STR'], ['dex', '敏捷 DEX'], ['con', '體質 CON'], ['int', '智力 INT'], ['wis', '精神 WIS'], ['cha', '魅力 CHA']] },
-    { title: '戰鬥能力', attrs: [['dmgBonus', '額外傷害'], ['hit', '命中'], ['meleeDmg', '近戰傷害'], ['rangedDmg', '遠距傷害'], ['magicDmg', '魔法傷害'], ['sp', '魔攻 SP'], ['atkSpdPct', '攻速%'], ['ignHardSkin', '無視硬皮']] },
-    { title: '生存與抗性', attrs: [['ac', '防禦 AC'], ['dr', '傷害減免 DR'], ['mr', '魔防 MR'], ['er', '迴避 ER'], ['mhp', '最大 HP'], ['mmp', '最大 MP'], ['hpR', '回血'], ['mpR', '回魔'], ['weightCap', '負重上限']] },
+    { title: '基本屬性', attrs: [['str', '力量'], ['dex', '敏捷'], ['con', '體質'], ['int', '智力'], ['wis', '精神'], ['cha', '魅力']] },
+    { title: '戰鬥能力', attrs: [['dmgBonus', '額外傷害'], ['hit', '命中'], ['meleeDmg', '近戰傷害'], ['rangedDmg', '遠距傷害'], ['magicDmg', '魔法傷害'], ['sp', '魔攻 SP'], ['atkSpdPct', '攻擊速度'], ['ignHardSkin', '無視硬皮']] },
+    { title: '生存與抗性', attrs: [['ac', '防禦 AC'], ['dr', '傷害減免'], ['mr', '魔防 MR'], ['er', '迴避 ER'], ['mhp', '最大 HP'], ['mmp', '最大 MP'], ['hpR', '回血'], ['mpR', '回魔'], ['weightCap', '負重上限']] },
     { title: '屬性與特殊', attrs: [['resFire', '火抗'], ['resWater', '水抗'], ['resWind', '風抗'], ['resEarth', '地抗'], ['mythic', '神話階'], ['legend', '傳說階'], ['relic', '遺物']] }
   ];
 
@@ -568,16 +887,18 @@
     if (it.rangedDmg) out.push(`遠傷 <b>+${it.rangedDmg}</b>`);
     if (it.magicDmg) out.push(`魔傷 <b>+${it.magicDmg}</b>`);
     if (it.sp || it.extraMp) out.push(`SP <b>+${it.sp || it.extraMp}</b>`);
-    if (it.dr) out.push(`DR <b>+${it.dr}</b>`);
-    if (it.mr) out.push(`MR <b>+${it.mr}</b>`);
-    if (it.er) out.push(`ER <b>+${it.er}</b>`);
+    if (it.dr) out.push(`減傷 <b>+${it.dr}</b>`);
+    if (it.mr) out.push(`魔防 <b>+${it.mr}</b>`);
+    if (it.er) out.push(`迴避 <b>+${it.er}</b>`);
     if (it.mhp) out.push(`HP <b>+${it.mhp}</b>`);
     if (it.mmp) out.push(`MP <b>+${it.mmp}</b>`);
     if (it.hpR) out.push(`回血 <b>+${it.hpR}</b>`);
     if (it.mpR) out.push(`回魔 <b>+${it.mpR}</b>`);
     if (it.atkSpdPct) out.push(`攻速 <b>${it.atkSpdPct > 0 ? '+' : ''}${it.atkSpdPct}%</b>`);
     if (it.weightCap) out.push(`負重 <b>+${it.weightCap}</b>`);
-    ['str', 'dex', 'con', 'int', 'wis', 'cha'].forEach(k => { if (it[k]) out.push(`${k.toUpperCase()} <b>+${it[k]}</b>`); });
+    [['str', '力量'], ['dex', '敏捷'], ['con', '體質'], ['int', '智力'], ['wis', '精神'], ['cha', '魅力']].forEach(([k, lbl]) => {
+      if (it[k]) out.push(`${lbl} <b>+${it[k]}</b>`);
+    });
     if (it.safe != null && (it.type === 'wpn' || it.type === 'arm' || it.type === 'acc')) out.push(`安定 <b>+${it.safe}</b>`);
     return out;
   }
@@ -591,24 +912,26 @@
     ];
 
     if (S.itCat === 'sets') {
-      const setList = Object.values(IDX.sets).filter(g => !kw || g.key.toLowerCase().includes(kw) || g.items.some(x => (x.it.n || '').toLowerCase().includes(kw)));
+      const setList = IDX.sets.filter(g =>
+        !kw || g.name.toLowerCase().includes(kw) || g.bonusHint.toLowerCase().includes(kw) || g.items.some(x => (x.it.n || '').toLowerCase().includes(kw))
+      );
       setHeader('道具裝備 — 套裝組合', `${setList.length} 套`);
       return `
-        <div class="w-pills">${cats.map(([k, l]) => `<button class="w-pill${k === 'sets' ? ' gold' : ''}${S.itCat === k ? ' active' : ''}" onclick="WikiApp.set('itCat','${k}',true)">${l}</button>`).join('')}</div>
+        <div class="w-pills">${cats.map(([k, l]) => `<button class="w-pill${k === 'sets' ? ' gold' : ''}${S.itCat === k ? ' active' : ''}" onclick="WikiApp.setItemCat('${k}')">${l}</button>`).join('')}</div>
         <div class="w-grid-2">
           ${setList.map(g => `
             <div class="w-card w-card-gold">
-              <div class="w-item-title" style="color:#fde68a;">✨ 套裝：${esc(g.key)}（${g.items.length} 件）</div>
+              <div class="w-item-title" style="color:#fde68a;">✨ ${esc(g.name)}（${g.items.length} 件）</div>
               <div class="w-stat-list" style="margin-top:8px;">
-                ${g.items.map(x => `<span class="w-stat-chip">${esc(x.it.n)}</span>`).join('')}
+                ${g.items.map(x => `<span class="w-set-chip"><img src="${itemIcon(x.it)}" alt="" onerror="this.style.visibility='hidden'" />${esc(x.it.n)}</span>`).join('')}
               </div>
-              <div class="w-desc">${esc(g.items.find(x => x.it.d)?.it.d || '')}</div>
+              ${g.bonusHint ? `<div class="w-desc" style="color:#fde68a;">🏆 套裝效果：${esc(g.bonusHint)}</div>` : ''}
             </div>`).join('')}
         </div>`;
     }
 
     const allItems = Object.keys(db.items || {}).map(id => ({ id, it: db.items[id] })).filter(x => x.it && x.it.n);
-    const filtered = allItems.filter(({ id, it }) => {
+    const filtered = allItems.filter(({ it }) => {
       if (S.itCat === 'wpn' && it.type !== 'wpn') return false;
       if (S.itCat === 'arm' && it.type !== 'arm') return false;
       if (S.itCat === 'acc' && it.type !== 'acc') return false;
@@ -628,7 +951,7 @@
         if (!ok) return false;
       }
       if (kw) {
-        const hay = `${it.n} ${it.d || ''} ${id}`.toLowerCase();
+        const hay = `${it.n} ${it.d || ''}`.toLowerCase();
         if (!hay.includes(kw)) return false;
       }
       return true;
@@ -657,14 +980,14 @@
         <div class="w-adv-panel">
           <div class="w-toolbar" style="margin-bottom:8px;">
             <span style="font-size:12px;font-weight:700;color:#fde68a;">屬性條件：</span>
-            <button class="w-btn${S.advMode === 'AND' ? ' w-btn-primary' : ''}" onclick="WikiApp.set('advMode','AND',true)">AND（全部符合）</button>
-            <button class="w-btn${S.advMode === 'OR' ? ' w-btn-primary' : ''}" onclick="WikiApp.set('advMode','OR',true)">OR（任一符合）</button>
+            <button class="w-btn${S.advMode === 'AND' ? ' w-btn-primary' : ''}" onclick="WikiApp.set('advMode','AND',true)">全部符合 (AND)</button>
+            <button class="w-btn${S.advMode === 'OR' ? ' w-btn-primary' : ''}" onclick="WikiApp.set('advMode','OR',true)">任一符合 (OR)</button>
             <label style="font-size:12px;display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
               <input type="checkbox" ${S.advRelicOnly ? 'checked' : ''} onchange="WikiApp.toggleRelicOnly()" /> 只顯示遺物
             </label>
             <button class="w-btn" style="margin-left:auto;" onclick="WikiApp.clearAdv()">清除篩選</button>
           </div>
-          <div class="w-adv-group-title">限定職業（OR 多選）</div>
+          <div class="w-adv-group-title">限定職業（多選）</div>
           <div class="w-adv-checks">
             ${CLS_ORDER.map(c => `<label><input type="checkbox" ${S.advClasses.has(c) ? 'checked' : ''} onchange="WikiApp.toggleAdvSet('advClasses','${c}')" />${CLS_NAMES[c]}</label>`).join('')}
           </div>
@@ -689,7 +1012,7 @@
                 <img class="w-ico" src="${itemIcon(it)}" alt="" onerror="this.style.visibility='hidden'" />
                 <div style="min-width:0;flex:1;">
                   <div class="w-item-title">${esc(it.n)}</div>
-                  <div class="w-item-sub">${tierBadge} <span class="w-badge">${SLOT_NAMES[it.slot] || (it.type === 'wpn' ? '武器' : '道具')}</span> <span style="opacity:.65;">${esc(id)}</span></div>
+                  <div class="w-item-sub">${tierBadge} <span class="w-badge">${SLOT_NAMES[it.slot] || (it.type === 'wpn' ? '武器' : '道具')}</span></div>
                 </div>
               </div>
               ${chips.length ? `<div class="w-stat-list">${chips.map(c => `<span class="w-stat-chip">${c}</span>`).join('')}</div>` : ''}
@@ -709,20 +1032,29 @@
       </div>`;
   }
 
-  // ==================== 5. 怪物地圖 ====================
+  // ==================== 5. 怪物地圖（僅列真實出沒怪物與中文地名） ====================
   function renderMobs() {
     const db = DB || {};
     const kw = S.q.trim().toLowerCase();
     let pool = [];
     if (S.mobMap === 'ALL') {
-      pool = Object.keys(db.mobs || {}).map(id => ({ id, m: db.mobs[id] })).filter(x => x.m && x.m.n && x.m.race !== '建築');
+      const seenMobName = new Set();
+      IDX.playableMobIds.forEach(id => {
+        const m = db.mobs[id];
+        if (!m || !m.n || seenMobName.has(m.n)) return;
+        seenMobName.add(m.n);
+        pool.push({ id, m });
+      });
     } else {
       const mp = IDX.maps.find(x => x.key === S.mobMap);
       pool = mp ? mp.mobs.map(id => ({ id, m: db.mobs[id] })).filter(x => x.m) : [];
     }
-    pool = pool.filter(({ id, m }) => {
+    pool = pool.filter(({ m }) => {
       if (S.mobBossOnly && !m.boss) return false;
-      if (kw && !`${m.n} ${id} ${m.race || ''}`.toLowerCase().includes(kw)) return false;
+      if (kw) {
+        const mNames = IDX.mobMaps[m.n] ? [...IDX.mobMaps[m.n]].map(k => resolveMapName(k)).join(' ') : '';
+        if (!`${m.n} ${m.race || ''} ${mNames}`.toLowerCase().includes(kw)) return false;
+      }
       return true;
     }).sort((a, b) => (b.m.boss ? 1 : 0) - (a.m.boss ? 1 : 0) || (a.m.lv || 0) - (b.m.lv || 0));
 
@@ -734,42 +1066,44 @@
 
     return `
       <div class="w-toolbar">
-        <select class="w-select" style="max-width:340px;" onchange="WikiApp.set('mobMap',this.value,true)">
-          <option value="ALL" ${S.mobMap === 'ALL' ? 'selected' : ''}>所有怪物（不分地圖・${Object.keys(db.mobs || {}).length}）</option>
+        <select class="w-select" style="max-width:360px;" onchange="WikiApp.set('mobMap',this.value,true)">
+          <option value="ALL" ${S.mobMap === 'ALL' ? 'selected' : ''}>所有已出沒怪物（不分地圖・${IDX.playableMobIds.size}）</option>
           ${IDX.maps.map(mp => `<option value="${esc(mp.key)}" ${S.mobMap === mp.key ? 'selected' : ''}>${esc(mp.name)} (${mp.mobs.length})</option>`).join('')}
         </select>
         <label style="font-size:13px;display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
-          <input type="checkbox" ${S.mobBossOnly ? 'checked' : ''} onchange="WikiApp.toggleMobBoss()" /> 👑 只顯示 BOSS
+          <input type="checkbox" ${S.mobBossOnly ? 'checked' : ''} onchange="WikiApp.toggleMobBoss()" /> 👑 只顯示頭目 (BOSS)
         </label>
       </div>
       <div class="w-grid-2">
-        ${rows.map(({ id, m }) => {
+        ${rows.map(({ m }) => {
           const drops = IDX.dropRows.filter(r => r.mobName === m.n).sort((a, b) => b.grade.rank - a.grade.rank);
-          const maps = IDX.mobMaps[m.n] ? [...IDX.mobMaps[m.n]].map(k => IDX.mapNameByKey[k] || k) : [];
+          const maps = IDX.mobMaps[m.n] ? [...IDX.mobMaps[m.n]].map(k => resolveMapName(k)) : [];
+          const eleZh = m.e && m.e !== 'none' ? (ELE_NAMES[m.e] || m.e) : '';
+          const ico = mobIcon(m);
           let special = '';
           if (m.n === '林德拜爾') special = '⚡ 攜帶幼龍蛋於野外 20% 豁免觸發';
-          else if (m.n === '卡瑞') special = '⚡ 攜帶四任務道具於龍監 6F 20% 觸發';
+          else if (m.n === '卡瑞') special = '⚡ 攜帶四任務道具於龍監 6 樓 20% 觸發';
           else if (m.n === '魔族暗殺團') special = '⚡ 50 級試煉於大洞穴 20% 觸發';
           else if (m.n === '巨大飛龍王') special = '⚡ 龍之谷連殺 10～20 隻飛龍 100% 喚醒';
           else if (['安塔瑞斯', '法利昂', '巴拉卡斯'].includes(m.n)) special = '⏳ 固定點三龍窟擊殺後 30 分鐘重生冷卻';
           return `
             <div class="w-card${m.boss ? ' w-card-gold' : ''}">
               <div class="w-item-head">
-                <img class="w-mob-img" src="${mobIcon(m)}" alt="" onerror="this.style.visibility='hidden'" />
+                ${ico ? `<img class="w-mob-img" src="${ico}" alt="" onerror="this.style.visibility='hidden'" />` : `<div class="w-mob-img" style="display:flex;align-items:center;justify-content:center;font-size:24px;">👹</div>`}
                 <div style="min-width:0;flex:1;">
                   <div class="w-item-title">${m.boss ? '👑 ' : ''}${esc(m.n)} <span style="font-size:11.5px;color:#94a3b8;">Lv.${m.lv || 1}</span></div>
                   <div class="w-item-sub">
                     ${m.boss ? '<span class="w-badge w-b-boss">BOSS</span>' : ''}
                     ${m.beh ? `<span class="w-badge">${esc(m.beh)}</span>` : ''}
                     ${m.race ? `<span class="w-badge">${esc(m.race)}</span>` : ''}
-                    ${m.e && m.e !== 'none' ? `<span class="w-badge">屬性:${esc(m.e)}</span>` : ''}
+                    ${eleZh ? `<span class="w-badge">屬性：${esc(eleZh)}</span>` : ''}
                     ${m.hard ? '<span class="w-badge w-b-low">硬皮</span>' : ''}
                   </div>
                   <div class="w-stat-list" style="margin-top:5px;">
                     <span class="w-stat-chip">HP <b>${fmtNum(m.hp)}</b></span>
                     <span class="w-stat-chip">AC <b>${m.ac || 0}</b></span>
-                    <span class="w-stat-chip">MR <b>${m.mr || 0}%</b></span>
-                    <span class="w-stat-chip">EXP <b>${fmtNum(m.exp)}</b></span>
+                    <span class="w-stat-chip">魔防 <b>${m.mr || 0}%</b></span>
+                    <span class="w-stat-chip">經驗 <b>${fmtNum(m.exp)}</b></span>
                   </div>
                 </div>
               </div>
@@ -802,7 +1136,7 @@
       if (!kw) return g;
       const npcHit = `${g.npcName} ${g.town} ${g.npcTitle} ${g.npcDesc}`.toLowerCase().includes(kw);
       const recs = npcHit ? g.recipes : g.recipes.filter(r =>
-        `${r.resultName} ${r.desc} ${r.req.map(q => (db.items[q.id] && db.items[q.id].n) || q.id).join(' ')}`.toLowerCase().includes(kw)
+        `${r.resultName} ${r.desc} ${r.req.map(q => q.name).join(' ')}`.toLowerCase().includes(kw)
       );
       return recs.length ? { ...g, recipes: recs } : null;
     }).filter(Boolean);
@@ -836,7 +1170,7 @@
                       <div style="font-weight:800;font-size:13.5px;color:#f8fafc;">${esc(r.resultName)}${r.cnt > 1 ? ` ×${r.cnt}` : ''}</div>
                     </div>
                     <div class="w-stat-list" style="margin-top:6px;">
-                      ${r.req.map(q => `<span class="w-stat-chip">${esc((db.items[q.id] && db.items[q.id].n) || q.id)} <b>×${fmtNum(q.cnt)}</b></span>`).join('')}
+                      ${r.req.map(q => `<span class="w-stat-chip">${esc(q.name)} <b>×${fmtNum(q.cnt)}</b></span>`).join('')}
                       ${r.gold ? `<span class="w-stat-chip" style="border-color:rgba(245,158,11,0.45);">💰 <b>${fmtGold(r.gold)}</b> 金幣</span>` : ''}
                     </div>
                     ${r.desc ? `<div style="font-size:11.5px;color:#94a3b8;margin-top:4px;">${esc(r.desc)}</div>` : ''}
@@ -856,34 +1190,38 @@
 
     let body = '';
     if (S.colTab === 'equip' && typeof EQUIP_CATEGORIES !== 'undefined') {
-      const cats = EQUIP_CATEGORIES;
-      if (!S.colSub || !cats.some(c => c.key === S.colSub)) S.colSub = cats[0].key;
+      const cats = EQUIP_CATEGORIES.filter(c => ((typeof EQUIP_CAT_ITEMS !== 'undefined' && EQUIP_CAT_ITEMS[c.key]) || []).length > 0);
+      if (!S.colSub || !cats.some(c => c.key === S.colSub)) S.colSub = (cats[0] && cats[0].key) || '';
       const bonus = (typeof EQUIP_CAT_BONUS !== 'undefined' && EQUIP_CAT_BONUS[S.colSub]) || null;
-      const ids = ((typeof EQUIP_CAT_ITEMS !== 'undefined' && EQUIP_CAT_ITEMS[S.colSub]) || []).filter(id => !kw || ((db.items[id] && db.items[id].n) || '').toLowerCase().includes(kw));
+      const ids = ((typeof EQUIP_CAT_ITEMS !== 'undefined' && EQUIP_CAT_ITEMS[S.colSub]) || []).filter(id => db.items[id] && db.items[id].n && (!kw || db.items[id].n.toLowerCase().includes(kw)));
+      const bonusLbl = bonus ? (bonus.label || `${STAT_LABELS[bonus.stat] || bonus.stat} +${bonus.val}`) : '';
       body = `
-        <div class="w-pills">${cats.map(c => `<button class="w-pill${S.colSub === c.key ? ' active' : ''}" onclick="WikiApp.set('colSub','${c.key}')">${esc(c.label || c.name || c.key)} (${((typeof EQUIP_CAT_ITEMS !== 'undefined' && EQUIP_CAT_ITEMS[c.key]) || []).length})</button>`).join('')}</div>
-        ${bonus ? `<div class="w-card w-card-gold" style="margin-bottom:12px;">🏆 全收集完成加成：<b>${esc(bonus.label || `${bonus.stat} +${bonus.val}`)}</b></div>` : ''}
-        <div class="w-grid-4">${ids.map(id => { const it = db.items[id] || { n: id }; return `<div class="w-card" style="padding:9px 10px;display:flex;align-items:center;gap:8px;"><img class="w-ico" style="width:28px;height:28px;flex:0 0 28px;" src="${itemIcon(it)}" alt="" onerror="this.style.visibility='hidden'" /><span style="font-size:12.5px;font-weight:700;">${esc(it.n)}</span></div>`; }).join('')}</div>`;
+        <div class="w-pills">${cats.map(c => `<button class="w-pill${S.colSub === c.key ? ' active' : ''}" onclick="WikiApp.set('colSub','${c.key}')">${esc(c.label || c.name)} (${((typeof EQUIP_CAT_ITEMS !== 'undefined' && EQUIP_CAT_ITEMS[c.key]) || []).length})</button>`).join('')}</div>
+        ${bonusLbl ? `<div class="w-card w-card-gold" style="margin-bottom:12px;">🏆 全收集完成加成：<b>${esc(bonusLbl)}</b></div>` : ''}
+        <div class="w-grid-4">${ids.map(id => { const it = db.items[id]; return `<div class="w-card" style="padding:9px 10px;display:flex;align-items:center;gap:8px;"><img class="w-ico" style="width:28px;height:28px;flex:0 0 28px;" src="${itemIcon(it)}" alt="" onerror="this.style.visibility='hidden'" /><span style="font-size:12.5px;font-weight:700;">${esc(it.n)}</span></div>`; }).join('')}</div>`;
     } else if (S.colTab === 'misc' && typeof MISC_CATEGORIES !== 'undefined') {
-      const cats = MISC_CATEGORIES;
-      if (!S.colSub || !cats.some(c => c.key === S.colSub)) S.colSub = cats[0].key;
+      const cats = MISC_CATEGORIES.filter(c => ((typeof MISC_CAT_ITEMS !== 'undefined' && MISC_CAT_ITEMS[c.key]) || []).length > 0);
+      if (!S.colSub || !cats.some(c => c.key === S.colSub)) S.colSub = (cats[0] && cats[0].key) || '';
       const bonus = (typeof MISC_CAT_BONUS !== 'undefined' && MISC_CAT_BONUS[S.colSub]) || null;
-      const ids = ((typeof MISC_CAT_ITEMS !== 'undefined' && MISC_CAT_ITEMS[S.colSub]) || []).filter(id => !kw || ((db.items[id] && db.items[id].n) || '').toLowerCase().includes(kw));
+      const ids = ((typeof MISC_CAT_ITEMS !== 'undefined' && MISC_CAT_ITEMS[S.colSub]) || []).filter(id => db.items[id] && db.items[id].n && (!kw || db.items[id].n.toLowerCase().includes(kw)));
+      const bonusLbl = bonus ? (bonus.label || `${STAT_LABELS[bonus.stat] || bonus.stat} +${bonus.val}`) : '';
       body = `
-        <div class="w-pills">${cats.map(c => `<button class="w-pill${S.colSub === c.key ? ' active' : ''}" onclick="WikiApp.set('colSub','${c.key}')">${esc(c.label || c.name || c.key)} (${((typeof MISC_CAT_ITEMS !== 'undefined' && MISC_CAT_ITEMS[c.key]) || []).length})</button>`).join('')}</div>
-        ${bonus ? `<div class="w-card w-card-gold" style="margin-bottom:12px;">🏆 全收集完成加成：<b>${esc(bonus.label || `${bonus.stat} +${bonus.val}`)}</b></div>` : ''}
-        <div class="w-grid-4">${ids.slice(0, 160).map(id => { const it = db.items[id] || { n: id }; return `<div class="w-card" style="padding:9px 10px;display:flex;align-items:center;gap:8px;"><img class="w-ico" style="width:28px;height:28px;flex:0 0 28px;" src="${itemIcon(it)}" alt="" onerror="this.style.visibility='hidden'" /><span style="font-size:12.5px;font-weight:700;">${esc(it.n)}</span></div>`; }).join('')}</div>`;
+        <div class="w-pills">${cats.map(c => `<button class="w-pill${S.colSub === c.key ? ' active' : ''}" onclick="WikiApp.set('colSub','${c.key}')">${esc(c.label || c.name)} (${((typeof MISC_CAT_ITEMS !== 'undefined' && MISC_CAT_ITEMS[c.key]) || []).length})</button>`).join('')}</div>
+        ${bonusLbl ? `<div class="w-card w-card-gold" style="margin-bottom:12px;">🏆 全收集完成加成：<b>${esc(bonusLbl)}</b></div>` : ''}
+        <div class="w-grid-4">${ids.slice(0, 160).map(id => { const it = db.items[id]; return `<div class="w-card" style="padding:9px 10px;display:flex;align-items:center;gap:8px;"><img class="w-ico" style="width:28px;height:28px;flex:0 0 28px;" src="${itemIcon(it)}" alt="" onerror="this.style.visibility='hidden'" /><span style="font-size:12.5px;font-weight:700;">${esc(it.n)}</span></div>`; }).join('')}</div>`;
     } else if (S.colTab === 'card' && typeof CARD_REGIONS !== 'undefined') {
       const regs = CARD_REGIONS;
       if (!S.colSub || !regs.some(r => r.key === S.colSub)) S.colSub = regs[0].key;
       const reg = regs.find(r => r.key === S.colSub) || regs[0];
       const mobs = ((typeof CARD_REGION_MOBS !== 'undefined' && CARD_REGION_MOBS[S.colSub]) || []).filter(n => !kw || n.toLowerCase().includes(kw));
+      const statName = (typeof CARD_STAT_LABEL !== 'undefined' && CARD_STAT_LABEL[reg.stat]) || STAT_LABELS[reg.stat] || '';
+      const bonusStr = (statName && Array.isArray(reg.vals)) ? `${statName}：普 +${reg.vals[0]} ／ 銀 +${reg.vals[1]} ／ 金 +${reg.vals[2]}` : '';
       body = `
-        <div class="w-pills">${regs.map(r => `<button class="w-pill${S.colSub === r.key ? ' active' : ''}" onclick="WikiApp.set('colSub','${r.key}')">${esc(r.name || r.key)} (${((typeof CARD_REGION_MOBS !== 'undefined' && CARD_REGION_MOBS[r.key]) || []).length})</button>`).join('')}</div>
-        ${reg && reg.bonus ? `<div class="w-card w-card-gold" style="margin-bottom:12px;">🏆 地區完成加成（普／銀／金）：<b>${esc(JSON.stringify(reg.bonus))}</b></div>` : ''}
+        <div class="w-pills">${regs.map(r => `<button class="w-pill${S.colSub === r.key ? ' active' : ''}" onclick="WikiApp.set('colSub','${r.key}')">${esc(r.name)} (${((typeof CARD_REGION_MOBS !== 'undefined' && CARD_REGION_MOBS[r.key]) || []).length})</button>`).join('')}</div>
+        ${bonusStr ? `<div class="w-card w-card-gold" style="margin-bottom:12px;">🏆 地區完成加成（普／銀／金）：<b>${esc(bonusStr)}</b></div>` : ''}
         <div class="w-grid-4">${mobs.map(n => `<div class="w-card" style="padding:9px 11px;font-size:13px;font-weight:700;">🎴 ${esc(n)}</div>`).join('')}</div>`;
     } else {
-      const ids = Object.keys(db.items || {}).filter(id => db.items[id] && db.items[id].relic && (!kw || (db.items[id].n || '').toLowerCase().includes(kw)));
+      const ids = Object.keys(db.items || {}).filter(id => db.items[id] && db.items[id].relic && db.items[id].n && (!kw || db.items[id].n.toLowerCase().includes(kw)));
       body = `<div class="w-grid-3">${ids.map(id => { const it = db.items[id]; return `<div class="w-card"><div class="w-item-head"><img class="w-ico" src="${itemIcon(it)}" alt="" onerror="this.style.visibility='hidden'" /><div><div class="w-item-title" style="color:#67e8f9;">${esc(it.n)}</div><div class="w-desc">${esc(it.d || '')}</div></div></div></div>`; }).join('')}</div>`;
     }
 
@@ -892,74 +1230,118 @@
       ${body}`;
   }
 
-  // ==================== 8. 寵物圖鑑 ====================
+  // ==================== 8. 寵物圖鑑（完整修復名稱、體質、待機圖與誘捕表） ====================
   function renderPets() {
     setHeader('寵物圖鑑', '圖鑑・誘捕餌料・成長公式');
-    const pets = (typeof PET_BOOK !== 'undefined' && PET_BOOK) ? Object.values(PET_BOOK) : [];
+    const petEntries = (typeof PET_BOOK !== 'undefined' && PET_BOOK) ? Object.entries(PET_BOOK) : [];
     const kw = S.q.trim().toLowerCase();
     const tabs = [['book', '🐾 寵物圖鑑'], ['lure', '🍖 捕捉與誘餌'], ['formula', '📊 成長公式']];
+    const kindLabels = { phys: '物理型', mag: '魔法型', spec: '特殊型' };
 
     let body = '';
     if (S.petTab === 'book') {
       const tiers = [['all', '全部階級'], [0, '一般型態'], [1, '高等進化'], [2, '特殊／神龍']];
-      const list = pets.filter(p => (S.petTier === 'all' || String(p.tier || 0) === String(S.petTier)) && (!kw || (p.n || '').toLowerCase().includes(kw)));
+      const list = petEntries.filter(([name, p]) => {
+        if (S.petTier !== 'all' && String(p.tier || 0) !== String(S.petTier)) return false;
+        if (kw) {
+          const skTxt = (p.sk || []).map(s => s.n || '').join(' ');
+          if (!`${name} ${p.evo || ''} ${skTxt} ${kindLabels[p.kind] || ''}`.toLowerCase().includes(kw)) return false;
+        }
+        return true;
+      });
       body = `
         <div class="w-pills">${tiers.map(([k, l]) => `<button class="w-pill${String(S.petTier) === String(k) ? ' active' : ''}" onclick="WikiApp.set('petTier','${k}')">${l}</button>`).join('')}</div>
         <div class="w-grid-3">
-          ${list.map(p => `
-            <div class="w-card">
-              <div class="w-item-title">🐾 ${esc(p.n)} <span class="w-badge">${(typeof PET_KIND_LABEL !== 'undefined' && PET_KIND_LABEL[p.kind]) || p.kind || ''}</span></div>
-              <div class="w-stat-list" style="margin-top:6px;">
-                <span class="w-stat-chip">基礎 HP <b>${p.hp || 0}</b></span>
-                <span class="w-stat-chip">基礎 MP <b>${p.mp || 0}</b></span>
-                <span class="w-stat-chip">APM <b>${p.apm || 0}</b></span>
-                ${p.evolveTo ? `<span class="w-stat-chip">進化 → <b>${esc(p.evolveTo)}</b></span>` : ''}
-              </div>
-              ${p.skill ? `<div class="w-desc">固有技：${esc(typeof p.skill === 'string' ? p.skill : (p.skill.n || ''))}</div>` : ''}
-            </div>`).join('')}
+          ${list.map(([name, p]) => {
+            const ico = mobIcon(name);
+            const kLabel = (typeof PET_KIND_LABEL !== 'undefined' && PET_KIND_LABEL[p.kind]) || kindLabels[p.kind] || '';
+            const tierTag = p.tier === 2 ? '<span class="w-badge w-b-mythic">神寵／特殊</span>'
+              : (p.tier === 1 ? '<span class="w-badge w-b-mid">高等進化</span>' : '<span class="w-badge">基礎型態</span>');
+            const hpTxt = p.hp0 != null ? `${p.hp0}` : '繼承進化前';
+            const mpTxt = p.mp0 != null ? `${p.mp0}` : '繼承進化前';
+            const hpUp = Array.isArray(p.hpUp) ? `+${p.hpUp[0]}~${p.hpUp[1]}/級` : '';
+            const mpUp = Array.isArray(p.mpUp) ? `+${p.mpUp[0]}~${p.mpUp[1]}/級` : '';
+            const skills = Array.isArray(p.sk) ? p.sk : [];
+            return `
+              <div class="w-card${p.tier === 2 ? ' w-card-gold' : ''}">
+                <div class="w-item-head">
+                  ${ico ? `<img class="w-mob-img" style="width:54px;height:54px;flex:0 0 54px;" src="${ico}" alt="" onerror="this.style.visibility='hidden'" />` : `<div class="w-mob-img" style="width:54px;height:54px;flex:0 0 54px;display:flex;align-items:center;justify-content:center;font-size:22px;">🐾</div>`}
+                  <div style="min-width:0;flex:1;">
+                    <div class="w-item-title">${esc(name)}</div>
+                    <div class="w-item-sub">${tierTag} <span class="w-badge">${esc(kLabel)}</span>${p.lv0 ? ` <span class="w-badge">初始 Lv.${p.lv0}</span>` : ''}</div>
+                  </div>
+                </div>
+                <div class="w-stat-list">
+                  <span class="w-stat-chip">基礎 HP <b>${esc(hpTxt)}</b></span>
+                  <span class="w-stat-chip">基礎 MP <b>${esc(mpTxt)}</b></span>
+                  ${hpUp ? `<span class="w-stat-chip">血量成長 <b>${hpUp}</b></span>` : ''}
+                  ${mpUp ? `<span class="w-stat-chip">魔力成長 <b>${mpUp}</b></span>` : ''}
+                  <span class="w-stat-chip">攻速 <b>${p.apm || 0}</b> 次/分</span>
+                  ${p.capm ? `<span class="w-stat-chip">施速 <b>${p.capm}</b> 次/分</span>` : ''}
+                  ${p.cha ? `<span class="w-stat-chip">魅力需求 <b>${p.cha}</b></span>` : ''}
+                  ${p.evo ? `<span class="w-stat-chip" style="border-color:rgba(245,158,11,0.45);">進化 → <b>${esc(p.evo)}</b></span>` : ''}
+                </div>
+                ${skills.length ? `<div class="w-meta-line">✨ 專屬技能：${skills.map(s => `${esc(s.n)}${s.mp ? `（MP ${s.mp}${s.aoe ? '・範圍' : ''}）` : ''}`).join('、')}</div>` : ''}
+              </div>`;
+          }).join('')}
         </div>`;
     } else if (S.petTab === 'lure') {
       const lures = (typeof PET_LURES !== 'undefined' && PET_LURES) ? Object.entries(PET_LURES) : [];
+      // 從 DB.items 反查對應的誘捕道具
+      const baitByLureKey = {};
+      Object.values((DB && DB.items) || {}).forEach(it => {
+        if (it && it.eff === 'petlure' && it.lureKey) {
+          if (!baitByLureKey[it.lureKey]) baitByLureKey[it.lureKey] = [];
+          baitByLureKey[it.lureKey].push(it.n);
+        }
+      });
       body = `
         <div class="w-card w-guide-sec">
           <h3>🍖 寵物誘捕與保管規則</h3>
           <ul>
-            <li>使用誘捕道具後獲得 <b>600 秒</b>誘捕狀態；期間擊殺對應動物即可收服至寵物保管所（上限 <b>32 隻</b>，同時最多出戰 <b>4 隻</b>，依魅力 CHA 決定）。</li>
+            <li>使用誘捕道具後獲得 <b>600 秒</b>誘捕狀態；期間擊殺對應野生動物即可收服至寵物保管所（上限 <b>32 隻</b>，同時最多出戰 <b>4 隻</b>，依魅力決定可帶數量）。</li>
             <li>裝備遺物「馴獸師的飼料袋」可視為常駐全部誘捕狀態，不消耗誘餌。</li>
           </ul>
         </div>
         <div class="w-table-wrap"><table class="w-table">
-          <thead><tr><th>誘捕狀態</th><th>對應收服寵物</th><th>目標怪物</th></tr></thead>
+          <thead><tr><th>誘捕狀態</th><th>對應誘餌道具</th><th>擊殺目標 → 收服寵物</th></tr></thead>
           <tbody>
-            ${lures.map(([k, v]) => `<tr><td><b>${esc(v.n || k)}</b></td><td>${esc(v.pet || '')}</td><td>${esc((v.mobs || []).join('、'))}</td></tr>`).join('')}
+            ${lures.map(([k, v]) => {
+              const mobMap = (v && v.mobs && typeof v.mobs === 'object') ? Object.entries(v.mobs) : [];
+              const pairText = mobMap.map(([mob, pet]) => mob === pet ? mob : `${mob} → ${pet}`).join('、');
+              const baits = (baitByLureKey[k] || []).join('、') || '商城／怪物掉落誘餌';
+              return `<tr><td><b>${esc((v && v.n) || '誘捕狀態')}</b></td><td>${esc(baits)}</td><td>${esc(pairText)}</td></tr>`;
+            }).join('')}
           </tbody>
         </table></div>`;
     } else {
       const gs = (typeof _PET_G !== 'undefined' && _PET_G) ? Object.entries(_PET_G) : [];
       body = `
         <div class="w-card w-guide-sec">
-          <h3>📊 寵物成長係數（_PET_G）</h3>
+          <h3>📊 寵物戰鬥成長係數</h3>
           <ul>
             <li>組隊狩獵經驗不拆分：每隻未倒地出戰寵物皆獲得完整玩家份額（不受玩家 Lv.100 封頂影響）。</li>
             <li>王族「統御光環」會依存活傭兵＋寵物數量疊加額外輸出（最高 8 層）。</li>
+            <li>寵物達到 <b>Lv.30</b> 以上即可使用「勝利果實」進化為高等型態（繼承進化前體質並大幅提升攻速與成長）。</li>
           </ul>
           <div class="w-table-wrap" style="margin-top:10px;"><table class="w-table">
-            <thead><tr><th>成長型態</th><th>初始攻 (atk0)</th><th>每級攻 (atkG)</th><th>每級技 (skillG)</th><th>每級命 (hitG)</th></tr></thead>
-            <tbody>${gs.map(([k, v]) => `<tr><td><b>${esc(k)}</b></td><td>${v.atk0}</td><td>${v.atkG}</td><td>${v.skillG}</td><td>${v.hitG}</td></tr>`).join('')}</tbody>
+            <thead><tr><th>成長型態</th><th>初始攻擊</th><th>每級攻擊成長</th><th>每級技能成長</th><th>每級命中成長</th></tr></thead>
+            <tbody>${gs.map(([k, v]) => `<tr><td><b>${esc(kindLabels[k] || k)}</b></td><td>${v.atk0}</td><td>+${v.atkG}</td><td>+${v.skillG}</td><td>+${v.hitG}</td></tr>`).join('')}</tbody>
           </table></div>
         </div>`;
     }
     return `<div class="w-pills">${tabs.map(([k, l]) => `<button class="w-pill${S.petTab === k ? ' active' : ''}" onclick="WikiApp.set('petTab','${k}')">${l}</button>`).join('')}</div>${body}`;
   }
 
-  // ==================== 9. 變身＆鍛造系統（專屬亮點） ====================
+  // ==================== 9. 變身＆鍛造系統（補上變身預覽圖與鍛造每階材料） ====================
   function renderMorphs() {
-    setHeader('變身＆鍛造系統', '完整變身表＋四大鍛造強化解說');
+    setHeader('變身＆鍛造系統', '完整變身表＋五大鍛造強化解說');
     const tabs = [['list', '🦋 變身全覽與卷軸規則'], ['forge', '🔥 鍛造與進階強化解說']];
     if (S.morphTab === 'forge') {
       const qSteps = typeof QUALITY_UPGRADE_STEPS !== 'undefined' ? QUALITY_UPGRADE_STEPS : [];
       const rSteps = typeof RELIC_BREAKTHROUGH_STEPS !== 'undefined' ? RELIC_BREAKTHROUGH_STEPS : [];
       const refTiers = typeof REFORGE_TIER_ORDER !== 'undefined' ? REFORGE_TIER_ORDER : [];
+      const fmtMats = mats => (mats || []).map(m => `<span class="w-stat-chip">${esc(m.name)} <b>×${fmtNum(m.count)}</b></span>`).join('');
       return `
         <div class="w-pills">${tabs.map(([k, l]) => `<button class="w-pill${S.morphTab === k ? ' active' : ''}" onclick="WikiApp.set('morphTab','${k}')">${l}</button>`).join('')}</div>
         <div class="w-card w-guide-sec">
@@ -969,7 +1351,7 @@
             <li><b>保底機制</b>：全域升階累計失敗滿 <b>${typeof QUALITY_PITY_THRESHOLD !== 'undefined' ? QUALITY_PITY_THRESHOLD : 8} 次</b>，下一次 <b>100% 必成</b>！</li>
             <li>支援使用保護卷軸防降階（金幣直購 1 億，持城 8 折＝8,000 萬）。</li>
           </ul>
-          ${qSteps.length ? `<div class="w-table-wrap"><table class="w-table"><thead><tr><th>目標階</th><th>成功率</th><th>金幣費用</th></tr></thead><tbody>${qSteps.map((s, i) => `<tr><td><b>${(typeof QUALITY_TIER_NAMES !== 'undefined' && QUALITY_TIER_NAMES[i + 1]) || ('階 ' + (i + 1))}</b></td><td>${Math.round((s.rate || s.successRate || 0) * 100)}%</td><td>${fmtGold(s.gold || 0)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+          ${qSteps.length ? `<div class="w-table-wrap"><table class="w-table"><thead><tr><th>目標階</th><th>成功率</th><th>金幣費用</th><th>需求材料</th></tr></thead><tbody>${qSteps.map((s, i) => `<tr><td><b>${(typeof QUALITY_TIER_NAMES !== 'undefined' && QUALITY_TIER_NAMES[i + 1]) || ('第 ' + (i + 1) + ' 階')}</b></td><td>${Math.round((s.rate || s.successRate || 0) * 100)}%</td><td>${fmtGold(s.gold || 0)}</td><td><div class="w-stat-list" style="margin:0;">${fmtMats(s.materials)}</div></td></tr>`).join('')}</tbody></table></div>` : ''}
         </div>
         <div class="w-card w-guide-sec">
           <h3>🎲 2. 裝備詞綴重鑄（奇岩重鑄所・朵林）</h3>
@@ -984,7 +1366,7 @@
             <li>遺物突破最高 <b>★★★（3 星）</b>，武器每星額外放大基礎威力（+25% / +50% / +100%），防具／飾品可解鎖並 100% 重置專屬突破詞綴。</li>
             <li><b>保底機制</b>：累計失敗滿 <b>${typeof RELIC_PITY_THRESHOLD !== 'undefined' ? RELIC_PITY_THRESHOLD : 10} 次</b>，下一次突破 100% 必成。</li>
           </ul>
-          ${rSteps.length ? `<div class="w-table-wrap"><table class="w-table"><thead><tr><th>目標星數</th><th>成功率</th><th>金幣費用</th></tr></thead><tbody>${rSteps.map((s, i) => `<tr><td><b>${(typeof RELIC_STAR_LABELS !== 'undefined' && RELIC_STAR_LABELS[i + 1]) || ((i + 1) + '★')}</b></td><td>${Math.round((s.rate || s.successRate || 0) * 100)}%</td><td>${fmtGold(s.gold || 0)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+          ${rSteps.length ? `<div class="w-table-wrap"><table class="w-table"><thead><tr><th>目標星數</th><th>成功率</th><th>金幣費用</th><th>需求材料</th></tr></thead><tbody>${rSteps.map((s, i) => `<tr><td><b>${(typeof RELIC_STAR_LABELS !== 'undefined' && RELIC_STAR_LABELS[i + 1]) || ((i + 1) + '★')}</b></td><td>${Math.round((s.rate || s.successRate || 0) * 100)}%</td><td>${fmtGold(s.gold || 0)}</td><td><div class="w-stat-list" style="margin:0;">${fmtMats(s.materials)}</div></td></tr>`).join('')}</tbody></table></div>` : ''}
         </div>
         <div class="w-card w-guide-sec">
           <h3>💎 4. 遺物石工坊（分解／篩選／鑲嵌）</h3>
@@ -1022,7 +1404,7 @@
     return `
       <div class="w-pills">${tabs.map(([k, l]) => `<button class="w-pill${S.morphTab === k ? ' active' : ''}" onclick="WikiApp.set('morphTab','${k}')">${l}</button>`).join('')}</div>
       <div class="w-card w-card-purple w-guide-sec">
-        <h3>🦋 變身與卷軸最新規則（v4.33）</h3>
+        <h3>🦋 變身與卷軸最新規則</h3>
         <ul>
           <li><b>取消隨機變身</b>：手動使用變形卷軸一律開啟固定選擇選單，並記憶為自動變身預設；勾選「變形卷軸」會自動補捲維持上次選擇（套裝變身中或武器不符時自動暫停、絕不燒捲）。</li>
           <li><b>變形控制戒指（裝備或背包持有皆生效）</b>：解鎖克特、死亡騎士、黑暗騎士、銀／金／白金騎士、反王肯恩、烈焰的死亡騎士、夏納與真夏納（覺醒）。</li>
@@ -1044,15 +1426,21 @@
           const wm = typeof lrMorphWeaponRoleMeta === 'function' ? lrMorphWeaponRoleMeta(role, f) : { icon: '✨', short: '全武' };
           const spd = typeof lrPolyFormSpeedLines === 'function' ? lrPolyFormSpeedLines(f, player) : [];
           const bonus = typeof lrPolyFormBonusLines === 'function' ? lrPolyFormBonusLines(f) : [];
+          const th = morphThumbInfo(f);
           return `
             <div class="w-card">
-              <div class="w-item-title">${esc(f.n)} <span style="font-size:11.5px;color:#94a3b8;">Lv.${f.lv || 1}</span></div>
-              <div class="w-item-sub" style="margin-top:3px;">
-                <span class="w-badge">${esc(ti.label)}</span>
-                <span class="w-badge">${wm.icon} ${wm.short}</span>
-                ${f.controlOnly ? '<span class="w-badge w-b-mid">控制戒</span>' : ''}
-                ${f.domOnly ? '<span class="w-badge w-b-high">支配戒</span>' : ''}
-                ${f.giltasOnly ? '<span class="w-badge w-b-mythic">吉爾塔斯戒</span>' : ''}
+              <div class="w-item-head">
+                ${th ? `<div class="w-morph-thumb-box"><img src="${th.src}" alt="" onerror="${th.fallback ? `this.onerror=null;this.src='${th.fallback}'` : "this.style.visibility='hidden'"}" /></div>` : ''}
+                <div style="min-width:0;flex:1;">
+                  <div class="w-item-title">${esc(f.n)} <span style="font-size:11.5px;color:#94a3b8;">Lv.${f.lv || 1}</span></div>
+                  <div class="w-item-sub" style="margin-top:3px;">
+                    <span class="w-badge">${esc(ti.label)}</span>
+                    <span class="w-badge">${wm.icon} ${wm.short}</span>
+                    ${f.controlOnly ? '<span class="w-badge w-b-mid">控制戒</span>' : ''}
+                    ${f.domOnly ? '<span class="w-badge w-b-high">支配戒</span>' : ''}
+                    ${f.giltasOnly ? '<span class="w-badge w-b-mythic">吉爾塔斯戒</span>' : ''}
+                  </div>
+                </div>
               </div>
               ${spd.length ? `<div class="w-desc" style="color:#7dd3fc;">⚡ ${esc(spd.join('・'))}</div>` : ''}
               ${bonus.length ? `<div class="w-stat-list" style="margin-top:5px;">${bonus.map(b => `<span class="w-stat-chip">${esc(b)}</span>`).join('')}</div>` : ''}
@@ -1067,33 +1455,33 @@
     setHeader('系統公式＆攻略', '速度上限・負重・BOSS 機率與冷卻');
     return `
       <div class="w-card w-guide-sec">
-        <h3>⚡ 1. 攻速、移速與施法速度硬上限（v4.32）</h3>
+        <h3>⚡ 1. 攻速、移速與施法速度硬上限</h3>
         <ul>
-          <li><b>攻擊速度上限</b>：最高 <b>240 APM</b>（最小攻擊間隔 <b>0.25 秒</b>，雙持副手同步套用）。</li>
-          <li><b>移動速度上限</b>：最高 <b>250%</b>（出怪延遲倍率下限 <code>0.40×</code>）。</li>
-          <li><b>施法速度下限</b>：攻擊魔法最小間隔 <b>0.35 秒（3.5 tick）</b>、輔助魔法 <b>0.40 秒（4.0 tick）</b>。</li>
-          <li><b>加速藥水倍率</b>：綠水／加速術 <code>×1.33</code>；勇敢藥水 <code>×1.33</code>；精靈餅乾 <code>×1.15</code>；行走加速 <code>×1.25</code>；龍騎士血之渴望 <code>×1.33</code>（與勇水互斥）。</li>
+          <li><b>攻擊速度上限</b>：最高 <b>240 次/分</b>（最小攻擊間隔 <b>0.25 秒</b>，雙持副手同步套用）。</li>
+          <li><b>移動速度上限</b>：最高 <b>250%</b>（尋怪移動延遲下限為基準的 <b>0.40 倍</b>）。</li>
+          <li><b>施法速度下限</b>：攻擊魔法最小間隔 <b>0.35 秒</b>、輔助魔法最小間隔 <b>0.40 秒</b>。</li>
+          <li><b>加速藥水倍率</b>：綠水／加速術 <b>×1.33</b>；勇敢藥水 <b>×1.33</b>；精靈餅乾 <b>×1.15</b>；行走加速 <b>×1.25</b>；龍騎士血之渴望 <b>×1.33</b>（與勇水互斥）。</li>
         </ul>
       </div>
       <div class="w-card w-guide-sec">
-        <h3>⚖️ 2. 負重規則（v4.34 對齊正版天堂）</h3>
+        <h3>⚖️ 2. 負重規則（對齊正版經典天堂）</h3>
         <ul>
-          <li><b>負重上限公式</b>：<code>(floor((3 × STR + 2 × CON) / 5) + 1) × 150 + 額外負重上限</code>（負重強化法術 <code>+180</code>、精靈重力／降低負重 <code>+80</code>、腰帶強化每階 <code>+20</code>）。</li>
+          <li><b>負重上限公式</b>：<code>⌊(3 × 力量 + 2 × 體質) ÷ 5⌋ + 1</code> 再乘以 <b>150</b>，加上額外負重加成（負重強化法術 <b>+180</b>、精靈重力／降低負重 <b>+80</b>、腰帶強化每階 <b>+20</b>）。</li>
           <li><b>計重範圍</b>：只計算身上穿戴的 22 格裝備本體；<b>背包道具與鑲嵌的遺物石皆為 0 重</b>。</li>
-          <li><b>溫和懲罰</b>：<code>50%～81%</code> 仍正常回血回魔；<code>82%～99%</code> 攻速 <b>-10%</b>；<code>100%+</code> 攻速 <b>-20%</b>（<b>不再停止回血回魔，也不再阻斷自動施法</b>，並於介面與系統欄跳出紅字警告）。</li>
+          <li><b>溫和懲罰</b>：<b>50%～81%</b> 仍正常回血回魔；<b>82%～99%</b> 攻速 <b>-10%</b>；<b>100% 以上</b> 攻速 <b>-20%</b>（<b>不再停止回血回魔，也不再阻斷自動施法</b>，並於介面與系統欄跳出紅字警告）。</li>
         </ul>
       </div>
       <div class="w-card w-card-gold w-guide-sec">
-        <h3>👑 3. BOSS 出現機率、30 分鐘冷卻與觸發豁免（v4.33）</h3>
+        <h3>👑 3. BOSS 出現機率、30 分鐘冷卻與觸發豁免</h3>
         <ul>
           <li><b>野外／一般地監 BOSS 遭遇率</b>：基礎 <b>0.1%</b>（遺物「山羊惡魔的雙足」提升為基準 ×3 ＝ 0.3%）；長老之室 <b>0.8%</b>；支配之塔 <b>1%（頂樓 2%）</b>；地下神殿／炎魔要塞 <b>1%～1.5%（玉座 3%）</b>；沙蟲／傑羅斯／沉默廳 <b>2%</b>；<b>龍之谷保留 10%</b>（方便連斬飛龍喚巨大飛龍王）。</li>
           <li><b>固定點三龍窟 30 分鐘冷卻</b>：安塔瑞斯／法利昂／巴拉卡斯棲息地擊殺後進入 <b>30 分鐘真實時間冷卻</b>（寫入存檔，切圖／重登／離線均無法繞過）；有鑰匙／入場道具的軍王之室、祭壇、聖地、崩壞廳維持 5 秒。</li>
           <li><b>觸發條件豁免（高機率 20%～100%）</b>：
             <ul>
               <li>持有「頑皮／淘氣幼龍蛋」於任一野外地圖 → <b>20%</b> 喚出風龍 <b>林德拜爾</b></li>
-              <li>同時攜帶「飛龍的爪子／蜥蜴的角／水晶球／妖魔戰士護身符」於龍監 6F → <b>20%</b> 遇見 <b>卡瑞</b></li>
+              <li>同時攜帶「飛龍的爪子／蜥蜴的角／水晶球／妖魔戰士護身符」於龍監 6 樓 → <b>20%</b> 遇見 <b>卡瑞</b></li>
               <li>50 級妖精／法師試煉於大洞穴隱遁者村莊 → <b>20%</b> 出現 <b>魔族暗殺團</b></li>
-              <li>龍之谷連續討伐 10～20 隻 BOSS 飛龍 → <b>100%</b> 喚醒 <b>巨大飛龍王</b></li>
+              <li>龍之谷連續討伐 10～20 隻頭目飛龍 → <b>100%</b> 喚醒 <b>巨大飛龍王</b></li>
             </ul>
           </li>
         </ul>
@@ -1103,7 +1491,7 @@
         <ul>
           <li><b>席琳的世界</b>：Lv.40 以上可於席琳神殿開啟，強化怪物能力並大幅提升祝福率與稀有掉落。</li>
           <li><b>省電模式＋60 秒黑屏掛機</b>：關閉粒子、光暈與動態特效；閒置 60 秒自動蓋上黑屏遮罩，戰鬥、喝水與拾取照常運作，向右滑動解鎖。</li>
-          <li><b>舊存檔修復</b>：登入選角畫面「返回」下方提供 <b>修復舊存檔</b> 按鈕，會先唯讀掃描並自動建立快照備份，修復重複 UID、舊版遺物與異常裝備欄位。</li>
+          <li><b>舊存檔修復</b>：登入選角畫面「返回」下方提供 <b>修復舊存檔</b> 按鈕，會先唯讀掃描並自動建立快照備份，修復重複裝備與舊版遺物相容問題。</li>
         </ul>
       </div>`;
   }
@@ -1116,7 +1504,6 @@
       rows = rows.filter(r =>
         r.mobName.toLowerCase().includes(kw) ||
         r.itemName.toLowerCase().includes(kw) ||
-        r.itemId.toLowerCase().includes(kw) ||
         r.maps.some(m => m.toLowerCase().includes(kw))
       );
     }
