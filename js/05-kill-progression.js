@@ -1233,7 +1233,7 @@ function killMob(idx) {
     // 🤝 v3.7.62 組隊經驗不再拆分：主玩家、每名未倒地傭兵、每隻未倒地寵物各取得完整經驗；既有組隊加成保留。
     let _expEach = mob.exp * (1 + partyExpBonusPct() / 100);
     let _fGrowthMult = (player.skills && player.skills.includes('sk_fencer_growth')) ? 1.10 : 1;   // ⚔️ 劍士【成長】被動：狩獵經驗值 +10%
-    let _utExpPct = (player._utCrossExpPct || 0) + ((player._utEyeWhiteUntil || 0) > state.ticks ? 30 : 0) + ((player.buffs && player.buffs.poly > 0 && player.poly && player.poly._heroScroll) ? 5 : 0);   // ✝️👁️ v4.1 魔神的十字架＋銀白魔眼＋🦋 v7.9.15 覺醒英雄變形卷軸 +5% 經驗加成
+    let _utExpPct = (player._utCrossExpPct || 0) + ((player._utEyeWhiteUntil || 0) > state.ticks ? 30 : 0);   // ✝️👁️ v4.1 魔神的十字架＋銀白魔眼（v4.33 已移除覺醒英雄變形卷軸 +5% 經驗加成）
     let _petExpGain = Math.floor(_expEach * (1 + (dollFieldVal('expBonus') + _utExpPct) / 100));   // 🐾 每隻存活寵物各得完整玩家份額；玩家滿等不影響養寵
     let _plunderExpP = (!player.classicMode && player._setPlunder3) ? 1.20 : 1;   // 💰 掠奪 3/5：狩獵獲得經驗值 +20%
     let _playerExpGain = Math.floor(_petExpGain * _fGrowthMult * _plunderExpP * getExpGainMult(player.lv));   // ⚠️v3.0.82 經典×0.5 已移除；Lv100 玩家自身仍不獲得經驗
@@ -1543,6 +1543,12 @@ function killMob(idx) {
     updateUI();
     if(isSiegeArea(mapState.current)) mapState.suppressSiegeBoss = false;   // 攻城區擊殺後，重生開始可出現城門/守護塔(10%)
     handleSiegeKill(mob);   // 攻城戰：擊殺計數 + 城門/守護塔判定
+    if (mob.boss && !player.dead && typeof isFixedCooldownBossMap === 'function' && isFixedCooldownBossMap(mapState.current)) {
+        if (!player.bossRespawnAt || typeof player.bossRespawnAt !== 'object') player.bossRespawnAt = {};
+        let _cdMs = (typeof FIXED_BOSS_COOLDOWN_MS === 'number') ? FIXED_BOSS_COOLDOWN_MS : 1800000;
+        player.bossRespawnAt[mapState.current] = Date.now() + _cdMs;
+        logSys(`<span class="text-amber-300 font-bold">⏳ 【${mob.n}】已被討伐，進入 ${Math.round(_cdMs / 60000)} 分鐘重生冷卻。</span>`);
+    }
     if ((mob.boss || (mob.trollPlayer && !mob._siegePlayer)) && !player.dead) saveGame();   // 頭目／PVP玩家擊殺後存檔：保護稀有掉落與一小時密語排程
     if (_kbRoom && mob.boss && !player.dead) {   // 🔧 軍王之室：擊敗頭目並取得掉落後，於清算時傳送回村/回城（🏛️ 雙BOSS祭壇：場上不再有其他存活BOSS時才算全滅）
         let _krm = KING_ROOMS[mapState.current];

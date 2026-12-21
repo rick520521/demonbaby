@@ -425,7 +425,7 @@ function domTeleportBlocked(mapKey, p) {
 function domBossSpawnChance(mapKey) {
   let cfg = DOMINANCE_FLOOR_BY_MAP[mapKey];
   if (!cfg) return null;
-  return cfg.isTop ? 0.15 : 0.08;
+  return cfg.isTop ? 0.02 : 0.01;
 }
 
 // ============================================================

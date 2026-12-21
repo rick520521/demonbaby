@@ -895,30 +895,46 @@ function useItem(u, silent = false) {
             player.cds.pot = 1;
             logSys(`食用 ${d.n}，恢復 ${h} HP。`);
         } else if (d.eff === 'poly') {
-            let ringOn = hasPolyRing();
-            if (!silent && ringOn) {
-                // 手動從道具欄使用 + 持有變形控制／支配／吉爾塔斯戒指（裝備或背包攜帶皆可）：開啟視覺預覽選擇選單
+            if (!silent) {
+                // v4.33 取消隨機變身：手動使用變形卷軸一律開啟固定變身選擇選單
                 openPolySelect(item.uid);
                 return;
             }
-            if (silent && ringOn && player.poly && polyFormMatchesEquippedWeapon(player.poly)) {
-                // 自動使用 + 持有變形戒指：維持上次的變身狀態（不重抽、不跳選單）
-                if (d.polyHero) player.poly._heroScroll = true;
-                else if (player.poly._heroScroll) delete player.poly._heroScroll;
-            } else if (d.polyHero && typeof lrPolyHeroRandomCandidates === 'function') {
-                // 🦋 v7.9.15 覺醒的英雄變形卷軸（無戒指）：保證從 Lv85+（或自身最高階）相符武器池隨機抽取
-                let _hp = lrPolyHeroRandomCandidates(player);
-                let _hf = _hp.length ? _hp[Math.floor(Math.random() * _hp.length)] : null;
-                let _hFound = _hf ? findPolyForm(_hf.n) : null;
-                player.poly = _hf ? makePolyState(_hf, (_hFound && _hFound.color) || 'text-purple-300') : getPolyState();
-                player.poly._heroScroll = true;
-            } else {
-                // 其餘情況（手動且無戒指／尚無紀錄／換成不同攻擊類型武器）：依等級與武器類型隨機抽取。
-                player.poly = getPolyState();
+            // 自動變身：套裝變身生效時不重複消耗卷軸
+            if (player._setPoly) return;
+            let _choiceName = player.lastPolyChoice || (player.poly && player.poly.n) || '';
+            if (!_choiceName) {
+                let _nowMs = Date.now();
+                if (!state._lastPolyWarnAt || _nowMs - state._lastPolyWarnAt > 60000) {
+                    state._lastPolyWarnAt = _nowMs;
+                    logSys('<span class="text-amber-300">⚠️ 尚未設定預設變身，自動變身已暫停（未消耗卷軸／金幣）。請先手動使用變形卷軸或點「設定變身」。</span>');
+                }
+                return;
             }
-            player.buffs.poly = d.dur;
-            if (!silent && typeof playSelfFx === 'function') playSelfFx('變形術');
-            if(!silent) logSys(`使用${d.n || '變形卷軸'}，變身為 <span class="${player.poly.c}">${player.poly.n}</span>${player.poly._heroScroll ? ' <span class="text-purple-300">(60分・經驗+5%・防相消)</span>' : ''}。`);
+            let _pf = (typeof findPolyForm === 'function') ? findPolyForm(_choiceName) : null;
+            if (!_pf || !_pf.form) {
+                if (typeof logSys === 'function') logSys(`<span class="text-amber-300">⚠️ 找不到預設變身「${_choiceName}」，已暫停自動變身。</span>`);
+                return;
+            }
+            if (typeof lrCheckMorphUnlock === 'function') {
+                let _chk = lrCheckMorphUnlock(_pf.form, player, d);
+                if (!_chk.ok) {
+                    let _nowMs = Date.now();
+                    if (!state._lastPolyWarnAt || _nowMs - state._lastPolyWarnAt > 60000) {
+                        state._lastPolyWarnAt = _nowMs;
+                        logSys(`<span class="text-amber-300">⚠️ 自動變身暫停：${_chk.reason || '條件或武器不符'}（未消耗卷軸／金幣）。</span>`);
+                    }
+                    return;
+                }
+            } else if (!polyFormMatchesEquippedWeapon(_pf.form)) {
+                return;
+            }
+            player.poly = makePolyState(_pf.form, _pf.color);
+            player.lastPolyChoice = _pf.form.n;
+            if (d.polyMythic) { player.poly._mythicScroll = true; delete player.poly._heroScroll; }
+            else if (d.polyHero) { player.poly._heroScroll = true; delete player.poly._mythicScroll; }
+            else { delete player.poly._heroScroll; delete player.poly._mythicScroll; }
+            player.buffs.poly = d.dur || 1800;
 		} else if (d.eff === 'petlure') {
             // 🐾 v3.2.17 誘捕道具（漂浮之眼肉/胡蘿蔔/虎男誘食/袋鼠·熊貓·猴子的飼料/高麗犬誘食）：
             //   使用後獲得對應「誘捕」狀態 600 秒；期間擊殺對應動物 → 寵物保管獲得基本等級寵物並失去該狀態。

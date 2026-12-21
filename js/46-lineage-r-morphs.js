@@ -75,14 +75,28 @@ const LR_MORPH_NEW_ITEMS = {
         n: '覺醒的英雄變形卷軸',
         type: 'scroll',
         req: 'all',
-        p: 12000,
+        p: 1000000,
         eff: 'poly',
         polyHero: true,
-        dur: 3600,
+        dur: 1800,
         c: 'text-purple-300',
         gachaWeight: 0,
         img: 'assets/icons/items/覺醒英雄變形卷軸.png',
-        d: '【高階變形卷軸】時效延長為 60 分鐘並附加防相消與狩獵經驗 +5%！無變身戒指時必抽 Lv85+ 英雄級以上變身；持有變身控制／支配／吉爾塔斯戒指時開啟完整預覽選單。'
+        d: '【英雄變形卷軸】售價 100 萬金幣，維持 30 分鐘。可無條件變身為「英雄級以下」所有變身（免變形控制戒指、免等級限制；仍須符合武器類型）。已移除防相消與狩獵經驗加成。'
+    },
+    scroll_poly_mythic: {
+        n: '神話變形卷軸',
+        type: 'scroll',
+        req: 'all',
+        p: 0,
+        noJunk: true,
+        eff: 'poly',
+        polyMythic: true,
+        dur: 1800,
+        c: 'text-amber-200',
+        gachaWeight: 0,
+        img: 'assets/icons/items/神話變形卷軸.png',
+        d: '【神話變形卷軸・高等頭目稀有掉落】維持 30 分鐘，商店不售、不可製作。可無條件變身為所有變身（含傳說、支配、神話與唯一級，免戒指、免信物、免等級限制；仍須符合武器類型）。'
     }
 };
 
@@ -440,8 +454,13 @@ function lrHasMorphDispelProtect(p) {
     p = p || (typeof player !== 'undefined' ? player : null);
     if (!p) return false;
     if (lrMorphAccessLevel(p) >= 2) return true;
-    if (p.buffs && p.buffs.poly > 0 && p.poly && p.poly._heroScroll) return true;
     return false;
+}
+
+function lrIsHeroOrBelowForm(form) {
+    if (!form) return false;
+    let tk = form.tierKey;
+    return !(tk === 'legend' || tk === 'dom' || tk === 'mythic' || tk === 'unique');
 }
 
 function lrHasRangedWeapon(p) {
@@ -487,38 +506,45 @@ function lrMorphWeaponCompatible(form, p) {
     return !lrHasRangedWeapon(p);
 }
 
-function lrCheckMorphUnlock(form, p) {
+function lrCheckMorphUnlock(form, p, scrollDef) {
     p = p || (typeof player !== 'undefined' ? player : null);
     let lv = (p && p.lv) || 1;
     let access = lrMorphAccessLevel(p);
+    let weaponOk = lrMorphWeaponCompatible(form, p);
+    let wm = lrMorphWeaponRoleMeta(lrMorphWeaponRole(form), form);
+    let weaponReason = `此變身限定裝備【${wm.reqText}】，拿不符武器無法獲得攻速與能力加成`;
+    // v4.33 神話變形卷軸：免戒指、免信物、免等級（含唯一級），僅保留武器相容檢查
+    if (scrollDef && scrollDef.polyMythic) {
+        return { ok: weaponOk, lvOk: true, itemOk: true, weaponOk, lockReason: '', reason: weaponOk ? '' : weaponReason };
+    }
+    // v4.33 覺醒的英雄變形卷軸：英雄級以下免戒指、免等級，僅保留武器相容檢查
+    if (scrollDef && scrollDef.polyHero && lrIsHeroOrBelowForm(form)) {
+        return { ok: weaponOk, lvOk: true, itemOk: true, weaponOk, lockReason: '', reason: weaponOk ? '' : weaponReason };
+    }
     let lvOk = lv >= (form.lv || 1);
     let itemOk = true;
     let lockReason = '';
     if (form.reqType === 'giltas' || form.giltasOnly) {
         itemOk = access >= 3;
-        if (!itemOk) lockReason = '需持有【吉爾塔斯變身戒指】';
+        if (!itemOk) lockReason = '需持有【吉爾塔斯變身戒指】（或使用【神話變形卷軸】）';
     } else if (form.reqType === 'dom' || form.domOnly) {
         itemOk = access >= 2;
-        if (!itemOk) lockReason = '需持有【變身支配戒指】（或吉爾塔斯變身戒指）';
+        if (!itemOk) lockReason = '需持有【變身支配戒指】或【吉爾塔斯變身戒指】（或使用【神話變形卷軸】）';
     } else if (form.reqType === 'token' && form.reqItem) {
         let hasTok = lrHasMorphToken(form.reqItem, p);
         let accOk = !form.reqMinAccess || access >= form.reqMinAccess;
         itemOk = hasTok && accOk;
-        if (!hasTok && !accOk) lockReason = `需持有【${(DB.items[form.reqItem] && DB.items[form.reqItem].n) || form.reqItem}】與【變身支配戒指】（或吉爾塔斯變身戒指）`;
-        else if (!hasTok) lockReason = `需持有【${(DB.items[form.reqItem] && DB.items[form.reqItem].n) || form.reqLabel || form.reqItem}】`;
+        if (!hasTok && !accOk) lockReason = `需持有【${(DB.items[form.reqItem] && DB.items[form.reqItem].n) || form.reqItem}】與【變身支配戒指】（或使用【神話變形卷軸】）`;
+        else if (!hasTok) lockReason = `需持有【${(DB.items[form.reqItem] && DB.items[form.reqItem].n) || form.reqLabel || form.reqItem}】（或使用【神話變形卷軸】）`;
         else if (!accOk) lockReason = '需同時持有【變身支配戒指】（或吉爾塔斯變身戒指）才能駕馭唯一級變身';
     } else if (form.controlOnly) {
         itemOk = access >= 1;
-        if (!itemOk) lockReason = '需持有【變形控制戒指】或裝備【浣熊的變身葉】';
+        if (!itemOk) lockReason = '需持有【變形控制戒指】或裝備【浣熊的變身葉】（或使用【覺醒的英雄變形卷軸】）';
     }
-    let weaponOk = lrMorphWeaponCompatible(form, p);
     let reason = '';
     if (!itemOk) reason = lockReason;
     else if (!lvOk) reason = `需角色等級達 Lv.${form.lv}`;
-    else if (!weaponOk) {
-        let wm = lrMorphWeaponRoleMeta(lrMorphWeaponRole(form), form);
-        reason = `此變身限定裝備【${wm.reqText}】，拿不符武器無法獲得攻速與能力加成`;
-    }
+    else if (!weaponOk) reason = weaponReason;
     return { ok: itemOk && lvOk && weaponOk, lvOk, itemOk, weaponOk, lockReason, reason };
 }
 
@@ -540,6 +566,7 @@ function lrSyncPolyState(polyObj) {
     let found = findPolyForm(polyObj.n);
     if (!found || !found.form) return polyObj;
     let keepHero = !!polyObj._heroScroll;
+    let keepMythic = !!polyObj._mythicScroll;
     delete polyObj.animDir;
     delete polyObj.animScale;
     delete polyObj.morphBase;
@@ -554,6 +581,7 @@ function lrSyncPolyState(polyObj) {
     Object.assign(polyObj, found.form);
     if (found.color) polyObj.c = found.color;
     if (keepHero) polyObj._heroScroll = true;
+    if (keepMythic) polyObj._mythicScroll = true;
     return polyObj;
 }
 
@@ -1029,11 +1057,18 @@ window._lrSetPolyPreviewAct = function (act) {
     _lrRenderPolyPreviewPane();
 };
 
+function _lrCurrentScrollDef() {
+    if (!_lrPolyUiState.uid || typeof player === 'undefined' || !player || !Array.isArray(player.inv)) return null;
+    let it = player.inv.find(i => i && i.uid === _lrPolyUiState.uid);
+    return (it && typeof DB !== 'undefined' && DB.items) ? DB.items[it.id] || null : null;
+}
+
 function _lrFilterMorphEntries(entries) {
     let tab = _lrPolyUiState.tab;
     let kw = (_lrPolyUiState.search || '').toLowerCase();
     let onlyUnl = _lrPolyUiState.onlyUnlocked;
     let favs = _lrGetPolyFavs();
+    let scrollDef = _lrCurrentScrollDef();
     let out = entries.filter(e => {
         let f = e.f;
         let role = lrMorphWeaponRole(f);
@@ -1044,7 +1079,7 @@ function _lrFilterMorphEntries(entries) {
         if (tab === 'class' && !(f.keepClassAppearance || f.classMorph)) return false;
         if (kw && !f.n.toLowerCase().includes(kw)) return false;
         if (onlyUnl) {
-            let chk = lrCheckMorphUnlock(f, player);
+            let chk = lrCheckMorphUnlock(f, player, scrollDef);
             if (!chk.itemOk || !chk.lvOk) return false;
         }
         return true;
@@ -1053,8 +1088,8 @@ function _lrFilterMorphEntries(entries) {
         let fa = favs.includes(a.f.n) ? 1 : 0;
         let fb = favs.includes(b.f.n) ? 1 : 0;
         if (fa !== fb) return fb - fa;
-        let ca = lrCheckMorphUnlock(a.f, player);
-        let cb = lrCheckMorphUnlock(b.f, player);
+        let ca = lrCheckMorphUnlock(a.f, player, scrollDef);
+        let cb = lrCheckMorphUnlock(b.f, player, scrollDef);
         let ua = (ca.itemOk && ca.lvOk) ? 1 : 0;
         let ub = (cb.itemOk && cb.lvOk) ? 1 : 0;
         if (ua !== ub) return ub - ua;
@@ -1074,17 +1109,18 @@ function _lrRenderPolyPreviewPane() {
         return;
     }
     let f = cur.f;
-    let chk = lrCheckMorphUnlock(f, player);
+    let scrollDef = _lrCurrentScrollDef();
+    let chk = lrCheckMorphUnlock(f, player, scrollDef);
     let ti = lrMorphTierInfo(f, cur.color);
     let role = lrMorphWeaponRole(f);
     let wm = lrMorphWeaponRoleMeta(role, f);
     let spdLines = lrPolyFormSpeedLines(f, player);
     let bonusLines = lrPolyFormBonusLines(f);
     let srcInfo = lrMorphPreviewSource(f, player);
-    let scrollItem = (_lrPolyUiState.uid && player && Array.isArray(player.inv)) ? player.inv.find(i => i && i.uid === _lrPolyUiState.uid) : null;
-    let scrollDef = scrollItem && DB.items[scrollItem.id];
     let isHeroScroll = !!(scrollDef && scrollDef.polyHero);
+    let isMythicScroll = !!(scrollDef && scrollDef.polyMythic);
     let isPreviewOnly = !_lrPolyUiState.uid;
+    let isDefaultChoice = !!(player && player.lastPolyChoice === f.n);
     let escN = f.n.replace(/'/g, "\\'");
 
     let statusBanner = '';
@@ -1098,21 +1134,33 @@ function _lrRenderPolyPreviewPane() {
     } else if (!chk.weaponOk) {
         statusBanner = `<div class="p-2 rounded bg-amber-950/85 border border-amber-400 text-[11px] text-amber-200 mt-2">⚠️ <b>武器不符（${wm.icon} ${wm.label}）</b>：必須裝備「${wm.reqText}」才能正常攻擊並獲得變身攻速與能力加成！</div>`;
     } else {
-        statusBanner = `<div class="p-1.5 px-2 rounded bg-emerald-950/60 border border-emerald-500/50 text-[11px] text-emerald-200 mt-2">✅ 條件與武器皆符合（${wm.icon} ${wm.label}）${isHeroScroll ? '・英雄卷軸 60 分鐘＋經驗 +5%＋防相消' : ''}</div>`;
+        let _scrollNote = isMythicScroll ? '・神話卷軸 30 分鐘（全變身免條件）'
+            : (isHeroScroll ? '・英雄卷軸 30 分鐘（英雄級以下免條件）' : '');
+        statusBanner = `<div class="p-1.5 px-2 rounded bg-emerald-950/60 border border-emerald-500/50 text-[11px] text-emerald-200 mt-2">✅ 條件與武器皆符合（${wm.icon} ${wm.label}）${_scrollNote}${isDefaultChoice ? '・<b class="text-amber-300">目前自動預設</b>' : ''}</div>`;
     }
 
     let actIdleCls = _lrPolyUiState.previewAct === 'idle' ? 'bg-indigo-600 text-white border-indigo-400' : 'bg-slate-800 text-slate-300 border-slate-600';
     let actAtkCls  = _lrPolyUiState.previewAct === 'attack' ? 'bg-rose-600 text-white border-rose-400' : 'bg-slate-800 text-slate-300 border-slate-600';
     let actSkCls   = _lrPolyUiState.previewAct === 'skill' ? 'bg-purple-600 text-white border-purple-400' : 'bg-slate-800 text-slate-300 border-slate-600';
 
-    let canConfirm = !isPreviewOnly && chk.ok;
-    let confirmLabel = isPreviewOnly
-        ? '🦋 預覽模式（請使用變形卷軸或變形戒指變身）'
-        : (chk.ok ? '✨ 確認變身' : (!chk.itemOk ? '🔒 尚未取得對應道具' : (!chk.lvOk ? `🔒 需 Lv.${f.lv}` : '⚠️ 武器類型不符')));
-    let confirmBtnHtml = `<button type="button" id="lr-poly-confirm-btn" onclick="confirmPolySelect('${_lrPolyUiState.uid || ''}','${escN}')" ${canConfirm ? '' : 'disabled'}
-          class="btn flex-1 py-2 font-bold text-sm ${canConfirm ? 'bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white border-amber-400' : 'bg-slate-800 text-slate-400 border-slate-700 cursor-not-allowed'}">
-          ${confirmLabel}
-        </button>`;
+    let confirmBtnHtml;
+    if (isPreviewOnly) {
+        let canSetDefault = chk.ok && !isDefaultChoice;
+        let defLabel = isDefaultChoice
+            ? '✅ 已設為自動變身預設'
+            : (chk.ok ? '📌 設為自動變身預設（不消耗卷軸）' : (!chk.itemOk ? '🔒 尚未取得對應道具' : (!chk.lvOk ? `🔒 需 Lv.${f.lv}` : '⚠️ 武器類型不符')));
+        confirmBtnHtml = `<button type="button" id="lr-poly-confirm-btn" onclick="window.setLastPolyChoice('${escN}')" ${canSetDefault ? '' : 'disabled'}
+              class="btn flex-1 py-2 font-bold text-sm ${canSetDefault ? 'bg-gradient-to-r from-sky-600 to-indigo-600 hover:from-sky-500 hover:to-indigo-500 text-white border-sky-400' : 'bg-slate-800 text-slate-400 border-slate-700 cursor-not-allowed'}">
+              ${defLabel}
+            </button>`;
+    } else {
+        let canConfirm = chk.ok;
+        let confirmLabel = canConfirm ? '✨ 確認變身（並設為自動預設）' : (!chk.itemOk ? '🔒 尚未取得對應道具' : (!chk.lvOk ? `🔒 需 Lv.${f.lv}` : '⚠️ 武器類型不符'));
+        confirmBtnHtml = `<button type="button" id="lr-poly-confirm-btn" onclick="confirmPolySelect('${_lrPolyUiState.uid || ''}','${escN}')" ${canConfirm ? '' : 'disabled'}
+              class="btn flex-1 py-2 font-bold text-sm ${canConfirm ? 'bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white border-amber-400' : 'bg-slate-800 text-slate-400 border-slate-700 cursor-not-allowed'}">
+              ${confirmLabel}
+            </button>`;
+    }
 
     pane.innerHTML = `
       <div class="lr-preview-top">
@@ -1160,10 +1208,11 @@ function _lrRenderPolyPreviewPane() {
 function _lrRenderPolyModalBody() {
     let modal = document.getElementById('poly-modal');
     if (!modal) return;
+    let scrollDef = _lrCurrentScrollDef();
     let all = lrGetAllSelectableMorphs();
     let list = _lrFilterMorphEntries(all);
     if (!_lrPolyUiState.selectedName || !all.some(e => e.f.n === _lrPolyUiState.selectedName)) {
-        let preferred = list.find(e => lrCheckMorphUnlock(e.f, player).ok) || list[0] || all[0];
+        let preferred = list.find(e => lrCheckMorphUnlock(e.f, player, scrollDef).ok) || list[0] || all[0];
         _lrPolyUiState.selectedName = preferred ? preferred.f.n : null;
     }
 
@@ -1171,9 +1220,14 @@ function _lrRenderPolyModalBody() {
     let metaEl = document.getElementById('lr-poly-meta-bar');
     if (metaEl) {
         let accLv = lrMorphAccessLevel(player);
-        let accLabel = accLv >= 3 ? '💍 吉爾塔斯變身戒指（唯一＋支配＋控制全開・防相消）'
-            : accLv >= 2 ? '💍 變身支配戒指（支配＋控制全開・防相消）'
-            : '💍 變形控制戒指（可自由指定常規＆夏納）';
+        let accLabel = (scrollDef && scrollDef.polyMythic)
+            ? '🌟 神話變形卷軸（30分・全變身免條件含唯一級）'
+            : (scrollDef && scrollDef.polyHero)
+                ? '🟣 覺醒的英雄變形卷軸（30分・英雄級以下免條件）'
+                : (accLv >= 3 ? '💍 吉爾塔斯變身戒指（唯一＋支配＋控制全開・防相消）'
+                    : accLv >= 2 ? '💍 變身支配戒指（支配＋控制全開・防相消）'
+                    : accLv >= 1 ? '💍 變形控制戒指（解鎖死騎／克特／黑騎／銀金白金騎士＆夏納）'
+                    : '📜 一般變形權限（Lv.1～50 常規；持有變形控制戒可解鎖稀有變身）');
         let col = lrMorphCollectionStats(player);
         metaEl.innerHTML = `
           <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
@@ -1214,7 +1268,7 @@ function _lrRenderPolyModalBody() {
             gridEl.innerHTML = '<div class="col-span-full text-center text-slate-400 text-xs py-8">此分類下沒有符合條件的變身。</div>';
         } else {
             gridEl.innerHTML = list.map(({ f, color }) => {
-                let chk = lrCheckMorphUnlock(f, player);
+                let chk = lrCheckMorphUnlock(f, player, scrollDef);
                 let ti = lrMorphTierInfo(f, color);
                 let wm = lrMorphWeaponRoleMeta(lrMorphWeaponRole(f), f);
                 let srcInfo = lrMorphPreviewSource(f, player);
@@ -1243,27 +1297,10 @@ function _lrRenderPolyModalBody() {
     _lrRenderPolyPreviewPane();
 }
 
-// 🦋 桌機版與共用快捷「變身圖鑑／預覽」入口：自動尋找背包變形卷軸，無卷軸亦可直接開啟圖鑑預覽
+// 🦋 桌機版與共用「設定變身／變身圖鑑」入口：預設開啟預覽／設為自動預設模式（不消耗卷軸）
 window.openMorphPreviewEntry = function () {
-    let uid = '';
-    try {
-        if (typeof player !== 'undefined' && player && Array.isArray(player.inv)) {
-            const prefIds = ['scroll_poly_hero', 'scroll_poly_b', 'scroll_poly', 'item_poly_scroll'];
-            let it = null;
-            for (const id of prefIds) {
-                it = player.inv.find(x => x && x.id === id && (x.cnt == null || x.cnt > 0));
-                if (it) break;
-            }
-            if (!it && typeof DB !== 'undefined' && DB && DB.items) {
-                it = player.inv.find(x => x && DB.items[x.id] && /變形卷軸|變身卷軸/.test(DB.items[x.id].n || '') && (x.cnt == null || x.cnt > 0));
-            }
-            if (it && it.uid) uid = it.uid;
-        }
-    } catch (e) {}
     if (typeof lrOpenVisualPolySelect === 'function') {
-        lrOpenVisualPolySelect(uid);
-    } else if (uid && typeof openPolySelect === 'function') {
-        openPolySelect(uid);
+        lrOpenVisualPolySelect('');
     }
 };
 
@@ -1271,8 +1308,10 @@ function lrOpenVisualPolySelect(uid) {
     _lrInjectMorphUiCss();
     _lrPolyUiState.uid = uid;
     _lrPolyUiState.previewAct = 'idle';
-    // 若玩家當前已變身為某形態，預設選中它；否則預設開啟「⭐ 特殊・支配・神話」或目前武器對應頁籤
-    if (player && player.poly && player.poly.n) {
+    // 若玩家已有最後變身選擇或當前已變身，預設選中它
+    if (player && player.lastPolyChoice) {
+        _lrPolyUiState.selectedName = player.lastPolyChoice;
+    } else if (player && player.poly && player.poly.n) {
         _lrPolyUiState.selectedName = player.poly.n;
     }
     let modal = document.getElementById('poly-modal');
@@ -1315,7 +1354,7 @@ function lrOpenVisualPolySelect(uid) {
             DB.items[id] = LR_MORPH_NEW_ITEMS[id];
         });
         if (DB.items['acc_117']) {
-            DB.items['acc_117'].d = '嵌著變幻紋路的戒指，讓施術者得以主宰自身形貌的流轉。攜帶在背包即可生效（無需裝備）：使用變形卷軸時開啟天堂R預覽圖選單並解鎖夏納／真夏納（覺醒）。';
+            DB.items['acc_117'].d = '嵌著變幻紋路的戒指，讓施術者得以主宰自身形貌的流轉。裝備或攜帶在背包即可生效：解鎖稀有變身【克特／死亡騎士／黑暗騎士／銀・金・白金騎士／反王肯恩／烈焰的死亡騎士／夏納／真夏納（覺醒）】！';
         }
         if (DB.items['ring_dom_morph']) {
             DB.items['ring_dom_morph'].d = '【神話】蘊含支配之塔空間魔力的頂級神話戒指。AC-3、攻擊速度+12%、全異常抗性+15%、最終全傷害+8%。死神支配套裝部件之一。裝備或攜帶於背包即可擁有高階變身控制＋防相消，並解鎖 5 種【支配】專屬變身！';
@@ -1330,7 +1369,8 @@ function lrOpenVisualPolySelect(uid) {
             '炎魔煉獄變身符': 1,
             '殷海薩的黃金龍印記': 1,
             '闇龍・哈爾巴斯之魂': 1,
-            '覺醒的英雄變形卷軸': 1
+            '覺醒的英雄變形卷軸': 1,
+            '神話變形卷軸': 1
         });
     }
 
@@ -1370,20 +1410,31 @@ function lrOpenVisualPolySelect(uid) {
     ['被侵蝕的瘋狂安塔瑞斯', '被侵蝕的瘋狂法利昂', '被侵蝕的瘋狂林德拜爾', '被侵蝕的瘋狂巴拉卡斯'].forEach(n => {
         addDrop(n, 'item_morph_dragonslayer', 0.15);
         addDrop(n, 'scroll_poly_hero', 15);
+        addDrop(n, 'scroll_poly_mythic', 1.0);
     });
     addDrop('憤怒的炎魔', 'item_morph_balrog', 0.2);
     addDrop('炎魔・煉獄真身(最終)', 'item_morph_balrog', 1.5);
     addDrop('炎魔・煉獄真身(最終)', 'scroll_poly_hero', 25);
+    addDrop('炎魔・煉獄真身(最終)', 'scroll_poly_mythic', 1.5);
     addDrop('狂亂的光龍・奧拉奇里亞', 'item_morph_golddragon', 1.2);
     addDrop('狂亂的光龍・奧拉奇里亞', 'item_morph_dragonslayer', 0.20);
     addDrop('狂亂的光龍・奧拉奇里亞', 'scroll_poly_hero', 25);
+    addDrop('狂亂的光龍・奧拉奇里亞', 'scroll_poly_mythic', 1.5);
     addDrop('毀滅的闇龍・哈爾巴斯', 'item_morph_halphas', 1.2);
     addDrop('毀滅的闇龍・哈爾巴斯', 'item_morph_dragonslayer', 0.20);
     addDrop('毀滅的闇龍・哈爾巴斯', 'scroll_poly_hero', 25);
+    addDrop('毀滅的闇龍・哈爾巴斯', 'scroll_poly_mythic', 1.5);
+    addDrop('吉爾塔斯・滅世真身(最終)', 'scroll_poly_mythic', 2.0);
     if (typeof DOMINANCE_FLOORS !== 'undefined' && Array.isArray(DOMINANCE_FLOORS)) {
         DOMINANCE_FLOORS.forEach(cfg => {
-            if (cfg.bossName) addDrop(cfg.bossName, 'scroll_poly_hero', cfg.isTop ? 25 : 10);
-            if (cfg.awakenName) addDrop(cfg.awakenName, 'scroll_poly_hero', cfg.isTop ? 35 : 18);
+            if (cfg.bossName) {
+                addDrop(cfg.bossName, 'scroll_poly_hero', cfg.isTop ? 25 : 10);
+                if (cfg.isTop) addDrop(cfg.bossName, 'scroll_poly_mythic', 1.2);
+            }
+            if (cfg.awakenName) {
+                addDrop(cfg.awakenName, 'scroll_poly_hero', cfg.isTop ? 35 : 18);
+                addDrop(cfg.awakenName, 'scroll_poly_mythic', cfg.isTop ? 2.0 : 0.6);
+            }
         });
     }
 
@@ -1486,24 +1537,45 @@ function lrOpenVisualPolySelect(uid) {
         if (m) m.classList.add('hidden');
     };
 
+    window.setLastPolyChoice = function (name) {
+        let found = findPolyForm(name);
+        if (!found) return;
+        let chk = lrCheckMorphUnlock(found.form, player);
+        if (!chk.ok) {
+            if (typeof logSys === 'function') logSys(`<span class="text-red-300">${chk.reason || '目前無法設為預設變身。'}</span>`);
+            return;
+        }
+        player.lastPolyChoice = found.form.n;
+        if (typeof logSys === 'function') {
+            logSys(`📌 已將 <span class="${found.color || 'text-amber-200'} font-bold">${found.form.n}</span> 設為自動變身預設。`);
+        }
+        if (typeof saveGame === 'function') { try { saveGame(); } catch (e) {} }
+        _lrRenderPolyModalBody();
+    };
+
     window.confirmPolySelect = function (uid, name) {
         let item = player && Array.isArray(player.inv) ? player.inv.find(i => i && i.uid === uid) : null;
         if (!item) { closePolyModal(); return; }
         let found = findPolyForm(name);
         if (!found) { closePolyModal(); return; }
-        let chk = lrCheckMorphUnlock(found.form, player);
+        let scrollDef = DB.items[item.id] || {};
+        let chk = lrCheckMorphUnlock(found.form, player, scrollDef);
         if (!chk.ok) {
             if (typeof logSys === 'function') logSys(`<span class="text-red-300">${chk.reason || '目前無法使用此變身。'}</span>`);
             return;
         }
-        let scrollDef = DB.items[item.id] || {};
         let st = makePolyState(found.form, found.color);
-        if (scrollDef.polyHero) st._heroScroll = true;
+        if (scrollDef.polyMythic) st._mythicScroll = true;
+        else if (scrollDef.polyHero) st._heroScroll = true;
         player.poly = st;
+        player.lastPolyChoice = found.form.n;
         player.buffs.poly = scrollDef.dur || 1800;
         if (typeof playSelfFx === 'function') playSelfFx('變形術');
         if (typeof logSys === 'function') {
-            logSys(`使用${scrollDef.n || '變形卷軸'}（指定），變身為 <span class="${st.c} font-bold">${st.n}</span>${st._heroScroll ? ' <span class="text-purple-300">(60分・經驗+5%・防相消)</span>' : ''}。`);
+            let _tag = st._mythicScroll
+                ? ' <span class="text-amber-200">(神話・30分)</span>'
+                : (st._heroScroll ? ' <span class="text-purple-300">(英雄・30分)</span>' : ' <span class="text-slate-300">(30分)</span>');
+            logSys(`使用${scrollDef.n || '變形卷軸'}，變身為 <span class="${st.c} font-bold">${st.n}</span>${_tag}（已記為自動變身預設）。`);
         }
         if (typeof consume === 'function') consume(item);
         if (typeof calcStats === 'function') calcStats();

@@ -1008,6 +1008,7 @@ function wireBuffEnders() {
             el.addEventListener('change', function(){
                 if (!el.checked && player.buffs && (player.buffs[pair[1]] || 0) > 0) {
                     player.buffs[pair[1]] = 0;   // 🔧 取消打勾：加速/勇敢/慎重/精靈餅乾/變身/魔法護盾立即失效（變身會在 calcStats 還原原形）
+                    if (pair[1] === 'poly' && typeof state !== 'undefined' && state) state._polyManualCancelUntil = Date.now() + 3000;   // v4.33 手動取消變身防立即重變燒捲冷卻 3 秒
                     if (typeof calcStats === 'function') calcStats();
                     if (typeof renderStatusEffects === 'function') renderStatusEffects();
                     if (typeof updateUI === 'function') updateUI();

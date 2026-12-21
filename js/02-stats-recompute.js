@@ -1702,33 +1702,33 @@ const POLY_TIERS = [
         { n:"巴風特", lv:50, atk:1440/85, atkApm:85, wlk:12, cast:10, stun:5 },
         { n:"賽尼斯", lv:50, atk:16, atkApm:90, wlk:18, cast:600/84, castApm:84, stun:6 },
         { n:"黑長者", lv:50, atk:18, atkApm:80, wlk:16, cast:8, stun:6 },
-        { n:"克特", lv:51, atk:16, wlk:16, cast:9, stun:5 },
-        { n:"死亡騎士", lv:52, atk:1440/85, atkApm:85, wlk:16, cast:10, stun:5 },   // v4.31 對齊實測（勇綠 ≈150 APM）
+        { n:"克特", lv:51, controlOnly:true, atk:16, wlk:16, cast:9, stun:5 },
+        { n:"死亡騎士", lv:52, controlOnly:true, atk:1440/85, atkApm:85, wlk:16, cast:10, stun:5 },   // v4.31 對齊實測（勇綠 ≈150 APM）・v4.33 移入變形控制戒專屬
         { n:"巴列斯", lv:53, atk:1440/88, atkApm:88, wlk:12, cast:10, stun:5 },
         { n:"艾莉絲", lv:55, atk:16, wlk:16, cast:9, stun:5 },
         { n:"炎魔", lv:56, atk:17, wlk:18, cast:9, stun:3 },
         { n:"吸血鬼", lv:56, atk:16, atkApm:90, wlk:24, cast:10, stun:6 },
         { n:"黑暗巡守", lv:57, atk:19, wlk:16, cast:12, stun:5 },
-        { n:"黑暗騎士", lv:58, atk:1440/88.5, atkApm:88.5, wlk:16, cast:15, stun:5 },   // v4.31 對齊實測（勇綠 ≈156.6 APM）
+        { n:"黑暗騎士", lv:58, controlOnly:true, atk:1440/88.5, atkApm:88.5, wlk:16, cast:15, stun:5 },   // v4.31 對齊實測（勇綠 ≈156.6 APM）・v4.33 移入變形控制戒專屬
         { n:"黑暗法師", lv:58, atk:17, wlk:16, cast:9, stun:6 },
         { n:"銀光巡守", lv:59, atk:19, wlk:16, cast:11, stun:5 },
     ]},
     { min:60, max:69, color:"text-yellow-400", forms:[
-        { n:"銀光騎士", lv:60, atk:1440/88.5, atkApm:88.5, wlk:16, cast:15, stun:5 },   // v4.31 同黑騎系對齊實測
+        { n:"銀光騎士", lv:60, controlOnly:true, atk:1440/88.5, atkApm:88.5, wlk:16, cast:15, stun:5 },   // v4.31 同黑騎系對齊實測・v4.33 移入變形控制戒專屬
         { n:"騎士范德", lv:60, atk:16, wlk:16, cast:9, stun:5 },
         { n:"銀光法師", lv:60, atk:17, wlk:16, cast:9, stun:6 },
         { n:"惡魔", lv:61, atk:18, wlk:16, cast:9, stun:4 },
         { n:"黃金巡守", lv:61, apm:{ '弓':80, '十字弓':80, '單手劍':80 }, wlk:16, cast:11, stun:5 },   // 🏹 v3.5.9 用戶指定弓箭間隔 0.75s（APM 80·原 atk:19=0.79）
-        { n:"黃金騎士", lv:62, atk:1440/88.5, atkApm:88.5, wlk:16, cast:15, stun:4 },   // v4.31 同黑騎系對齊實測
+        { n:"黃金騎士", lv:62, controlOnly:true, atk:1440/88.5, atkApm:88.5, wlk:16, cast:15, stun:4 },   // v4.31 同黑騎系對齊實測・v4.33 移入變形控制戒專屬
         { n:"黃金法師", lv:62, atk:17, wlk:16, cast:9, stun:6 },
         { n:"白金巡守", lv:63, apm:{ '弓':82, '十字弓':82, '單手劍':82 }, wlk:16, cast:10, stun:5 },   // 🏹 v3.5.9 用戶指定弓箭間隔 0.73s（APM 82·原 atk:19=0.79）
-        { n:"白金騎士", lv:64, atk:1440/88.5, atkApm:88.5, wlk:16, cast:15, stun:4 },   // v4.31 同黑騎系對齊實測
+        { n:"白金騎士", lv:64, controlOnly:true, atk:1440/88.5, atkApm:88.5, wlk:16, cast:15, stun:4 },   // v4.31 同黑騎系對齊實測・v4.33 移入變形控制戒專屬
         { n:"白金法師", lv:64, atk:17, wlk:16, cast:9, stun:5 },
     ]},
     { min:70, max:9999, color:"text-yellow-400", forms:[
         { n:"死亡", lv:70, atk:18, wlk:24, cast:10, stun:7 },
-        { n:"反王肯恩", lv:75, atk:14.4, atkApm:100, wlk:18, cast:11, stun:6 },
-        { n:"烈焰的死亡騎士", lv:80, apm:{ '單手劍':120,'單手鈍器':103,'雙手鈍器':103,'弓':90,'十字弓':90,'單手矛':111,'雙手矛':111,'魔杖':120,'匕首':131,'雙手劍':103,'雙刀':120,'鋼爪':120,'奇古獸':120,'鎖鏈劍':111,'雙斧':120 }, wlk:16, cast:7, stun:2 },   // 🌑 v3.4.67 逐武器種類 APM 攻速（用戶「變身速度」CSV·6000/APM/100=秒）
+        { n:"反王肯恩", lv:75, controlOnly:true, atk:14.4, atkApm:100, wlk:18, cast:11, stun:6 },   // v4.33 移入變形控制戒專屬
+        { n:"烈焰的死亡騎士", lv:80, controlOnly:true, apm:{ '單手劍':120,'單手鈍器':103,'雙手鈍器':103,'弓':90,'十字弓':90,'單手矛':111,'雙手矛':111,'魔杖':120,'匕首':131,'雙手劍':103,'雙刀':120,'鋼爪':120,'奇古獸':120,'鎖鏈劍':111,'雙斧':120 }, wlk:16, cast:7, stun:2 },   // 🌑 v3.4.67 逐武器種類 APM 攻速・v4.33 移入變形控制戒專屬
         { n:"莉絲安", lv:80, apm:{ '弓':90, '十字弓':90, '單手劍':90 }, wlk:16, cast:7, stun:2 },   // 🏹 v3.5.7 Lv80 遠距離變身（用戶指定·持弓攻速90→0.67s／攻擊施法85→cast7／硬直0.21s→stun2／走90→wlk16 同烈焰死騎慣例；遠距閘只吃弓/十字弓·單手劍僅 apm fallback 鍵）
     ]},
 ];

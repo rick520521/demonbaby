@@ -748,7 +748,23 @@ function tick() {
                 }
                 let delay;
                 if(isPureBossMap) {
-                    delay = 50;                                                 // 🔧 純BOSS房(三龍窟)：BOSS死亡後固定 5 秒(50 tick)才刷新，不受日光術/席琳的世界加速影響（2026-06 用戶調整 3 分鐘→5 秒）
+                    if (typeof isFixedCooldownBossMap === 'function' && isFixedCooldownBossMap(mapState.current)) {
+                        let _cdUntil = (player && player.bossRespawnAt && player.bossRespawnAt[mapState.current]) || 0;
+                        let _cdLeftMs = _cdUntil - Date.now();
+                        if (_cdLeftMs > 0) {
+                            mapState.spawnAt[i] = null;
+                            if (!state._lastBossCdLogAt || (Date.now() - state._lastBossCdLogAt > 60000) || state._lastBossCdLogMap !== mapState.current) {
+                                state._lastBossCdLogAt = Date.now();
+                                state._lastBossCdLogMap = mapState.current;
+                                let _m = Math.floor(_cdLeftMs / 60000), _s = Math.floor((_cdLeftMs % 60000) / 1000);
+                                logSys(`<span class="text-amber-300">⏳ 此處首領重生冷卻中，剩餘 ${_m} 分 ${_s} 秒。</span>`);
+                            }
+                            continue;
+                        }
+                        delay = 10; // 冷卻結束後立即於 1 秒內現身
+                    } else {
+                        delay = 50; // 有鑰匙／入場道具之固定 BOSS 房維持 5 秒
+                    }
                 } else if(KING_ROOMS[mapState.current]) {
                     delay = 50;                                                 // 🔧 軍王之室：固定 5 秒復活，不受日光術/席琳的世界加速影響
                 } else if(typeof DRAGON_RAID_LAIRS !== 'undefined' && DRAGON_RAID_LAIRS[mapState.current]) {
@@ -1035,6 +1051,15 @@ const KING_ROOMS = {
     tikal_altar:        { dual: true, bosses: ['tikal_boss_m', 'tikal_boss_f'], key: 'item_tikal_altar_key', name: '提卡爾 庫庫爾坎祭壇' }
 };
 const PURE_BOSS_MAPS = ['antaras_lair', 'fafurion_lair', 'valakas_lair', 'king_baranka_room', 'law_king_room', 'necro_king_room', 'assassin_king_room', 'thebes_temple', 'tikal_altar', 'cursed_dark_elf_sanctuary', 'collapsed_elder_council_hall', 'rasta_giltas_throne'];   // 🌑 v3.3.33→v4.7 受詛咒的黑暗妖精聖地／崩壞的長老會議廳／沉默的拉斯塔巴德・吉爾塔斯王座＝純 1v1 BOSS 房（只生中央·死後5秒重生·由長老會議廳NPC進入）
+// ⏳ v4.33 固定點 BOSS 30 分鐘重生冷卻（僅限無鑰匙／無入場道具的純 BOSS 房，如三龍窟；有鑰匙軍王／祭壇／聖地／崩壞廳與每日 1 次的吉爾塔斯王座維持原制）
+const FIXED_BOSS_COOLDOWN_MS = 30 * 60 * 1000;
+function isFixedCooldownBossMap(mapKey) {
+    if (!mapKey || !PURE_BOSS_MAPS.includes(mapKey)) return false;
+    if (typeof KING_ROOMS !== 'undefined' && KING_ROOMS[mapKey]) return false;
+    if (typeof SANCT_RESPAWN_COST !== 'undefined' && SANCT_RESPAWN_COST[mapKey]) return false;
+    if (mapKey === 'rasta_giltas_throne') return false;
+    return true;
+}
 // 🌑 v3.4.18 聖地/崩壞廳 BOSS「復活收費」：擊敗頭目後每次復活扣 1 入場道具（首次生成免費·入場費已付於 sanctuaryEnter）；沒道具→傳送出去。map→入場道具 id。
 const SANCT_RESPAWN_COST = { cursed_dark_elf_sanctuary: 'item_dk_book', collapsed_elder_council_hall: 'item_giltas_seal' };
 //   回傳 true=已扣道具可生成、false=沒道具已強制傳送出去(呼叫端勿再 spawn)。首次生成免費由呼叫端 mapState._sanctBossSpawned 旗標把關(sanctuaryEnter 進場時重置為 false·此旗標隨 mapState 入存檔→save/load 不可刷)。
@@ -2111,7 +2136,10 @@ function spawnMob(idx) {
         if (_ab.length >= 2) _elderBossOk = false;
         else if (_ab.length === 1) _elderBossOk = (Date.now() - (_ab[0]._bornMs || Date.now())) >= 180000;
     }
-    let _normalBossChance = Math.max(0.01, Math.min(1, (((player && player.d && player.d.bossEncounterPct) || 1) / 100)));
+    // v4.33 全面調低野生／地監 BOSS 基礎遭遇率至 0.1%（bossEncounterPct 改為等比倍率，例如山羊惡魔雙足 3 → ×3 ＝ 0.3%）
+    let _baseBossChance = 0.001;
+    let _bossPctMult = (player && player.d && player.d.bossEncounterPct > 0) ? player.d.bossEncounterPct : 1;
+    let _normalBossChance = Math.max(0.0001, Math.min(1, _baseBossChance * _bossPctMult));
     if (typeof domBossSpawnChance === 'function') {
         let _domBc = domBossSpawnChance(mapState.current);
         if (_domBc != null) _normalBossChance = Math.max(_normalBossChance, _domBc);
@@ -2132,7 +2160,7 @@ function spawnMob(idx) {
     let _balrogAlive = (mapState.current === 'balrog_throne') && mapState.mobs.some(m => m && m.balrogPhase > 0 && !m._dead);
     // 🌑 v4.2 吉爾塔斯王座：場上若已有任意階段吉爾塔斯（1/2階）存活，不再重複出新吉爾塔斯
     let _giltasAlive = (mapState.current === 'rasta_giltas_throne') && mapState.mobs.some(m => m && m.giltasPhase > 0 && !m._dead);
-    let wantBoss = !_balrogAlive && !_giltasAlive && !npcClanBattle && !wcMassTauntBattle && (allowMultiBoss || !bossInBattle) && bossPool.length > 0 && (!_elderRoom || _elderBossOk) && (mapState.forceBoss || (siegeArea ? (!mapState.suppressSiegeBoss && Math.random() < 0.10) : (_elderRoom ? Math.random() < 0.05 : Math.random() < _normalBossChance)));
+    let wantBoss = !_balrogAlive && !_giltasAlive && !npcClanBattle && !wcMassTauntBattle && (allowMultiBoss || !bossInBattle) && bossPool.length > 0 && (!_elderRoom || _elderBossOk) && (mapState.forceBoss || (siegeArea ? (!mapState.suppressSiegeBoss && Math.random() < 0.10) : (_elderRoom ? Math.random() < 0.008 : Math.random() < _normalBossChance)));
     if(mapState.forceBoss) mapState.forceBoss = false;   // 強制旗標只作用於下一次生怪
     if(wantBoss) {
         // 🔧 同名BOSS限制：場上已有同名BOSS時不再抽到該名→需地圖池有 2 種以上「不同名」BOSS 才可能同時出現多隻；若無不同名可出則退回一般怪
@@ -2221,28 +2249,28 @@ function spawnMob(idx) {
         if (Math.random() < _trkRate) mobId = player.tracking.mob;
     }
     // 🔧 卡瑞（BOSS）：身上「同時」攜帶 飛龍的爪子/蜥蜴的角/水晶球/妖魔戰士護身符 時，
-    //    於龍之谷地監6樓 1% 機率出現（場上無其他 BOSS 時才出現，且同時最多一隻）
+    //    於龍之谷地監6樓 20% 機率出現（v4.33 觸發條件豁免低機率；場上無其他 BOSS 時才出現，且同時最多一隻）
     if (mapState.current === 'zone_31'
         && !bossInBattle
         && !mapState.mobs.some(m => m && m.n === '卡瑞')
         && ['item_dragon_claw', 'item_lizard_horn', 'item_crystal_ball', 'item_orc_amulet'].every(q => player.inv.some(i => i.id === q && i.cnt > 0))
-        && Math.random() < 0.01) {
+        && Math.random() < 0.20) {
         mobId = 'kari';
     }
-    // 🔥 50級試煉：大洞穴隱遁者村莊地區 1% 出現「魔族暗殺團」（妖精 stage2 收集密封情報書／法師 stage1 收集間諜報告書）
+    // 🔥 50級試煉：大洞穴隱遁者村莊地區 20% 出現「魔族暗殺團」（v4.33 觸發條件豁免低機率）
     if (mapState.current === 'hidden_cave' && !mapState.mobs.some(m => m && m.n === '魔族暗殺團')
         && ((player.cls === 'elf' && player.trialStage === 2 && !player.inv.some(i => i.id === 'item_sealed_intel'))
             || (player.cls === 'mage' && player.trialStage === 1 && !player.inv.some(i => i.id === 'item_spy_report')))
-        && Math.random() < 0.01) {
+        && Math.random() < 0.20) {
         mobId = 'demon_assassin';
     }
-    // 🐉 林德拜爾（BOSS）：身上持有任意「幼龍蛋」（頑皮／淘氣）於任一野外地圖時，1% 機率改為刷出林德拜爾
-    //    （場上無其他 BOSS 時才出現、同時最多一隻；蛋全數賣出或存入倉庫即不再遭遇）
+    // 🐉 林德拜爾（BOSS）：身上持有任意「幼龍蛋」（頑皮／淘氣）於任一野外地圖時，20% 機率改為刷出林德拜爾
+    //    （v4.33 觸發條件豁免低機率；場上無其他 BOSS 時才出現、同時最多一隻；蛋全數賣出或存入倉庫即不再遭遇）
     if (!bossInBattle
         && MAP_CATEGORIES.wild.some(m => m.v === mapState.current)
         && !mapState.mobs.some(m => m && m.n === '林德拜爾')
         && player.inv.some(i => (i.id === 'item_dragon_egg' || i.id === 'item_dragon_egg2') && i.cnt > 0)
-        && Math.random() < 0.01) {
+        && Math.random() < 0.20) {
         mobId = 'lindvior';
     }
     let _actualPlayerEncounter = mapState._trollSpawn && DB.mobs[mobId] && DB.mobs[mobId].trollPlayer;

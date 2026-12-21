@@ -1734,6 +1734,12 @@ function changeMap(force) {
         if (KING_ROOMS[mapState.current] && KING_ROOMS[mapState.current].dual) {
             KING_ROOMS[mapState.current].bosses.forEach((bid, k) => spawnMob(k));
             mapState.spawnAt = [null, null, null, null, null];
+        } else if (typeof isFixedCooldownBossMap === 'function' && isFixedCooldownBossMap(mapState.current) && player.bossRespawnAt && player.bossRespawnAt[mapState.current] > Date.now()) {
+            let _remMs = player.bossRespawnAt[mapState.current] - Date.now();
+            let _rm = Math.floor(_remMs / 60000), _rs = Math.floor((_remMs % 60000) / 1000);
+            state._lastBossCdLogAt = Date.now();
+            state._lastBossCdLogMap = mapState.current;
+            logSys(`<span class="text-amber-300">⏳ 此處首領重生冷卻中，剩餘 ${_rm} 分 ${_rs} 秒。</span>`);
         }
         renderMobs();
     }

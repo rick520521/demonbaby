@@ -1368,10 +1368,72 @@ function autoActions() {
         if (cfg.b === 'haste' && player._equipHaste) return;   // 裝備常駐加速（伊娃之盾）：不重複喝加速藥水
         if (document.getElementById(cfg.id).checked && (player.buffs[cfg.b] || 0) <= 0) {
             if(cfg.req && !cfg.req.split(',').includes(player.cls)) return;   // 🎮 支援逗號多職業（勇敢藥水 knight,dragon）
-            let item = (cfg.b === 'poly' && player.poly && player.poly._heroScroll)
-                ? (player.inv.find(i => i.id === 'scroll_poly_hero') || player.inv.find(i => i.id === cfg.pot))
-                : player.inv.find(i => i.id === cfg.pot);
-            if (!item && cfg.b === 'poly') item = player.inv.find(i => i.id === 'scroll_poly_hero');
+            if (cfg.b === 'poly') {
+                // v4.33 變身固定選擇＋防燒錢／防誤觸：
+                if ((state._polyManualCancelUntil || 0) > Date.now()) return;
+                if (player._setPoly) return;
+                let _choiceName = player.lastPolyChoice || (player.poly && player.poly.n) || '';
+                if (!_choiceName) {
+                    let _nowMs = Date.now();
+                    if (!state._lastPolyWarnAt || _nowMs - state._lastPolyWarnAt > 60000) {
+                        state._lastPolyWarnAt = _nowMs;
+                        logSys('<span class="text-amber-300">⚠️ 尚未設定預設變身，自動變身已暫停。請先點「設定變身」或手動使用變形卷軸。</span>');
+                    }
+                    return;
+                }
+                let _pf = (typeof findPolyForm === 'function') ? findPolyForm(_choiceName) : null;
+                if (!_pf || !_pf.form) return;
+                if (typeof polyFormMatchesEquippedWeapon === 'function' && !polyFormMatchesEquippedWeapon(_pf.form)) {
+                    let _nowMs = Date.now();
+                    if (!state._lastPolyWarnAt || _nowMs - state._lastPolyWarnAt > 60000) {
+                        state._lastPolyWarnAt = _nowMs;
+                        logSys(`<span class="text-amber-300">⚠️ 當前武器與預設變身「${_choiceName}」不相容，自動變身已暫停（未消耗卷軸／金幣）。</span>`);
+                    }
+                    return;
+                }
+                let _chkNormal = (typeof lrCheckMorphUnlock === 'function') ? lrCheckMorphUnlock(_pf.form, player, DB.items.scroll_poly) : { ok: true };
+                let _chkHero   = (typeof lrCheckMorphUnlock === 'function') ? lrCheckMorphUnlock(_pf.form, player, DB.items.scroll_poly_hero) : { ok: true };
+                let _item = null;
+                if (!_chkNormal.itemOk || !_chkNormal.lvOk) {
+                    if (_chkHero.itemOk && _chkHero.lvOk) {
+                        _item = player.inv.find(i => i.id === 'scroll_poly_hero') || player.inv.find(i => i.id === 'scroll_poly_mythic');
+                    } else {
+                        _item = player.inv.find(i => i.id === 'scroll_poly_mythic');
+                    }
+                    if (!_item) {
+                        let _nowMs = Date.now();
+                        if (!state._lastPolyWarnAt || _nowMs - state._lastPolyWarnAt > 60000) {
+                            state._lastPolyWarnAt = _nowMs;
+                            let _need = (_chkHero.itemOk && _chkHero.lvOk) ? '【覺醒的英雄變形卷軸】或對應戒指' : '【神話變形卷軸】或對應戒指／信物';
+                            logSys(`<span class="text-amber-300">⚠️ 預設變身「${_choiceName}」需要${_need}，已暫停自動變身（不自動購買高價卷軸）。</span>`);
+                        }
+                        return;
+                    }
+                    useItem(_item.uid, true);
+                    return;
+                }
+                // 一般卷軸已足夠條件：優先使用背包既有卷軸（若先前用英雄卷軸且已耗盡，自動退回普通 scroll_poly）
+                if (player.poly && player.poly._mythicScroll) {
+                    _item = player.inv.find(i => i.id === 'scroll_poly_mythic') || player.inv.find(i => i.id === 'scroll_poly_hero') || player.inv.find(i => i.id === cfg.pot);
+                } else if (player.poly && player.poly._heroScroll) {
+                    _item = player.inv.find(i => i.id === 'scroll_poly_hero') || player.inv.find(i => i.id === cfg.pot);
+                } else {
+                    _item = player.inv.find(i => i.id === cfg.pot);
+                }
+                if (_item) {
+                    useItem(_item.uid, true);
+                } else {
+                    let price = shopPrice(DB.items[cfg.pot].p);
+                    if (player.gold >= price) {
+                        player.gold -= price;
+                        gainItem(cfg.pot, 1, true, true);
+                        let _newIt = player.inv.find(i => i.id === cfg.pot);
+                        if (_newIt) useItem(_newIt.uid, true);
+                    }
+                }
+                return;
+            }
+            let item = player.inv.find(i => i.id === cfg.pot);
             if(item) {
                  useItem(item.uid, true);
             } else {   // 🧪 v3.3.15 自動使用＝自動購買合併：勾選使用且缺貨→自動買一瓶再用（不再需要獨立「自動購買」勾選；魔法屏障卷軸亦同）

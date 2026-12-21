@@ -274,11 +274,11 @@ function cpTeleportBlocked(mapKey) {
 }
 
 function cpBossSpawnChance(mapKey) {
-  if (mapKey === 'sandworm_lair') return 0.22;
-  if (mapKey === 'zeros_lair') return 0.22;
-  if (mapKey === 'dark_dragon_1f') return 0.11;
-  if (mapKey === 'dark_dragon_2f') return 0.12;
-  if (mapKey === 'rasta_silent_hall') return 0.14;
+  if (mapKey === 'sandworm_lair') return 0.02;
+  if (mapKey === 'zeros_lair') return 0.02;
+  if (mapKey === 'dark_dragon_1f') return 0.01;
+  if (mapKey === 'dark_dragon_2f') return 0.015;
+  if (mapKey === 'rasta_silent_hall') return 0.02;
   if (mapKey === 'rasta_giltas_throne') return 1.0;   // 🌑 v4.7 純 1v1 BOSS 房：必出吉爾塔斯一階
   return null;
 }

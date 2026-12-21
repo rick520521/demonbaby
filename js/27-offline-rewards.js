@@ -904,7 +904,12 @@
         elapsedMs = Math.max(0, Math.floor(_offlineFinite(elapsedMs, 0)));
         if (!pool.length || !proofs.length || !normalKills || !elapsedMs) return result;
 
-        let chance = map === 'elder_room' ? 0.05 : 0.01;
+        let chance = 0.001;
+        if (map === 'elder_room') chance = 0.008;
+        else if (typeof domBossSpawnChance === 'function' && domBossSpawnChance(map) != null) chance = Math.max(chance, domBossSpawnChance(map));
+        else if (typeof utBossSpawnChance === 'function' && utBossSpawnChance(map) != null) chance = Math.max(chance, utBossSpawnChance(map));
+        else if (typeof cpBossSpawnChance === 'function' && cpBossSpawnChance(map) != null) chance = Math.max(chance, cpBossSpawnChance(map));
+        else if (typeof aqwkBossSpawnChance === 'function' && aqwkBossSpawnChance(map) != null) chance = Math.max(chance, aqwkBossSpawnChance(map));
         let encounters = _offlineBinomial(normalKills, chance);
         if (!encounters) return result;
         let split = _offlineSplitUniform(pool, encounters);
@@ -1130,6 +1135,10 @@
         let proofs = _offlineBossProfiles(profile.bosses).filter(row => pool.includes(row.n));
         if (!pool.length || pool.some(name => !proofs.some(row => row.n === name))) return result;
         let cycleMs = _offlineClamp(profile.bossCycleMs || (5000 + Math.max.apply(null, proofs.map(row => row.avgKillMs))), TICK_MS, OFFLINE_MAX_MS);
+        if (typeof isFixedCooldownBossMap === 'function' && isFixedCooldownBossMap(profile.map)) {
+            let _fixedCd = (typeof FIXED_BOSS_COOLDOWN_MS === 'number') ? FIXED_BOSS_COOLDOWN_MS : 1800000;
+            cycleMs = Math.max(cycleMs, _fixedCd);
+        }
         let costId = _offlineBossRoomCostId(profile.map);
         let availableEntries = costId ? _offlineInventoryCount(costId) : -1;
         let nativePlanner = typeof window !== 'undefined' ? window.idleLineageNativeOffline : null;

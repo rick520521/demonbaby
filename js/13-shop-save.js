@@ -2739,6 +2739,8 @@ function loadGame() {
         if(player.buffs && player.buffs.haste >= 999999) player.buffs.haste = 0;   // 修復舊版伊娃之盾殘留的永久加速（改由 _equipHaste 旗標處理）
         if(player.reviveScrollCd === undefined) player.reviveScrollCd = 0;
         if(player.magicShieldCd === undefined) player.magicShieldCd = 0;   // 相容舊存檔：魔法屏障抵擋後冷卻
+        if (!player.lastPolyChoice && player.poly && player.poly.n) player.lastPolyChoice = player.poly.n;   // v4.33 舊存檔自動回填最後變身選擇
+        if (!player.bossRespawnAt || typeof player.bossRespawnAt !== 'object') player.bossRespawnAt = {};   // v4.33 固定點 BOSS 30 分鐘冷卻時間戳
         // 修復舊版「召喚死亡後 buff 未清除」卡關：載入時若目前沒有召喚物，清除殘留的召喚 buff，
         // 讓自動施放能立即重新召喚（不必等死亡復活或 buff 自然倒數）。
         if(player.charmed === undefined) player.charmed = null;   // 相容舊存檔：迷魅獨立槽位

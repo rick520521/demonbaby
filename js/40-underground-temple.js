@@ -234,10 +234,10 @@ function utTeleportBlocked(mapKey) {
 }
 
 function utBossSpawnChance(mapKey) {
-  if (mapKey === 'ut_outer') return 0.09;
-  if (mapKey === 'ut_inner') return 0.11;
-  if (mapKey === 'balrog_fort') return 0.10;
-  if (mapKey === 'balrog_throne') return 0.20;
+  if (mapKey === 'ut_outer') return 0.01;
+  if (mapKey === 'ut_inner') return 0.015;
+  if (mapKey === 'balrog_fort') return 0.015;
+  if (mapKey === 'balrog_throne') return 0.03;
   return null;
 }
 

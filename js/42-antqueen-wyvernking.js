@@ -425,7 +425,7 @@ function aqwkOnMapChanged(prevMap, nextMap) {
 }
 
 function aqwkBossSpawnChance(mapKey) {
-  if (mapKey === 'dragon_valley') return 0.12;   // 龍之谷提升 BOSS 遭遇節奏，方便連續討伐飛龍喚醒巨大飛龍王
+  if (mapKey === 'dragon_valley') return 0.10;   // v4.33 龍之谷保留 10% 遭遇率，方便連續討伐飛龍喚醒巨大飛龍王
   return null;
 }
 
