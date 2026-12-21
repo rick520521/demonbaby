@@ -931,8 +931,8 @@ d.mr += (baseMr + bonusMr);
     if(p.buffs.sk_fencer_espada > 0) { spdMult *= (1/1.08); d.meleeDmgPct += 12; d.dr += 5; }   // ⚔️ 劍士艾斯帕達領域：近戰傷害+12%、攻速+8%、DR+5
     if(p.buffs.elfcookie > 0 || (_mercPots && p.cls === 'elf')) spdMult *= (1/1.15); // 精靈餅乾：攻速+15%（v4.31 對齊巴哈經典妖精二段倍率 ×1.15）；妖精傭兵常駐
     if(p.buffs.sk_dark_walkhaste > 0) spdMult *= (1/1.25); // 🔧 行走加速：攻速+25%（全職業平衡：原+15%→+25%，改善非劇毒黑妖出手節奏）
-    if(p.buffs.sk_elf_winddash > 0) { spdMult *= (1/1.15); d.er += 15; }   // 🌪️ 風之疾走（風妖平衡）：攻速+15%、ER+15
-    if(p.buffs.sk_elf_stormshot > 0) { spdMult *= (1/1.20); d.rangedCrit += 10; d.rangedCritDmg += 50; }   // 🌪️ 暴風神射（風妖平衡）：遠距攻速+20%、遠爆率+10%、遠爆傷+50%
+    if(p.buffs.sk_elf_winddash > 0) { d.er += 15; }   // 🌪️ v4.32 風之疾走：ER+15、移速+33%（移除連乘攻速+15%以拉平四屬妖精差距）
+    if(p.buffs.sk_elf_stormshot > 0) { d.rangedCrit += 22; d.rangedCritDmg += 50; }   // 🌪️ v4.32 暴風神射：移除攻速+20%→改遠爆+22%、遠爆傷+50%
     if(p.buffs.sk_elf_blazewpn > 0) { d.meleeCrit += 12; d.meleeCritDmg += 30; }   // 🔥 烈炎武器（火妖平衡）：近爆率+12%、近爆傷+30%
     { let _clvW = p.eq.wpn ? DB.items[p.eq.wpn.id] : null; let _clvOn = !p.classicMode && ((p.statuses && p.statuses.cleave > 0) || (p.mastery === 'k_cleave' && _clvW && _clvW.eff === 'cleave')); if(_clvOn) { spdMult *= (p.mastery === 'k_cleave' ? (1/1.5) : (1/1.2)); if (p.mastery === 'k_cleave') { d.meleeDmgPct += 35; d.extraHit += 18; } } }   // 切割：攻速+20%（🏅 切割精通：+50%、近傷+35%、額外命中+18）
     if (typeof player !== 'undefined' && p === player && !p._allyName && (p._crushFuryUntil || 0) > state.ticks) spdMult *= (1/1.2);   // 🔨 v3.6.47 重裝戰士的粉碎鎚：即死觸發攻速+20%（8秒·js/04 授予·js/03 到期重算·經典亦生效比照即死本體；傭兵版走 _crushFuryTicks 於 js/06 攻擊間隔）
@@ -1121,7 +1121,7 @@ d.mr += (baseMr + bonusMr);
     // 🧝 精靈精通（精靈王共鳴光環）：召喚強力精靈（精靈王）在場時給予對應屬性共鳴
     if (p.cls === 'elf' && p.mastery === 'e_spirit' && p.buffs.sk_elf_summon2 > 0 && p.elfEle) {
         if (p.elfEle === 'fire') { d.meleeDmgPct += 20; }
-        else if (p.elfEle === 'wind') { d.rangedDmgPct += 20; spdMult *= (1/1.10); }
+        else if (p.elfEle === 'wind') { d.rangedDmgPct += 20; spdMult *= (1/1.05); d.rangedCrit += 5; }   // v4.32 風妖攻速+10%→攻速+5%+遠爆+5%
         else if (p.elfEle === 'water') { d.magicDmg += 8; d.mpR += 10; d.meleeDmgPct += 15; d.rangedDmgPct += 15; }
         else if (p.elfEle === 'earth') { d.meleeDmgPct += 15; d.rangedDmgPct += 15; d.ac -= 10; }
     }
@@ -1171,7 +1171,7 @@ d.mr += (baseMr + bonusMr);
         if(p.buffs.sk_dragon_awaken_lindvior > 0){ _awakenOn = true; }                                          // 林德拜爾：風抗由 buff 迴圈套用、ER+攻速見 lrApplyPassiveStats、移速+15%見 playerMoveDelayMultiplier
         if(_awakenOn) { spdMult *= (p.mastery === 'k_awaken' ? (1/1.5) : (1/1.2)); d.extraHit += 12; d.meleeDmgPct += (p.mastery === 'k_awaken' ? 35 : 20); }   // 覺醒：攻速+20%(覺醒精+50%)、額外命中+12、近傷+20%(覺醒精+35%)
     }
-    if(p.buffs.sk_dragon_bloodlust > 0) spdMult *= (1/1.15);   // 🐉 血之渴望：攻速+15%（速度×1.15；與加速/覺醒/變身相乘疊加）
+    if(p.buffs.sk_dragon_bloodlust > 0 && !(p.buffs.brave > 0 || (_mercPots && p.cls === 'dragon'))) spdMult *= (1/1.33);   // 🐉 v4.32 血之渴望：與勇水互斥二段加速（×1.33）
     // 🌟 v3.0.100 玩家攻擊也吃「傭兵提供的幻覺攻擊光環」(化身+10/歐吉+4傷+4命/巫妖+2魔傷)：玩家自身幻覺已由上方 buff 迴圈套入 d·此處只補「傭兵來源」(teamIlluAura(p) 已排除玩家自身避免雙算)·限玩家(_recomputingAlly=false·傭兵走 alliesTick 注入)。傭兵化身狀態變動時由 allyMaintainBuffs 觸發 calcStats 刷新此段。
     if (!_recomputingAlly && typeof teamIlluAura === 'function') { let _mia = teamIlluAura(p); if (_mia) { d.extraDmg += _mia.ed; d.extraHit += _mia.eh; d.magicDmg += _mia.md; d.meleeDmg += (_mia.mel || 0); } }   // 🔥 v3.8.3 mel＝舞躍之火團隊光環（近距離傷害·自身持有時已由上方 buff 迴圈算入·此處只補其他隊員來源）
     if (!_recomputingAlly && typeof teamGuardDrBonus === 'function') d.dr += teamGuardDrBonus(p);   // 🛡️ 守護 5/5：全隊傷害減免 +6（自身持有已在上方 d.dr += 6）
@@ -1323,6 +1323,7 @@ d.mr += (baseMr + bonusMr);
         let _gwm = cpGiltasWaterAtkSpdMult(p);
         if (_gwm > 0 && _gwm < 1) d.aspd = d.aspd / _gwm;   // ❄️ v4.22 深淵極凍寒潮：我方攻速 -18%
     }
+    d.aspd = Math.max(0.25, d.aspd);   // v4.32 攻擊速度硬上限：240 APM（最小攻擊間隔 0.25 秒）
     if (typeof cpGiltasEarthDebuffActive === 'function' && cpGiltasEarthDebuffActive(p)) {
         d.ac = (d.ac || 0) + 15;                            // ⛰️ v4.22 異界崩裂岩陣：AC 弱化 +15
         d.dr = Math.max(0, Math.floor((d.dr || 0) * 0.80)); // ⛰️ v4.22 異界崩裂岩陣：減傷 -20%
@@ -1370,7 +1371,7 @@ d.mr += (baseMr + bonusMr);
     d.aspdOff = 0;
     if (p.eq && p.eq.offwpn && typeof atkSpdApm === 'function') {
         let _mApm = atkSpdApm(p), _oApm = atkSpdApm(p, p.eq.offwpn.id);
-        if (_mApm > 0 && _oApm > 0) d.aspdOff = d.aspd * (_mApm / _oApm);
+        if (_mApm > 0 && _oApm > 0) d.aspdOff = Math.max(0.25, d.aspd * (_mApm / _oApm));   // v4.32 副手同步套用 240 APM 硬上限
     }
     // ⚡ v4.5 極速超頻（方案一・二段混合制）：主手與副手各自保留完整溢出超頻快照（僅衍生欄位、不入存檔）
     if (typeof computeAspdOverclock === 'function') {
@@ -1844,7 +1845,7 @@ function playerMoveDelayMultiplier() {
     if (p._setPlunder2 && !(p.classicMode || (typeof player !== 'undefined' && player && player.classicMode))) mult *= (1/1.10);   // 💰 掠奪 2/5：移動速度 +10%
     let equipPct = !p._allyName && !_recomputingAlly && p.d && p.d.moveSpeedPct ? Math.max(-95, p.d.moveSpeedPct) : 0;
     if (equipPct) mult *= 1 / (1 + equipPct / 100);            // 裝備移動速度
-    return Math.max(0.001, mult);
+    return Math.max(0.40, mult);   // v4.32 行走速度硬上限：250%（100 / 0.40）
 }
 function playerEffectiveMoveSpeedPct() {
     return Math.round(100 / playerMoveDelayMultiplier());
