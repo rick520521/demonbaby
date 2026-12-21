@@ -1675,11 +1675,17 @@
     host.innerHTML = html;
   }
 
+  function scrollWikiTop() {
+    window.scrollTo(0, 0);
+    const host = document.getElementById('wiki-content');
+    if (host) host.scrollTop = 0;
+  }
+
   window.WikiApp = {
     go(id) {
       S.page = NAV_ITEMS.some(x => x.id === id) ? id : 'home';
       if (location.hash !== '#' + S.page) { try { history.replaceState(null, '', '#' + S.page); } catch (e) {} }
-      window.scrollTo(0, 0);
+      scrollWikiTop();
       render();
     },
     set(key, val, resetPage) {
@@ -1697,7 +1703,7 @@
     },
     clearAdv() { S.advClasses.clear(); S.advAttrs.clear(); S.advRelicOnly = false; S.itPage = 1; render(); },
     toggleMobBoss() { S.mobBossOnly = !S.mobBossOnly; S.mobPage = 1; render(); },
-    page(field, delta) { S[field] = Math.max(1, (S[field] || 1) + delta); window.scrollTo(0, 0); render(); },
+    page(field, delta) { S[field] = Math.max(1, (S[field] || 1) + delta); scrollWikiTop(); render(); },
     sortDrop(col) {
       if (S.dropSort === col) S.dropDir *= -1;
       else { S.dropSort = col; S.dropDir = col === 'rank' ? -1 : 1; }

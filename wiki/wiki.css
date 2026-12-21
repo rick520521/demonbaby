@@ -362,14 +362,46 @@ table.w-table tr:hover td { background: rgba(59,130,246,0.06); }
   margin-top: 16px; font-size: 13px; color: var(--text-dim);
 }
 
-/* 手機底部導覽列與頂部返回遊戲按鈕 */
+/* 手機底部導覽列與頂部返回遊戲按鈕（iOS 動態島／瀏海安全區：改用 100dvh 固定殼層＋內層捲動） */
 .wiki-mob-nav { display: none; }
 .wiki-mob-back { display: none; }
 @media (max-width: 860px) {
+  html, body {
+    height: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+  .wiki-shell {
+    flex-direction: column;
+    height: 100%;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
   .wiki-sidebar { display: none; }
-  .wiki-header { padding: 10px 12px; flex-wrap: wrap; gap: 8px; }
-  .wiki-header-left { flex: 1 1 auto; min-width: 0; }
-  .wiki-page-title { font-size: 16px; }
+  .wiki-main {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .wiki-header {
+    position: relative;
+    top: auto;
+    z-index: 25;
+    flex: 0 0 auto;
+    padding: calc(10px + env(safe-area-inset-top, 0px)) calc(12px + env(safe-area-inset-right, 0px)) 10px calc(12px + env(safe-area-inset-left, 0px));
+    flex-wrap: wrap;
+    gap: 8px;
+    background: rgba(11, 17, 32, 0.98);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+  .wiki-header-left { flex: 1 1 auto; min-width: 0; overflow: hidden; }
+  .wiki-page-title { font-size: 16px; overflow: hidden; text-overflow: ellipsis; }
+  .wiki-page-badge { flex-shrink: 0; max-width: 45vw; overflow: hidden; text-overflow: ellipsis; }
   .wiki-mob-back {
     display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto;
     padding: 6px 10px; border-radius: 8px;
@@ -377,14 +409,25 @@ table.w-table tr:hover td { background: rgba(59,130,246,0.06); }
     color: #93c5fd; font-size: 12px; font-weight: 800; white-space: nowrap;
   }
   .wiki-mob-back:hover { background: rgba(59,130,246,0.3); text-decoration: none; color: #fff; }
-  .wiki-search-wrap { width: 100%; }
-  .wiki-content { padding: 14px 12px 84px; }
+  .wiki-search-wrap { width: 100%; flex: 0 0 100%; }
+  .wiki-search-input { font-size: 16px; padding: 8px 30px 8px 34px; }
+  .wiki-content {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+    padding: 14px calc(12px + env(safe-area-inset-right, 0px)) 24px calc(12px + env(safe-area-inset-left, 0px));
+  }
   .wiki-mob-nav {
     display: flex;
-    position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
-    background: rgba(14, 22, 40, 0.97);
+    position: relative;
+    left: auto; right: auto; bottom: auto;
+    flex: 0 0 auto;
+    z-index: 30;
+    background: rgba(14, 22, 40, 0.98);
     border-top: 1px solid var(--border);
-    padding: 5px 6px calc(6px + env(safe-area-inset-bottom, 0px));
+    padding: 5px calc(6px + env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) calc(6px + env(safe-area-inset-left, 0px));
     overflow-x: auto; gap: 4px;
     -webkit-overflow-scrolling: touch;
   }
@@ -400,4 +443,7 @@ table.w-table tr:hover td { background: rgba(59,130,246,0.06); }
     background: var(--accent-soft); border-color: rgba(59,130,246,0.45); color: #93c5fd;
   }
   .wiki-mob-btn .m-ico { font-size: 16px; line-height: 1; }
+}
+@media (max-width: 480px) {
+  .wiki-page-badge { display: none !important; }
 }
