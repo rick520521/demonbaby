@@ -396,11 +396,8 @@ function rsGetStoneTags(stoneInstOrId) {
 }
 
 function rsFormatTagBadgesHtml(stoneInstOrId) {
-  return rsGetStoneTags(stoneInstOrId).map(tk => {
-    let tg = RELIC_STONE_TAGS[tk];
-    if (!tg) return '';
-    return `<span style="display:inline-block;padding:0 5px;margin-right:3px;border-radius:4px;font-size:10px;font-weight:bold;color:${tg.color};background:${tg.bg};border:1px solid ${tg.border};">${tg.icon}${tg.label}</span>`;
-  }).join('');
+  // v4.43a 移除遺物工匠流派標籤顯示（目前無流派詞綴系統）
+  return '';
 }
 
 // 評估單件裝備是否符合某組符文之語（支援重複標籤如 ['poison','poison'] 需由不同石頭各自提供）
@@ -3024,28 +3021,13 @@ function _rsSyncForgeSelection(uid) {
 }
 
 function _rsRenderFilterToolbar(opts = false) {
-  let cfg = (opts && typeof opts === 'object') ? opts : { showTags: !!opts, hideSlotBtns: false, tagCounts: null };
-  let showTags = !!cfg.showTags;
+  let cfg = (opts && typeof opts === 'object') ? opts : { hideSlotBtns: false };
   let hideSlotBtns = !!cfg.hideSlotBtns;
-  let tagCounts = cfg.tagCounts || null;
   const fBtn = (fk, fl) => `<button type="button" onclick="window._rsSetArtFilter('${fk}')" class="btn px-2 py-0.5 text-[11px] ${_rsArtFilter === fk ? 'bg-cyan-800 text-cyan-100 border-cyan-500 font-bold' : 'bg-slate-800 text-slate-300 border-slate-700'}">${fl}</button>`;
   const tBtn = (tk, tl) => `<button type="button" onclick="window._rsSetArtTierFilter(${tk})" class="btn px-1.5 py-0.5 text-[11px] ${_rsArtTierFilter === tk ? 'bg-amber-700 text-white border-amber-400 font-bold' : 'bg-slate-800 text-slate-300 border-slate-700'}">${tl}</button>`;
   const sOpt = (sk, sl) => `<option value="${sk}" ${_rsArtSort === sk ? 'selected' : ''}>${sl}</option>`;
-  let hasActive = !!(_rsArtSearch || _rsArtFilter !== 'all' || _rsArtTierFilter > 0 || _rsArtTagFilter);
-  let tagRow = '';
-  if (showTags && typeof RELIC_STONE_TAGS !== 'undefined') {
-    let allActive = !_rsArtTagFilter;
-    let pills = [`<button type="button" onclick="window._rsSetArtTagFilter(null)" class="btn px-1.5 py-0.5 text-[10px] ${allActive ? 'bg-cyan-800 text-cyan-100 border-cyan-500 font-bold' : 'bg-slate-800 text-slate-300 border-slate-700'}">全部流派</button>`];
-    Object.keys(RELIC_STONE_TAGS).forEach(tk => {
-      let tg = RELIC_STONE_TAGS[tk];
-      let active = _rsArtTagFilter === tk;
-      let cnt = tagCounts ? (tagCounts[tk] || 0) : null;
-      let dimCls = (cnt === 0 && !active) ? 'opacity-40' : '';
-      let cntTxt = (cnt != null) ? `(${cnt})` : '';
-      pills.push(`<button type="button" onclick="window._rsSetArtTagFilter('${tk}')" class="btn px-1.5 py-0.5 text-[10px] ${dimCls}" style="color:${active ? '#fff' : tg.color};background:${active ? tg.border : tg.bg};border:1px solid ${tg.border};${active ? 'font-weight:900;' : ''}">${tg.icon}${tg.label}${cntTxt}</button>`);
-    });
-    tagRow = `<div class="flex flex-wrap items-center gap-1 pt-1 border-t border-slate-800">${pills.join('')}</div>`;
-  }
+  let hasActive = !!(_rsArtSearch || _rsArtFilter !== 'all' || _rsArtTierFilter > 0);
+  // v4.43a 移除流派篩選列（目前無流派詞綴系統）
   return `<div class="flex flex-col gap-1.5 p-2 rounded bg-slate-900 border border-slate-700 text-xs">
     <div class="flex flex-wrap items-center gap-1.5">
       <input id="rs-art-search" type="text" value="${_rsEscHtml(_rsArtSearch)}" oninput="window._rsSetArtSearch(this.value)" onkeydown="if(event.key==='Escape')window._rsResetArtFilters();" placeholder="🔍 搜石名／能力（如破硬皮、爆擊、吸血）" class="flex-1 min-w-0 bg-slate-950 text-slate-100 border border-slate-600 focus:border-cyan-400 rounded px-2 py-1 text-xs outline-none" style="min-width:150px;">
@@ -3062,7 +3044,6 @@ function _rsRenderFilterToolbar(opts = false) {
       <span class="text-slate-600 mx-0.5">｜</span>
       ${fBtn('all','全部')}${fBtn('excl','⭐專屬')}${fBtn('common','✨共通')}${fBtn('full50','50%滿值')}${fBtn('under50','<50%')}${fBtn('starred','★突破')}${hideSlotBtns ? '' : `${fBtn('wpn','武器')}${fBtn('arm','防具')}${fBtn('acc','飾品')}`}
     </div>
-    ${tagRow}
   </div>`;
 }
 
@@ -3167,7 +3148,7 @@ function _rsRenderArtisanSocketWorkspace(qLower, shards) {
   let rwSection = '';
 
   let compatAll = (player.inv || []).filter(i => isRelicStoneItem(i) && (rsCanSocketStone(e, i, -1).ok || (cur.length > 0 && rsCanSocketStone(e, i, targetReplaceIdx).ok)));
-  let compatFiltered = compatAll.filter(st => _rsMatchesStoneQuery(st, qLower, _rsArtFilter) && (!_rsArtTagFilter || rsGetStoneTags(st).includes(_rsArtTagFilter)));
+  let compatFiltered = compatAll.filter(st => _rsMatchesStoneQuery(st, qLower, _rsArtFilter));
   let compatSorted = _rsSortStoneList(compatFiltered, _rsArtSort).sort((a, b) => {
     let ma = RELIC_STONE_META[a.id], mb = RELIC_STONE_META[b.id];
     let ea = ma && ma.exclusiveTargets && ma.exclusiveTargets.includes(e.id) ? 1 : 0;
@@ -3243,15 +3224,9 @@ function _rsRenderArtisanSocketWorkspace(qLower, shards) {
         ${_rsRenderDiffSummaryHtml(diffRows, true)}
       </div>`;
     }).join('') + `</div>`
-    : `<div class="text-xs text-slate-400 p-2 rounded bg-slate-950">目前背包沒有符合篩選與裝備條件的遺物石${_rsArtTagFilter ? `（可點上方「✕」清除標籤篩選）` : ''}。</div>`;
+    : `<div class="text-xs text-slate-400 p-2 rounded bg-slate-950">目前背包沒有符合篩選與裝備條件的遺物石。</div>`;
 
-  let tagCounts = {};
-  compatAll.forEach(st => {
-    if (typeof rsGetStoneTags === 'function') {
-      rsGetStoneTags(st).forEach(tk => { tagCounts[tk] = (tagCounts[tk] || 0) + 1; });
-    }
-  });
-  let socketToolbarHtml = _rsRenderFilterToolbar({ showTags: true, hideSlotBtns: true, tagCounts });
+  let socketToolbarHtml = _rsRenderFilterToolbar({ hideSlotBtns: true });
 
   return `${lastDiffHtml}
     <div class="flex flex-wrap gap-1.5" style="max-height:110px;overflow-y:auto;">${hostBtns}</div>
@@ -3409,7 +3384,7 @@ function _rsRenderArtisanForgeWorkspace(qLower, shards) {
     </div>`;
   }
 
-  return `${_rsRenderFilterToolbar({ showTags: true, hideSlotBtns: false })}
+  return `${_rsRenderFilterToolbar({ hideSlotBtns: false })}
     <div class="rs-forge-grid">
       <div class="p-2 rounded-lg bg-slate-900 border border-slate-700">
         <div class="text-[11px] text-slate-400 mb-1.5 font-bold">選擇要洗練的遺物石（符合 ${filtered.length} / 總計 ${allStones.length} 顆${filtered.length > 120 ? '，顯示前 120' : ''}）</div>
@@ -3529,7 +3504,7 @@ function _rsRenderArtisanPresetsWorkspace() {
     </div>`;
   }).join('');
   return `<div class="p-2.5 rounded bg-slate-900 border border-emerald-700/60 text-xs text-slate-200">
-      📋 <b>遺物配置方案</b>：可直接在下方命名保存 3 組流派，切換時<b>免費無損</b>自動將身上石頭退回背包並重新鑲嵌，全程嚴格遵守全身唯一法則！
+      📋 <b>遺物配置方案</b>：可直接在下方命名保存 3 組配置，切換時<b>免費無損</b>自動將身上石頭退回背包並重新鑲嵌，全程嚴格遵守全身唯一法則！
     </div>
     <div class="flex flex-col gap-2">${cards}</div>`;
 }
@@ -3603,7 +3578,7 @@ function renderRelicArtisanUI(targetContainer) {
       ${navTabBtn('dismantle', isShards,               '♻️ ① 碎片與分解', '分解石頭・自動設定・換碎片')}
       ${navTabBtn('refine',    isForge,                '⚒️ ② 遺物石洗練', '賭運重骰・保底衝 50% 滿值')}
       ${navTabBtn('socket',    _rsNpcTab === 'socket', '💎 ③ 裝備鑲嵌',   '挑孔鑲嵌・安全拆石・屬性預覽')}
-      ${navTabBtn('presets',   _rsNpcTab === 'presets','📋 ④ 配置方案',           '3 組免費無損流派一鍵快切')}
+      ${navTabBtn('presets',   _rsNpcTab === 'presets','📋 ④ 配置方案',           '3 組免費無損配置一鍵快切')}
     </div>
     ${guideHtml}
     ${bannerHtml}
