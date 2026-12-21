@@ -570,6 +570,32 @@ body.ui-mobile #battle-view.area-fit .mob-target.mob-form-boss.boss-zoom .mob-im
 body.ui-mobile #battle-view.area-fit .mob-target.mob-form-boss.boss-zoom .mob-img-inner.mob-anim.mob-dragon-lin img {
   max-height: 208px !important;
 }
+/* 📐 v4.35 手機端統一怪物／BOSS 視覺實高（由 JS 依 isMobile 計算 --sn-h 與 --sn-foot） */
+body.ui-mobile #battle-view .mob-target .mob-img-inner.mob-anim.mob-sprite-norm > img:not(.mob-anim-shadow):not(.mob-anim-weapon):not(.mob-anim-weapon2):not(.npc-clan-castle-crown),
+body.ui-mobile #battle-view.area-fit .mob-target .mob-img-inner.mob-anim.mob-sprite-norm > img:not(.mob-anim-shadow):not(.mob-anim-weapon):not(.mob-anim-weapon2):not(.npc-clan-castle-crown) {
+  height: var(--sn-h) !important;
+  width: auto !important;
+  max-height: none !important;
+  max-width: none !important;
+  padding: 0 !important;
+  transform: none !important;
+  margin-bottom: calc(var(--sn-foot, 0px) * -1) !important;
+}
+body.ui-mobile #battle-view .mob-target .mob-img-inner.mob-anim.mob-sprite-norm .mob-anim-shadow,
+body.ui-mobile #battle-view .mob-target .mob-img-inner.mob-anim.mob-sprite-norm .mob-anim-weapon,
+body.ui-mobile #battle-view .mob-target .mob-img-inner.mob-anim.mob-sprite-norm .mob-anim-weapon2,
+body.ui-mobile #battle-view.area-fit .mob-target .mob-img-inner.mob-anim.mob-sprite-norm .mob-anim-shadow,
+body.ui-mobile #battle-view.area-fit .mob-target .mob-img-inner.mob-anim.mob-sprite-norm .mob-anim-weapon,
+body.ui-mobile #battle-view.area-fit .mob-target .mob-img-inner.mob-anim.mob-sprite-norm .mob-anim-weapon2 {
+  height: var(--sn-h) !important;
+  width: auto !important;
+  max-height: none !important;
+  max-width: none !important;
+  padding: 0 !important;
+  transform: translateX(-50%) !important;
+  bottom: calc(var(--sn-foot, 0px) * -1) !important;
+  margin-bottom: 0 !important;
+}
 body.ui-mobile #battle-view .mob-target.mob-form-boss .mob-img-wrap::before {
   width: 102px;
   height: 20px;

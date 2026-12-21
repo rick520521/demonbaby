@@ -772,6 +772,28 @@
         /* ⚔️ v2.7.22 武器揮動特效層：與影子同定位(絕對·底部置中·native)但疊在本體「前」(DOM 順序在本體 img 之後)＋screen 加亮(金色刀光弧發光) */
         #battle-view .mob-img-inner.mob-anim .mob-anim-weapon,
         #battle-view .mob-img-inner.mob-anim .mob-anim-weapon2 { position: absolute !important; left: 50%; bottom: 0; transform: translateX(-50%); pointer-events: none; mix-blend-mode: screen; }
+        /* 📐 v4.35 統一怪物／BOSS 視覺實高與腳底對齊：依 SPRITE_METRICS 真實可見高度計算，不套容器 transform 保護 _s multiply 與 _w screen 混合 */
+        #battle-view .mob-target .mob-img-inner.mob-anim.mob-sprite-norm > img:not(.mob-anim-shadow):not(.mob-anim-weapon):not(.mob-anim-weapon2):not(.npc-clan-castle-crown) {
+            height: var(--sn-h) !important;
+            width: auto !important;
+            max-height: none !important;
+            max-width: none !important;
+            padding: 0 !important;
+            transform: none !important;
+            margin-bottom: calc(var(--sn-foot, 0px) * -1) !important;
+        }
+        #battle-view .mob-target .mob-img-inner.mob-anim.mob-sprite-norm .mob-anim-shadow,
+        #battle-view .mob-target .mob-img-inner.mob-anim.mob-sprite-norm .mob-anim-weapon,
+        #battle-view .mob-target .mob-img-inner.mob-anim.mob-sprite-norm .mob-anim-weapon2 {
+            height: var(--sn-h) !important;
+            width: auto !important;
+            max-height: none !important;
+            max-width: none !important;
+            padding: 0 !important;
+            transform: translateX(-50%) !important;
+            bottom: calc(var(--sn-foot, 0px) * -1) !important;
+            margin-bottom: 0 !important;
+        }
         #battle-view .mob-img-inner img.npc-clan-castle-crown {
             position: absolute !important; z-index: 10 !important;
             width: 16px !important; height: 12px !important;

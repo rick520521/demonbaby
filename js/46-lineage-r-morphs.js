@@ -882,6 +882,8 @@ function _lrInjectMorphUiCss() {
 #poly-modal .lr-mthumb-box img.lr-thumb-portrait { width: 100%; height: 100%; object-fit: cover; border-radius: 6px; }
 #poly-modal .lr-mthumb-box img.lr-thumb-sprite { position: absolute; left: 50%; top: 50%; max-width: 155%; max-height: 155%; object-fit: contain; image-rendering: pixelated; transform: translate(-50%, -50%) scale(1.22); z-index: 1; }
 #poly-modal .lr-mthumb-box img.lr-thumb-w { position: absolute; left: 50%; top: 50%; max-width: 155%; max-height: 155%; object-fit: contain; image-rendering: pixelated; transform: translate(-50%, -50%) scale(1.22); mix-blend-mode: screen; pointer-events: none; z-index: 2; }
+#poly-modal .lr-mthumb-box img.lr-norm-img,
+#poly-modal .lr-stage img.lr-norm-img { max-width: none !important; max-height: none !important; object-fit: fill !important; transform: none !important; }
 #poly-modal .lr-stage {
   height: 144px; flex-shrink: 0; border-radius: 10px; position: relative; overflow: hidden;
   background: radial-gradient(circle at 50% 65%, rgba(56,189,248,0.16), rgba(15,23,42,0.95) 65%, rgba(2,6,23,0.98));
@@ -1099,6 +1101,20 @@ function _lrFilterMorphEntries(entries) {
     return out;
 }
 
+function _lrNormBoxImgStyle(treeKey, boxW, boxH, targetVisH, maxVisW) {
+    if (typeof SPRITE_METRICS === 'undefined' || !SPRITE_METRICS || !treeKey) return null;
+    let met = SPRITE_METRICS[treeKey];
+    if (!met || !(met[3] > 0)) return null;
+    let [w, h, visW, visH, , cx, cy] = met;
+    let s = Math.max(0.32, Math.min(2.4, targetVisH / visH));
+    if (visW * s > maxVisW) s = Math.max(0.28, maxVisW / visW);
+    let rw = Math.round(w * s);
+    let rh = Math.round(h * s);
+    let dx = Math.round(rw * (cx != null ? cx : 0.5));
+    let dy = Math.round(rh * (cy != null ? cy : 0.5));
+    return `width:${rw}px;height:${rh}px;left:calc(50% - ${dx}px);top:calc(50% - ${dy}px);`;
+}
+
 function _lrRenderPolyPreviewPane() {
     let pane = document.getElementById('lr-poly-preview-pane');
     if (!pane) return;
@@ -1162,12 +1178,15 @@ function _lrRenderPolyPreviewPane() {
             </button>`;
     }
 
+    let _stageNorm = _lrNormBoxImgStyle(srcInfo.treeKey, 248, 144, 108, 168);
+    let _stageNormCls = _stageNorm ? ' lr-norm-img' : '';
+    let _stageNormAttr = _stageNorm ? ` style="${_stageNorm}"` : '';
     pane.innerHTML = `
       <div class="lr-preview-top">
         <div class="lr-preview-stagecol">
           <div class="lr-stage">
-            <img id="lr-poly-preview-img" src="${srcInfo.thumb}" class="${f.aura || ''} ${srcInfo.isClass ? 'lr-stage-class' : 'lr-stage-morph'}" alt="${f.n}" />
-            ${srcInfo.thumbW ? `<img id="lr-poly-preview-w" src="${srcInfo.thumbW}" onerror="this.style.display='none';" class="lr-stage-w lr-stage-morph" alt="" />` : '<img id="lr-poly-preview-w" class="lr-stage-w" style="display:none;" alt="" />'}
+            <img id="lr-poly-preview-img" src="${srcInfo.thumb}" class="${f.aura || ''} ${srcInfo.isClass ? 'lr-stage-class' : 'lr-stage-morph'}${_stageNormCls}"${_stageNormAttr} alt="${f.n}" />
+            ${srcInfo.thumbW ? `<img id="lr-poly-preview-w" src="${srcInfo.thumbW}" onerror="this.style.display='none';" class="lr-stage-w lr-stage-morph${_stageNormCls}"${_stageNormAttr} alt="" />` : '<img id="lr-poly-preview-w" class="lr-stage-w" style="display:none;" alt="" />'}
             <div class="lr-stage-actbtns">
               <button type="button" onclick="window._lrSetPolyPreviewAct('idle')" class="px-2 py-0.5 text-[11px] rounded border ${actIdleCls}">待機</button>
               <button type="button" onclick="window._lrSetPolyPreviewAct('attack')" class="px-2 py-0.5 text-[11px] rounded border ${actAtkCls}">${srcInfo.rangedUsesSkill ? '遠程施法' : '揮擊'}</button>
@@ -1277,14 +1296,17 @@ function _lrRenderPolyModalBody() {
                 let lockedCls = (!chk.itemOk || !chk.lvOk) ? 'lr-locked' : '';
                 let escN = f.n.replace(/'/g, "\\'");
                 let isPortrait = /\.jpg$/i.test(srcInfo.thumb || '');
+                let _tNorm = !isPortrait ? _lrNormBoxImgStyle(srcInfo.treeKey, 52, 52, 44, 46) : null;
+                let _tNormCls = _tNorm ? ' lr-norm-img' : '';
+                let _tNormAttr = _tNorm ? ` style="${_tNorm}"` : '';
                 return `
                   <div class="lr-mcard ${ti.cls} ${isSel ? 'lr-selected' : ''} ${lockedCls}" onclick="window._lrSelectPolyCard('${escN}')">
                     <span class="lr-mcard-lv">Lv${f.lv}</span>
                     <button type="button" title="釘選常用" onclick="window._lrTogglePolyFav('${escN}', event)"
                       class="lr-mcard-fav ${isFav ? 'text-amber-300' : 'text-slate-500 hover:text-amber-200'}">${isFav ? '★' : '☆'}</button>
                     <div class="lr-mthumb-box">
-                      <img src="${srcInfo.thumb}" onerror="if(this.dataset.fb!=='1'){this.dataset.fb='1';this.src='${srcInfo.fallbackThumb || ''}';}else{this.style.display='none';}" class="${f.aura || ''} lr-thumb-sprite" alt="${f.n}" />
-                      ${srcInfo.thumbW ? `<img src="${srcInfo.thumbW}" onerror="this.style.display='none';" class="lr-thumb-w" alt="" />` : ''}
+                      <img src="${srcInfo.thumb}" onerror="if(this.dataset.fb!=='1'){this.dataset.fb='1';this.src='${srcInfo.fallbackThumb || ''}';}else{this.style.display='none';}" class="${f.aura || ''} ${isPortrait ? 'lr-thumb-portrait' : ('lr-thumb-sprite' + _tNormCls)}"${_tNormAttr} alt="${f.n}" />
+                      ${srcInfo.thumbW ? `<img src="${srcInfo.thumbW}" onerror="this.style.display='none';" class="lr-thumb-w${_tNormCls}"${_tNormAttr} alt="" />` : ''}
                       ${(!chk.itemOk || !chk.lvOk) ? '<span class="lr-mthumb-badge text-xs bg-black/80 rounded px-0.5">🔒</span>' : (!chk.weaponOk ? '<span class="lr-mthumb-badge text-xs bg-amber-950/90 rounded px-0.5" title="武器不符">⚠️</span>' : '')}
                     </div>
                     <div class="lr-mcard-name ${ti.textCls}" style="flex:0 0 auto;width:100%;margin-top:2px;font-size:11px;font-weight:800;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${f.n}</div>

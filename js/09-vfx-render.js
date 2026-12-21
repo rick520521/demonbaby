@@ -1824,13 +1824,16 @@ function _renderMobsImpl() {
                 : '';
             let _egCls = m._egGlow ? (' ' + m._egGlow) : ((Array.isArray(m._affixes) && m._affixes.length) ? ' mob-affix-elite' : '');
             let _abyssTag = m._abyssElite ? `<span class="text-[10px] font-bold text-amber-300 mr-0.5">[深淵菁英]</span>` : '';
+            let _mobNorm = (MOB_ANIM_NAMES.has(_mAnimKey) && typeof computeMobSpriteNorm === 'function') ? computeMobSpriteNorm(m, _animDir(_mAnimKey)) : null;
+            let _mobNormCls = _mobNorm ? ' mob-sprite-norm' : '';
+            let _mobNormStyle = _mobNorm ? ` style="--sn-h:${_mobNorm.h}px;--sn-foot:${_mobNorm.foot}px;"` : '';
             _slotHtmls[_k] = `<div class="mob-target ${act}${_rageNow ? ' mob-raging' : ''}${_egCls}${_rowCls}${BOSS_BIG_MAPS.includes(mapState.current) ? ' boss-slot' : (m.boss ? ' boss-zoom' : '')}${_sfCls}" data-uid="${m.uid}"${_scat}>
                         <div class="flex flex-wrap justify-center items-center gap-1 text-sm mb-1 mob-name">
                             ${_abyssTag}<span class="${getMobNameClass(m)}" title="${m.n}${m._npcClanName ? '・' + m._npcClanName : ''}"${(typeof pvpNameStyle === 'function') ? pvpNameStyle(m) : ''}>${m.n}</span>${_npcClanNameTag}
                         </div>
                         ${badges}
                         <div class="flex justify-center mb-1 mob-img-wrap">
-                            <span class="mob-img-inner${_innerAnimCls}">${_shadowLayer}<img src="${_mi.src}" data-fb="${_mi.fb.concat(['https://placehold.co/100x100/1e293b/ffffff?text=?']).join('|')}" alt="${m.n}" onerror="_mobImgErr(this)" class="w-24 h-24 p-1 object-contain pointer-events-none${m._grace ? ' grace-glow' : ''}">${_weaponLayer}${_weaponLayer2}${_npcClanCrown}</span>
+                            <span class="mob-img-inner${_innerAnimCls}${_mobNormCls}"${_mobNormStyle}>${_shadowLayer}<img src="${_mi.src}" data-fb="${_mi.fb.concat(['https://placehold.co/100x100/1e293b/ffffff?text=?']).join('|')}" alt="${m.n}" onerror="_mobImgErr(this)" class="w-24 h-24 p-1 object-contain pointer-events-none${m._grace ? ' grace-glow' : ''}">${_weaponLayer}${_weaponLayer2}${_npcClanCrown}</span>
                         </div>
                         <div class="mob-stat-row flex justify-center items-center gap-1.5 mb-1" style="height:18px;display:flex;align-items:center;justify-content:center;gap:5px;">${_statRow}</div>
                         ${_hpBar}
@@ -2771,15 +2774,81 @@ const PM_CROWN_ANCHOR = {
     '真夏納女劍士d6:unarmed':[99,104],'真夏納女劍士d6:sword1':[100,104],'真夏納女劍士d6:blunt':[108,107],'真夏納女劍士d6:spear':[99,103],'真夏納女劍士d6:dagger':[99,104],'真夏納女劍士d6:bow':[96,109],'真夏納女劍士d6:sword2':[100,104],
     '真夏納女劍士d7:unarmed':[97,104],'真夏納女劍士d7:sword1':[98,103],'真夏納女劍士d7:blunt':[97,103],'真夏納女劍士d7:spear':[97,103],'真夏納女劍士d7:dagger':[97,104],'真夏納女劍士d7:bow':[99,109],'真夏納女劍士d7:sword2':[98,103],
 };
-function _playerBattleCrownApply(crown, form, act) {
+// 📐 v4.35 統一變身／怪物／BOSS 視覺實高與腳底對齊（依 js/sprite-metrics.js 的實際可見像素高度 visH 計算，保留合理體型分級與飛行系浮空）
+const _SPRITE_FLYING_RE = /哈維|飛龍|翼龍|天使|魔眼|眼魔|死神|幽靈|靈魂|鬼火|精靈|思克巴|蝙蝠|鳥|鷹|鸚鵡|鳳凰|蜂|蛾|蝶|林德拜爾|法利昂|巴拉卡斯|安塔瑞斯|荒龍|光龍|闇龍|哈爾巴斯|奧拉奇里亞|雷鳥|風龍|漂浮/;
+const _SPRITE_GIANT_BOSS_RE = /安塔瑞斯|法利昂|林德拜爾|巴拉卡斯|奧拉奇里亞|哈爾巴斯|吉爾塔斯|炎魔・煉獄真身|巨大骷髏|沙蟲|巨大飛龍王|覺醒.*巨蟻女皇|火焰之影/;
+const _SPRITE_SMALL_MOB_RE = /史萊姆|哥布林|蘑菇|侏儒|小惡魔|怪手|蝙蝠|老鼠|鼠人|幼犬|小獵犬|兔|花|蟻(?!女皇)|蜂|蜘蛛|蛙|蛇|魚|蛋|蟲(?!王)|狗|狼(?!人)/;
+const _SPRITE_LARGE_MOB_RE = /巨人|高崙|飛龍|翼龍|荒龍|牛人|食人妖|多羅|獨眼|亞力安|奇美拉|樹精|魔像|巨蟹|巨熊|巨蠍|巨鱷|斯芬克斯|黑豹|死騎|騎士范德|將軍/;
+const _SPRITE_SMALL_MORPH_RE = /哥布林|侏儒|史萊姆|小惡魔|歐姆|安普|蘑菇|兔/;
+const _SPRITE_TOP_MORPH_RE = /【支配】|【神話】|【唯一】|屠龍者|吉爾塔斯|哈爾巴斯|奧拉奇里亞|鐮刀死神|煉獄真身/;
+
+function _spriteIsMobileUi() {
+    return typeof document !== 'undefined' && document.body && document.body.classList.contains('ui-mobile');
+}
+function _spriteMetricOf(dirKey) {
+    if (typeof SPRITE_METRICS === 'undefined' || !SPRITE_METRICS || !dirKey) return null;
+    return SPRITE_METRICS[dirKey] || null;
+}
+function computeMobSpriteNorm(m, animDirName) {
+    if (!m || m.race === '建築') return null;
+    let met = _spriteMetricOf('assets/anim/' + animDirName);
+    if (!met || !(met[3] > 0)) return null;
+    let [w, h, visW, visH, footPad] = met;
+    let mobUi = _spriteIsMobileUi();
+    let isGiantBoss = !!(m.boss && (
+        _SPRITE_GIANT_BOSS_RE.test(m.n || '') ||
+        _SPRITE_GIANT_BOSS_RE.test(animDirName || '') ||
+        m.balrogFinal || (m.giltasPhase || 0) >= 2 || m.antQueenAwaken || m.wyvernKingBoss ||
+        (typeof BOSS_BIG_MAPS !== 'undefined' && typeof mapState !== 'undefined' && BOSS_BIG_MAPS.includes(mapState.current))
+    ));
+    let targetVisH;
+    if (isGiantBoss) targetVisH = mobUi ? 144 : 178;
+    else if (m.boss) targetVisH = mobUi ? 108 : 132;
+    else if (_SPRITE_LARGE_MOB_RE.test(m.n || '') || (typeof MOB_ANIM_BIG !== 'undefined' && MOB_ANIM_BIG.has(animDirName)) || visH >= 110) targetVisH = mobUi ? 85 : 104;
+    else if (_SPRITE_SMALL_MOB_RE.test(m.n || '') || visH <= 42) targetVisH = mobUi ? 51 : 62;
+    else targetVisH = mobUi ? 69 : 84;
+    let s = Math.max(0.45, Math.min(2.05, targetVisH / visH));
+    let maxVisW = isGiantBoss ? (mobUi ? 250 : 380) : (m.boss ? (mobUi ? 185 : 270) : (mobUi ? 110 : 165));
+    if (visW * s > maxVisW) s = Math.max(0.42, maxVisW / visW);
+    let maxVisH = isGiantBoss ? (mobUi ? 160 : 205) : (mobUi ? 128 : 165);
+    if (visH * s > maxVisH) s = Math.max(0.42, maxVisH / visH);
+    let rh = Math.max(24, Math.round(h * s));
+    let rw = Math.max(24, Math.round(w * s));
+    let isFlying = _SPRITE_FLYING_RE.test(m.n || '') || _SPRITE_FLYING_RE.test(animDirName || '');
+    let foot = isFlying ? 0 : Math.min(Math.round(rh * 0.45), Math.round(footPad * s));
+    return { s, w: rw, h: rh, foot };
+}
+function computePlayerSpriteNorm(form, actor, isAlly) {
+    if (!form || !form.base) return null;
+    let dirKey = '';
+    try { dirKey = decodeURIComponent(form.base).replace(/\/$/, ''); } catch (e) { dirKey = form.base.replace(/\/$/, ''); }
+    let met = _spriteMetricOf(dirKey);
+    if (!met || !(met[3] > 0)) return null;
+    let [w, h, visW, visH, footPad] = met;
+    let mobUi = _spriteIsMobileUi();
+    let pf = actor && (actor._setPoly || ((actor.buffs && actor.buffs.poly > 0 && actor.poly) ? actor.poly : null));
+    let nm = (pf && pf.n) || form.key || '';
+    let isTopMorph = !!(pf && ((pf.tierKey === 'mythic' || pf.tierKey === 'unique' || pf.tierKey === 'dom') || _SPRITE_TOP_MORPH_RE.test(nm)));
+    let isSmallMorph = !!(pf && !pf.classMorph && !pf.keepClassAppearance && (_SPRITE_SMALL_MORPH_RE.test(nm) || visH <= 40));
+    let targetVisH = isTopMorph ? (mobUi ? 78 : 96) : (isSmallMorph ? (mobUi ? 54 : 64) : (mobUi ? 70 : 86));
+    if (isAlly) targetVisH = Math.round(targetVisH * 0.90);
+    let s = Math.max(0.50, Math.min(1.95, targetVisH / visH));
+    let maxVisW = mobUi ? 115 : 150;
+    if (visW * s > maxVisW) s = Math.max(0.48, maxVisW / visW);
+    let isFlying = !!(pf && !pf.classMorph && !pf.keepClassAppearance && _SPRITE_FLYING_RE.test(nm));
+    let foot = isFlying ? 0 : Math.min(Math.round(h * s * 0.45), Math.round(footPad * s));
+    return { s, w: Math.round(w * s), h: Math.round(h * s), foot };
+}
+function _playerBattleCrownApply(crown, form, act, scale) {
     if (!crown) return;
     if (!_playerCastleCrownOn()) { crown.style.visibility = 'hidden'; return; }
     let k = (form && form.key) || '', mk = /^class:([^:]+):([^:]+)$/.exec(k), mm = mk ? null : /^morph:(.+)$/.exec(k);
     let a = mk ? PM_CROWN_ANCHOR[mk[1] + ':' + mk[2]] : (mm && PM_CROWN_ANCHOR[mm[1]]);
     if (!a || act === 'death') { crown.style.visibility = 'hidden'; return; }   // 表外形態隱藏（安全網）·倒地屍體上不懸浮王冠
     if (crown.style.visibility === 'hidden') crown.style.visibility = '';
-    crown.style.left = a[0] + 'px';
-    crown.style.bottom = a[1] + 'px';
+    let sc = (scale && scale > 0) ? scale : 1;
+    crown.style.left = Math.round(a[0] * sc) + 'px';
+    crown.style.bottom = Math.round(a[1] * sc) + 'px';
 }
 function _playerMorphYOffset(form) {
     let k = (form && form.key) || '';
@@ -2884,23 +2953,26 @@ function _playerMorphApply() {   // 8fps ticker 驅動（🗡️ v3.0.67 形態�
         let w = (a.idle && a.idle[0]) ? a.idle[0].naturalWidth : 100;
         el.style.width = w + 'px';
     } else if (_pmState.el.parentElement !== bv) bv.appendChild(_pmState.el);
-    // 🗡️ v3.0.71 每輪更新：站怪物格縫隙(依 5格/3格版面動態)·免 transform；🤝 v3.6.89 固定站位＝玩家恆前排中央（bottom/zIndex 一併固定）
-    // 🚶 v3.7.64 主角走位（取代 v3.6.89 玩家固定站位·僅主玩家；傭兵仍固定站位）：_playerMoveStep 每輪步進·CSS 補間平滑（同寵物 .14s linear）
+    // 🗡️ v3.0.71 / 📐 v4.35 統一視覺實高與腳底對齊（保留 native 三層 blend，不使用容器 transform）
+    let _pNorm = (typeof computePlayerSpriteNorm === 'function') ? computePlayerSpriteNorm(form, player, false) : null;
+    let _pScale = _pNorm ? _pNorm.s : 1;
+    let _pFoot = _pNorm ? _pNorm.foot : _playerMorphYOffset(form);
     {
-        let _pw = (a.idle && a.idle[0]) ? a.idle[0].naturalWidth : 100;
+        let _natW = (a.idle && a.idle[0] && a.idle[0].naturalWidth) ? a.idle[0].naturalWidth : 100;
+        let _pw = _pNorm ? Math.round(_natW * _pScale) : _natW;
         if (_pw > 0 && _pmState.el.style.width !== (_pw + 'px')) _pmState.el.style.width = _pw + 'px';
         if (PLAYER_BATTLE_WALK) {
             _playerMoveStep(bv);
             if (!_pmState.el._moveTrans) { _pmState.el.style.transition = 'left .14s linear, bottom .14s linear'; _pmState.el._moveTrans = true; }
             _pmState.el.style.left = 'calc(' + (_pmState.mx * 100).toFixed(2) + '% - ' + Math.round(_pw / 2) + 'px)';
-            _pmState.el.style.bottom = (Math.round(_pmState.mb) - _playerMorphYOffset(form)) + 'px';
+            _pmState.el.style.bottom = (Math.round(_pmState.mb) - _pFoot) + 'px';
             _pmState.el.style.zIndex = String(Math.max(1, 30 - Math.round(_pmState.mb)));
         } else {   // 🧍 v3.7.81 固定站位（v3.6.89 原制·同傭兵那行）：不步進、不補間、moving 恆 false→朝向恆對目標且待機播 idle
             let _pp = _partySpritePos().P;
             if (_pmState.el._moveTrans) { _pmState.el.style.transition = ''; _pmState.el._moveTrans = false; }
             _pmState.moving = false; _pmState.mx = null;   // mx 清空＝開關切回 true 時重新以固定站位起步
             _pmState.el.style.left = 'calc(' + _pp.x + ' - ' + Math.round(_pw / 2) + 'px)';
-            _pmState.el.style.bottom = (_pp.b - _playerMorphYOffset(form)) + 'px';
+            _pmState.el.style.bottom = (_pp.b - _pFoot) + 'px';
             _pmState.el.style.zIndex = String(_pp.z || Math.max(12, 30 - _pp.b));
         }
     }
@@ -2941,7 +3013,18 @@ function _playerMorphApply() {   // 8fps ticker 驅動（🗡️ v3.0.67 形態�
         _pmState.el.appendChild(cr); I.cr = cr;
     }
     if (I.bd.src !== seq[f].src) I.bd.src = seq[f].src;
-    _playerBattleCrownApply(I.cr, form, act);
+    if (_pNorm) {
+        let _fw = Math.round(((seq[f].naturalWidth) || _pNorm.w) * _pScale);
+        let _fh = Math.round(((seq[f].naturalHeight) || _pNorm.h) * _pScale);
+        let _fwS = _fw + 'px', _fhS = _fh + 'px';
+        if (I.bd.style.width !== _fwS) I.bd.style.width = _fwS;
+        if (I.bd.style.height !== _fhS) I.bd.style.height = _fhS;
+        if (I.sh.style.width !== _fwS) I.sh.style.width = _fwS;
+        if (I.sh.style.height !== _fhS) I.sh.style.height = _fhS;
+        if (I.wp.style.width !== _fwS) I.wp.style.width = _fwS;
+        if (I.wp.style.height !== _fhS) I.wp.style.height = _fhS;
+    }
+    _playerBattleCrownApply(I.cr, form, act, _pScale);
     let ss = (act === 'skill' && _useW) ? a.shadow.wskill : a.shadow[act];   // 影子：寬容（幀數不足取模·缺動作隱藏）
     if (ss && ss.length) { let sf = f < ss.length ? f : (f % ss.length); if (I.sh.style.visibility === 'hidden') I.sh.style.visibility = ''; if (I.sh.src !== ss[sf].src) I.sh.src = ss[sf].src; }
     else if (I.sh.style.visibility !== 'hidden') I.sh.style.visibility = 'hidden';
@@ -3035,9 +3118,13 @@ function _allySpritesApply() {   // 8fps ticker 驅動
             bv.appendChild(el);
             st.el = el; st.imgs = { sh: sh, bd: bd, wp: wp };
         } else if (st.el.parentElement !== bv) bv.appendChild(st.el);
-        let w = (a.idle && a.idle[0]) ? a.idle[0].naturalWidth : 100;
+        let _aNorm = (typeof computePlayerSpriteNorm === 'function') ? computePlayerSpriteNorm(form, ally, true) : null;
+        let _aScale = _aNorm ? _aNorm.s : 1;
+        let _aFoot = _aNorm ? _aNorm.foot : 0;
+        let _natW = (a.idle && a.idle[0] && a.idle[0].naturalWidth) ? a.idle[0].naturalWidth : 100;
+        let w = _aNorm ? Math.round(_natW * _aScale) : _natW;
         st.el.style.width = w + 'px';
-        { let _ps = _partySpritePos().A, _pp = _ps[Math.min(i, _ps.length - 1)]; st.el.style.left = 'calc(' + _pp.x + ' - ' + Math.round(w / 2) + 'px)'; st.el.style.bottom = _pp.b + 'px'; st.el.style.zIndex = String(_pp.z || Math.max(12, 30 - _pp.b)); }   // 每輪更新（隊員順位/手機桌機模式）；v3.2 對稱前排站位且 zIndex 恆高於魔物層
+        { let _ps = _partySpritePos().A, _pp = _ps[Math.min(i, _ps.length - 1)]; st.el.style.left = 'calc(' + _pp.x + ' - ' + Math.round(w / 2) + 'px)'; st.el.style.bottom = (_pp.b - _aFoot) + 'px'; st.el.style.zIndex = String(_pp.z || Math.max(12, 30 - _pp.b)); }   // 每輪更新（隊員順位/手機桌機模式）；v3.2 對稱前排站位且 zIndex 恆高於魔物層
         if (CLASS_ANIM_8DIR.has(ally.avatar) || MORPH_ANIM_3DIR.has(_actorMorphName(ally) || '')) _classFacing8(ally, st.el);   // 🧭 職業／變身皆依攻擊目標更新朝向（傭兵固定站位不走位→恆為目標朝向）
         // 動作＋幀（同主玩家邏輯·wskill 武器專屬 skill 優先·咆哮通用）
         let act = null, f = 0, _useW = false;
@@ -3064,6 +3151,19 @@ function _allySpritesApply() {   // 8fps ticker 驅動
         if (act === null) return;
         let seq = (act === 'skill' && _useW) ? a.wskill : a[act]; if (!seq || !seq[f]) return;
         if (st.imgs.bd.src !== seq[f].src) st.imgs.bd.src = seq[f].src;
+        if (_aNorm) {
+            let _afw = Math.round(((seq[f].naturalWidth) || _aNorm.w) * _aScale);
+            let _afh = Math.round(((seq[f].naturalHeight) || _aNorm.h) * _aScale);
+            let _afwS = _afw + 'px', _afhS = _afh + 'px';
+            if (st.imgs.bd.style.width !== _afwS) st.imgs.bd.style.width = _afwS;
+            if (st.imgs.bd.style.height !== _afhS) st.imgs.bd.style.height = _afhS;
+            if (st.imgs.sh.style.width !== _afwS) st.imgs.sh.style.width = _afwS;
+            if (st.imgs.sh.style.height !== _afhS) st.imgs.sh.style.height = _afhS;
+            if (st.imgs.wp) {
+                if (st.imgs.wp.style.width !== _afwS) st.imgs.wp.style.width = _afwS;
+                if (st.imgs.wp.style.height !== _afhS) st.imgs.wp.style.height = _afhS;
+            }
+        }
         let ss = (act === 'skill' && _useW) ? a.shadow.wskill : a.shadow[act];
         if (ss && ss.length) { let sf = f < ss.length ? f : (f % ss.length); if (st.imgs.sh.style.visibility === 'hidden') st.imgs.sh.style.visibility = ''; if (st.imgs.sh.src !== ss[sf].src) st.imgs.sh.src = ss[sf].src; }
         else if (st.imgs.sh.style.visibility !== 'hidden') st.imgs.sh.style.visibility = 'hidden';
