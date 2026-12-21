@@ -1334,9 +1334,9 @@ d.mr += (baseMr + bonusMr);
     p._allLures = (typeof rsHasFlag === 'function' && rsHasFlag(p, 'allLures'));
     for (let _lk in p.eq) { let _li = p.eq[_lk]; if (_li) { let _ld = DB.items[_li.id]; if (_ld && _ld.allLures) { p._allLures = true; break; } } }
 
-    // ===== 🔧 負重系統：上限=(floor((3力+2體)/5)+1)×50；腰帶/負重強化提供額外上限；依%套用攻速懲罰 =====
+    // ===== 🔧 v4.34 負重系統（對齊正版《天堂》×150 並改溫和懲罰）：上限=(floor((3力+2體)/5)+1)×150；82~99% 攻速-10%、100%+ 攻速-20%（不停回血魔、不鎖技能） =====
     {
-        let _wbase = (Math.floor((3 * d.str + 2 * d.con) / 5) + 1) * 50;
+        let _wbase = (Math.floor((3 * d.str + 2 * d.con) / 5) + 1) * 150;
         let _cap = 0, _cur = 0;
         for (let _k of WEIGHT_COUNT_SLOTS) {
             let _it = p.eq && p.eq[_k]; if (!_it) continue;
@@ -1345,7 +1345,7 @@ d.mr += (baseMr + bonusMr);
             if (_ed.weightCap) _cap += _ed.weightCap;
             if (_ed.slot === 'belt') _cap += Math.min(_it.en || 0, 5) * 20;   // 🔧 腰帶強化：每+1 負重上限+20
         }
-        if (p.buffs && p.buffs.sk_load_up > 0) _cap += 50;   // 負重強化增益：負重上限 +50
+        if (p.buffs && p.buffs.sk_load_up > 0) _cap += 180;   // 負重強化增益：對齊正版負重上限 +180
         if (p.buffs && p.buffs.sk_illu_reduce_weight > 0) _cap += 80;   // 🌀 v6.2 幻術【降低負重】：負重上限 +80
         if (p.buffs && p.buffs.sk_elf_gravity > 0) _cap += 80;          // 🏹 v6.3 妖精【精靈重力】：負重上限 +80
         if (d._rsWeightCap) _cap += d._rsWeightCap;                 // 💎 v7.0~v7.6 遺物石負重上限加減（含混沌共鳴 -80）
@@ -1357,9 +1357,17 @@ d.mr += (baseMr + bonusMr);
         let _limit = _wbase + _cap;
         let _pct = _limit > 0 ? Math.floor(_cur / _limit * 100) : 999;
         let _tier = _pct <= 49 ? 0 : (_pct <= 81 ? 1 : (_pct <= 99 ? 2 : 3));
-        d.weightPct = _pct; d.loadTier = _tier;
-        if (_tier === 2) d.aspd = d.aspd * 2;        // 82~99%：攻擊速度 -100%（間隔×2）
-        else if (_tier === 3) d.aspd = d.aspd * 3;   // 100%+：攻擊速度 -200%（間隔×3）
+        d.weightPct = _pct; d.loadTier = _tier; d.weightCur = _cur; d.weightMax = _limit;
+        if (_tier === 2) d.aspd = d.aspd * 1.10;        // v4.34 82~99%：溫和懲罰 攻速 -10%（間隔 ×1.10）
+        else if (_tier === 3) d.aspd = d.aspd * 1.20;   // v4.34 100%+：溫和懲罰 攻速 -20%（間隔 ×1.20）
+        if (!_recomputingAlly && typeof player !== 'undefined' && p === player && !p._allyName && typeof state !== 'undefined' && state) {
+            let _lastT = (typeof state._lastLoadTier === 'number') ? state._lastLoadTier : 0;
+            state._lastLoadTier = _tier;
+            if (_tier >= 2 && _lastT < 2 && typeof logSys === 'function') {
+                let _pen = _tier === 2 ? '10%' : '20%';
+                logSys(`<span class="text-rose-300 font-bold">⚠️ 負重過重（${_pct}%，${_cur}/${_limit}）：攻擊速度 -${_pen}（可正常施法與恢復；請搭配負重腰帶／負重強化／精靈重力或減輕配裝）。</span>`);
+            }
+        }
     }
 
     // ⚔️ v3.5.100 副手獨立攻速：以「副手/主手 基礎間隔比」× 已完成全部修正的 d.aspd 推導（0＝沒副手）。

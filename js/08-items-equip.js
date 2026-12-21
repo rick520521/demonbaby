@@ -2202,6 +2202,11 @@ function renderStatusEffects() {
     if(player.buffs.blue>0 && !_skipIconized) buffs.push(`<span class="text-blue-400 font-bold">藍水</span>`);
     if(player.buffs.cautious>0 && !_skipIconized) buffs.push(`<span class="text-violet-400 font-bold">慎水</span>`);
     if(player.buffs.elfcookie>0 && !_skipIconized) buffs.push(`<span class="text-yellow-300 font-bold">精靈餅乾</span>`);
+    if (player.d && (player.d.loadTier || 0) >= 2) {
+        let _lwPct = player.d.weightPct || 0;
+        let _lwPen = player.d.loadTier >= 3 ? '-20%' : '-10%';
+        buffs.push(`<span class="text-rose-300 font-bold" title="負重過重：攻擊速度 ${_lwPen}（可正常施法與恢復）">⚠️負重 ${_lwPct}%(攻速${_lwPen})</span>`);
+    }
     // 變身顯示：套裝變身(_setPoly，僅穿著時生效)優先於藥水變身，與 recomputeStats 的數值優先序一致 → 穿上惡魔/死亡騎士/克特套裝會立即取代卷軸變身的名稱顯示
     { let _polyDisp = player._setPoly || ((player.buffs.poly>0 && player.poly) ? player.poly : null);
       if(_polyDisp && !_skipIconized) {

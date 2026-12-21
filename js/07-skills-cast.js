@@ -1464,7 +1464,7 @@ function autoActions() {
         }
     }
 
-    if((player.d.loadTier||0) < 2) player.skills.forEach(sid => {
+    player.skills.forEach(sid => {   // v4.34 負重改寬鬆：不再暫停自動施法／增益
         let sk = DB.skills[sid];
         if(sk.type === 'buff') {
             if(sk.haste && (player.buffs.haste > 0 || player._equipHaste)) return;  // 已有加速來源（含裝備常駐），不重複施放
@@ -1498,8 +1498,8 @@ function autoActions() {
             castSkill(sid);
         }
     });
-    // 🤝 v3.4.45 單體輔助共享：玩家有清單內 buff→幫缺的隊友(傭兵)補（負重過重時與 buff 迴圈一致不施放）
-    if((player.d.loadTier||0) < 2) { try { if (typeof shareTeamBuffs === 'function') shareTeamBuffs(player); } catch(e){} }
+    // 🤝 v3.4.45 單體輔助共享：玩家有清單內 buff→幫缺的隊友(傭兵)補（v4.34 負重改寬鬆：不再阻斷輔助共享）
+    try { if (typeof shareTeamBuffs === 'function') shareTeamBuffs(player); } catch(e){}
 
     // 轉換魔法已移至 autoCastSpells 每 tick 檢查，實際頻率由 convertSk＋職業／變身 cast 控制。
 }
@@ -1518,7 +1518,7 @@ function _equipWpnField(f) { let w = (player.eq && player.eq.wpn) ? DB.items[pla
 // 自動施放攻擊／治癒／轉換法術：每個 tick 呼叫一次，各欄位獨立冷卻但共用 castIntervalTicks 速度公式
 function autoCastSpells() {
     if(!state.running || player.dead) return;
-    if((player.d.loadTier||0) >= 2) return;   // 🔧 負重 82%+：暫停所有技能自動施放
+    // v4.34 負重改寬鬆：過重不再暫停自動施法
     let mpPct = (player.mp / player.mmp) * 100;
     let hpPct = (player.hp / player.mhp) * 100;
 
@@ -1556,7 +1556,7 @@ function autoCastSpells() {
     // 實際頻率由 convertSk 控制，與攻擊／治癒套用相同職業／變身 cast，不再固定每 3 秒。
     let convSel = document.getElementById('sel-convert-skill');
     let convId = convSel ? convSel.value : '';
-    if((player.d.loadTier||0) < 2 && !mapState.current.startsWith('town_') && convId && player.skills.includes(convId) && DB.skills[convId] && DB.skills[convId].type === 'convert') {
+    if(!mapState.current.startsWith('town_') && convId && player.skills.includes(convId) && DB.skills[convId] && DB.skills[convId].type === 'convert') {
         let thEl = document.getElementById('set-hp-convert');
         let th = thEl ? (parseFloat(thEl.value) || 0) : 0;
         if(hpPct > th && player.mp < player.mmp * 0.9) castSkill(convId);

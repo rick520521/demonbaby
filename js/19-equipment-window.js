@@ -79,9 +79,14 @@
         if (weight) {
             const weightPct = Math.max(0, Math.round(Number(d.weightPct) || 0));
             const loadTier = Math.max(0, Math.min(3, Number(d.loadTier) || 0));
-            weight.textContent = `負重 ${weightPct}%`;
+            const warn = loadTier === 2 ? ' ⚠️攻速-10%' : (loadTier >= 3 ? ' ⚠️攻速-20%' : '');
+            const tip = loadTier === 2 ? '負重 82%～99%：攻擊速度 -10%（可正常施法與恢復）'
+                : (loadTier >= 3 ? '負重 100%+：攻擊速度 -20%（可正常施法與恢復）'
+                : (loadTier === 1 ? '負重 50%～81%（可正常施法與自然恢復）' : '負重正常'));
+            weight.textContent = `負重 ${weightPct}%${warn}`;
+            weight.title = tip;
             weight.dataset.loadTier = String(loadTier);
-            weight.setAttribute('aria-label', `目前負重 ${weightPct}%`);
+            weight.setAttribute('aria-label', `目前負重 ${weightPct}%${warn}`);
         }
     }
 

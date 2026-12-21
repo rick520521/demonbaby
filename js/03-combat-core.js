@@ -1014,8 +1014,7 @@ function hasLoadFreeRegen() {
 // 🏺 v3.4.x 拆分為 HP／MP 兩段，供 gameLoop 排程用不同節奏（巨魔的再生戒指只加速 HP·MP 維持 16 秒）。合併版 regenTick 已於 v3.5.83 移除（零呼叫點）。
 function _regenHP() {
     if(!state.running || player.dead) return;
-    let _loadFreeRegen = hasLoadFreeRegen();
-    if(player.hp < player.mhp && !(player.buffs.sk_berserk > 0) && (_loadFreeRegen || (player.d.loadTier||0) < 1)) {
+    if(player.hp < player.mhp && !(player.buffs.sk_berserk > 0)) {   // v4.34 負重改寬鬆：不再停止 HP 自然恢復
         let baseHpRegen = player.d.hpRegenMax > 0 ? roll(1, player.d.hpRegenMax) : 0;
         // 使用 Number() 強制轉換為數字，避免 10 + '1' = 101 的字串相加 Bug
         let totalHpRegen = Number(baseHpRegen) + Number(player.d.hpR || 0);
@@ -1026,8 +1025,7 @@ function _regenHP() {
 }
 function _regenMP() {
     if(!state.running || player.dead) return;
-    let _loadFreeRegen = hasLoadFreeRegen();
-    if(player.mp < player.mmp && (_loadFreeRegen || (player.d.loadTier||0) < 1)) {
+    if(player.mp < player.mmp) {   // v4.34 負重改寬鬆：不再停止 MP 自然恢復
         // 同樣加上 Number() 保護
         let totalMpRegen = Number(player.d.mpR || 0);
         if (player.d.lowMpRegenBonus && player.mp < player.mmp * 0.15) totalMpRegen += player.d.lowMpRegenBonus;   // 🐍 蛇神的凝視：MP<15% 時 MP自然恢復量額外 +N
