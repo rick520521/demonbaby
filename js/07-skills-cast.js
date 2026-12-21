@@ -1450,7 +1450,7 @@ function autoActions() {
     // 瞬間移動卷軸：戰鬥中出現 BOSS 時自動使用（自動使用必定為未裝備傳送控制戒指的傳送術效果）
     {
         let tChk = document.getElementById('set-teleport');
-        if (tChk && tChk.checked && mapState.mobs.some(m => m && m.boss && !m.noAutoTeleport) && !isSiegeArea(mapState.current) && !PURE_BOSS_MAPS.includes(mapState.current) && !state.prideClimb && !state.oblivion && !state.riftRun && !state.storyBattle && mapState.current !== 'story_boss_arena' && (state._manualTpUntil == null || (state.ticks || 0) >= state._manualTpUntil)) {   // 🕒 手動瞬移後 5 秒內不自動瞬移/自動購買；攻城區與純BOSS房(安塔瑞斯/法利昂/巴拉卡斯)：BOSS為目標，不自動瞬移；🔧 卡瑞(noAutoTeleport)不觸發自動瞬移；🗼 傲慢之塔攀登中不自動瞬移；🌀 時空裂痕與主線劇情戰不自動瞬移逃離頭目
+        if (tChk && tChk.checked && mapState.mobs.some(m => m && m.boss && !m.noAutoTeleport && shouldAutoAvoidBoss(mapState.current, m)) && !isSiegeArea(mapState.current) && !PURE_BOSS_MAPS.includes(mapState.current) && !state.prideClimb && !state.oblivion && !state.riftRun && !state.storyBattle && mapState.current !== 'story_boss_arena' && (state._manualTpUntil == null || (state.ticks || 0) >= state._manualTpUntil)) {   // 🕒 手動瞬移後 5 秒內不自動瞬移/自動購買；攻城區與純BOSS房(安塔瑞斯/法利昂/巴拉卡斯)：BOSS為目標，不自動瞬移；🔧 卡瑞(noAutoTeleport)與玩家取消勾選的王(shouldAutoAvoidBoss)不觸發自動瞬移；🗼 傲慢之塔攀登中不自動瞬移；🌀 時空裂痕與主線劇情戰不自動瞬移逃離頭目
             let item = player.inv.find(i => i.id === 'scroll_teleport');
             if (!item) {
                 let _tpCost = shopPrice(DB.items.scroll_teleport.p);   // 攻城獲勝 8 折亦適用
@@ -1622,4 +1622,158 @@ if (typeof castSkillInner === 'function' && !castSkillInner._spellbladeWrapped) 
         return r;
     };
     castSkillInner._spellbladeWrapped = true;
+}
+
+// ========== 🎯 v4.43 A9：分地圖指定迴避 BOSS（預設全躲；取消勾選的頭目不自動瞬移、照常開打）==========
+function shouldAutoAvoidBoss(mapId, mob) {
+    if (!mob || !mob.boss) return false;
+    let mid = mob.id || '';
+    if (!mid || !mapId || !player || !player.bossAvoidAllow) return true;
+    let allowList = player.bossAvoidAllow[mapId];
+    if (!Array.isArray(allowList) || !allowList.length) return true;
+    return !allowList.includes(mid);
+}
+
+let _bossAvoidSelMap = '';
+function _collectBossAvoidMaps() {
+    let list = [];
+    if (typeof DB === 'undefined' || !DB || !DB.maps || !DB.mobs) return list;
+    let pureSet = new Set(typeof PURE_BOSS_MAPS !== 'undefined' && Array.isArray(PURE_BOSS_MAPS) ? PURE_BOSS_MAPS : []);
+    let mapNames = {};
+    if (typeof MAP_NAMES !== 'undefined' && MAP_NAMES) Object.assign(mapNames, MAP_NAMES);
+    try {
+        let sel = document.getElementById('map-select');
+        if (sel) Array.from(sel.options).forEach(o => { if (o.value) mapNames[o.value] = o.textContent.trim(); });
+    } catch (e) {}
+    Object.keys(DB.maps).forEach(mapId => {
+        if (String(mapId).startsWith('town_') || pureSet.has(mapId) || mapId === 'story_boss_arena') return;
+        if (typeof isSiegeArea === 'function' && isSiegeArea(mapId)) return;
+        if (!mapNames[mapId]) return;
+        let ids = DB.maps[mapId];
+        if (!Array.isArray(ids)) return;
+        let seen = new Set();
+        let bosses = [];
+        ids.forEach(mobId => {
+            if (seen.has(mobId)) return;
+            seen.add(mobId);
+            let m = DB.mobs[mobId];
+            if (m && m.boss) bosses.push({ id: mobId, n: m.n || mobId, lv: m.lv || 1 });
+        });
+        if (bosses.length) {
+            list.push({ mapId, name: mapNames[mapId] || mapId, bosses });
+        }
+    });
+    list.sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
+    return list;
+}
+
+function toggleBossAvoidEntry(mapId, mobId, avoidChecked) {
+    if (!player) return;
+    if (!player.bossAvoidAllow || typeof player.bossAvoidAllow !== 'object') player.bossAvoidAllow = {};
+    let arr = Array.isArray(player.bossAvoidAllow[mapId]) ? player.bossAvoidAllow[mapId].slice() : [];
+    if (avoidChecked) {
+        arr = arr.filter(x => x !== mobId);
+    } else if (!arr.includes(mobId)) {
+        arr.push(mobId);
+    }
+    if (arr.length) player.bossAvoidAllow[mapId] = arr;
+    else delete player.bossAvoidAllow[mapId];
+    if (typeof saveGame === 'function') saveGame();
+    renderBossAvoidModalBody();
+}
+
+function setMapBossAvoidAll(mapId, avoidAll) {
+    if (!player) return;
+    if (!player.bossAvoidAllow || typeof player.bossAvoidAllow !== 'object') player.bossAvoidAllow = {};
+    if (avoidAll) {
+        delete player.bossAvoidAllow[mapId];
+    } else {
+        let entry = _collectBossAvoidMaps().find(x => x.mapId === mapId);
+        if (entry) player.bossAvoidAllow[mapId] = entry.bosses.map(b => b.id);
+    }
+    if (typeof saveGame === 'function') saveGame();
+    renderBossAvoidModalBody();
+}
+
+function _ensureBossAvoidModal() {
+    let m = document.getElementById('boss-avoid-modal');
+    if (m) return m;
+    m = document.createElement('div');
+    m.id = 'boss-avoid-modal';
+    m.className = 'hidden fixed inset-0 flex items-center justify-center p-3';
+    m.style.cssText = 'z-index:9985;background:rgba(2,6,23,0.82);backdrop-filter:blur(4px);padding-top:calc(12px + env(safe-area-inset-top,0px));padding-bottom:calc(12px + env(safe-area-inset-bottom,0px));';
+    m.onclick = (e) => { if (e.target === m) closeBossAvoidModal(); };
+    m.innerHTML = `
+        <div class="w-full max-w-md rounded-xl border border-sky-500/60 text-slate-100 shadow-2xl flex flex-col overflow-hidden" style="background:#0f172a;max-height:85dvh;">
+            <div class="flex items-center justify-between px-4 py-3 border-b border-slate-700" style="background:#020617;">
+                <div class="font-bold text-sky-300 text-base">🎯 分地圖指定迴避頭目</div>
+                <button type="button" onclick="closeBossAvoidModal()" class="btn px-3 py-1 text-xs bg-slate-800 border-slate-600 text-slate-200">關閉</button>
+            </div>
+            <div id="boss-avoid-modal-body" class="p-4 overflow-y-auto flex flex-col gap-3 text-sm"></div>
+        </div>`;
+    document.body.appendChild(m);
+    return m;
+}
+
+function renderBossAvoidModalBody() {
+    let body = document.getElementById('boss-avoid-modal-body');
+    if (!body) return;
+    let maps = _collectBossAvoidMaps();
+    if (!maps.length) {
+        body.innerHTML = '<div class="text-slate-400 text-center py-4">找不到可設定的頭目地圖。</div>';
+        return;
+    }
+    let curMap = (typeof mapState !== 'undefined' && mapState && mapState.current) ? mapState.current : '';
+    if (!_bossAvoidSelMap || !maps.some(x => x.mapId === _bossAvoidSelMap)) {
+        _bossAvoidSelMap = maps.some(x => x.mapId === curMap) ? curMap : maps[0].mapId;
+    }
+    let active = maps.find(x => x.mapId === _bossAvoidSelMap) || maps[0];
+    let allowSet = new Set((player && player.bossAvoidAllow && Array.isArray(player.bossAvoidAllow[active.mapId])) ? player.bossAvoidAllow[active.mapId] : []);
+    let customizedCnt = player && player.bossAvoidAllow ? Object.keys(player.bossAvoidAllow).length : 0;
+
+    let opts = maps.map(x => {
+        let hasCust = player && player.bossAvoidAllow && Array.isArray(player.bossAvoidAllow[x.mapId]) && player.bossAvoidAllow[x.mapId].length > 0;
+        let curTag = x.mapId === curMap ? '★ ' : '';
+        return `<option value="${x.mapId}" ${x.mapId === active.mapId ? 'selected' : ''}>${curTag}${x.name} (${x.bosses.length} 王)${hasCust ? ' [已自訂]' : ''}</option>`;
+    }).join('');
+
+    let rows = active.bosses.map(b => {
+        let avoid = !allowSet.has(b.id);
+        return `<label class="flex items-center justify-between gap-2 px-3 py-2 rounded border cursor-pointer" style="background:#020617;border-color:${avoid ? 'rgba(56,189,248,0.55)' : 'rgba(245,158,11,0.55)'};">
+            <span class="flex items-center gap-2 min-w-0">
+                <input type="checkbox" class="w-4 h-4 shrink-0" ${avoid ? 'checked' : ''} onchange="toggleBossAvoidEntry('${active.mapId}','${b.id}',this.checked)">
+                <span class="font-bold text-slate-100 truncate">${b.n}</span>
+                <span class="text-xs text-slate-400 shrink-0">Lv.${b.lv}</span>
+            </span>
+            <span class="text-xs font-bold shrink-0" style="color:${avoid ? '#7dd3fc' : '#fcd34d'};">${avoid ? '🌀 自動瞬移' : '⚔️ 留著照打'}</span>
+        </label>`;
+    }).join('');
+
+    body.innerHTML = `
+        <div class="text-xs text-slate-300 leading-relaxed">
+            勾選「<b class="text-sky-300">迴避頭目(瞬移)</b>」時生效：<b>打勾＝遇見即瞬移避開</b>（預設全部打勾）；<b>取消打勾＝遇見時不瞬移、照常開打</b>。
+            ${customizedCnt > 0 ? `<span class="text-amber-300">（目前已有 ${customizedCnt} 張地圖自訂照打名單）</span>` : ''}
+        </div>
+        <div class="flex items-center gap-2">
+            <select id="boss-avoid-map-sel" onchange="_bossAvoidSelMap=this.value;renderBossAvoidModalBody();" class="flex-1 min-w-0 rounded px-2 py-1.5 text-sm" style="background:#020617;color:#f8fafc;border:1px solid #475569;">${opts}</select>
+        </div>
+        <div class="flex items-center gap-2">
+            <button type="button" onclick="setMapBossAvoidAll('${active.mapId}', true)" class="btn flex-1 py-1.5 text-xs font-bold bg-sky-950 border-sky-600 text-sky-200">🌀 本圖全躲</button>
+            <button type="button" onclick="setMapBossAvoidAll('${active.mapId}', false)" class="btn flex-1 py-1.5 text-xs font-bold bg-amber-950 border-amber-600 text-amber-200">⚔️ 本圖全打</button>
+        </div>
+        <div class="flex flex-col gap-1.5">${rows}</div>`;
+}
+
+function openBossAvoidModal() {
+    let m = _ensureBossAvoidModal();
+    let curMap = (typeof mapState !== 'undefined' && mapState && mapState.current) ? mapState.current : '';
+    let maps = _collectBossAvoidMaps();
+    if (maps.some(x => x.mapId === curMap)) _bossAvoidSelMap = curMap;
+    renderBossAvoidModalBody();
+    m.classList.remove('hidden');
+}
+
+function closeBossAvoidModal() {
+    let m = document.getElementById('boss-avoid-modal');
+    if (m) m.classList.add('hidden');
 }

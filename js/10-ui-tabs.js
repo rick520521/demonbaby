@@ -2141,6 +2141,13 @@ function openModal(item, isEq, slot) {
         } else {
             act += `<button class="col-span-2 w-full btn m-btn-enhance border-purple-700 bg-purple-900 hover:bg-purple-800 text-purple-200 py-3 text-lg font-bold mt-2" onclick="showEnhanceOptions('${item.uid}', ${isEq})">強化</button>`;
         }
+    } else if (((d.type === 'wpn' && !d.isArrow) || d.type === 'arm') && isMaxEnhanced(item) && !d.noEnhance && !(typeof isMaterialEnhanceOnly === 'function' && isMaterialEnhanceOnly(d)) && !(typeof isMythicEnhanceOnly === 'function' && isMythicEnhanceOnly(d))) {
+        // 📉 v4.43 A7：滿強化裝備若持有詛咒卷軸，補上紅捲降階入口
+        let _cId = d.type === 'wpn' ? 'scroll_weapon_c' : 'scroll_armor_c';
+        let _hasC = player.inv && player.inv.some(i => i && i.id === _cId && (i.cnt || 0) > 0);
+        if (_hasC) {
+            act += `<button class="col-span-2 w-full btn m-btn-enhance border-red-800 bg-red-950 hover:bg-red-900 c-cursed py-2.5 text-base font-bold mt-2" onclick="showEnhanceOptions('${item.uid}', ${isEq})">📉 詛咒降階（紅捲）</button>`;
+        }
     }
 
     // 廢品勾選（所有背包道具：武器/防具/飾品/藥水/卷軸/魔法書/技能書/材料/試煉道具等）：
@@ -2392,19 +2399,32 @@ function showEnhanceOptions(uid, isEq) {
     document.getElementById('modal-item-desc').innerHTML = "請選擇你要使用的強化卷軸：";
     
     let act = '';
-    if (scrollNorm) {
+    let _isMaxEn = isMaxEnhanced(item);
+    if (scrollNorm && !_isMaxEn) {
         act += `<button class="col-span-2 w-full btn border-slate-600 bg-slate-800 hover:bg-slate-700 py-3 text-base font-bold text-white shadow" onclick="executeEnhance('${scrollNorm.uid}', '${item.uid}', ${isEq})">使用 ${DB.items[scrollNorm.id].n} (擁有: ${scrollNorm.cnt})</button>`;
     }
-    if (scrollBless) {
+    if (scrollBless && !_isMaxEn) {
         act += `<button class="col-span-2 w-full btn border-yellow-600 bg-yellow-900 hover:bg-yellow-800 py-3 text-base font-bold text-yellow-300 shadow" onclick="executeEnhance('${scrollBless.uid}', '${item.uid}', ${isEq})">使用 ${DB.items[scrollBless.id].n} (擁有: ${scrollBless.cnt})</button>`;
     }
     if (scrollCurse) {
         act += `<button class="col-span-2 w-full btn border-red-800 bg-red-950 hover:bg-red-900 py-3 text-base font-bold c-cursed shadow" onclick="executeCurseDeEnhance('${item.uid}', ${isEq}, '${scrollCurseId}')">使用 ${DB.items[scrollCurse.id].n} (擁有: ${scrollCurse.cnt})｜強化值 -1</button>`;
+        let _curC = Number(item.en) || 0;
+        if (_curC > -1) {
+            let _cOpts = '';
+            for (let _ct = _curC - 1; _ct >= -1; _ct--) {
+                let _cLbl = _ct < 0 ? String(_ct) : ('+' + _ct);
+                _cOpts += `<option value="${_ct}" ${_ct === Math.max(-1, _curC - 1) ? 'selected' : ''}>${_cLbl}</option>`;
+            }
+            act += `<div class="col-span-2 flex gap-2 mt-1">`
+                + `<button class="flex-1 btn border-red-700 bg-red-950/90 hover:bg-red-900 py-2.5 text-sm font-bold text-red-200 shadow" onclick="executeBatchCurseDeEnhance('${item.uid}', ${isEq}, '${scrollCurseId}', Number(document.getElementById('auto-curse-target').value))">📉 一鍵降階到指定值</button>`
+                + `<select id="auto-curse-target" class="btn border-red-800 bg-slate-900 text-red-200 font-bold px-2 py-2.5 rounded shadow">${_cOpts}</select>`
+                + `</div>`;
+        }
     }
     
     // 🌟 一鍵強化到指定值：右側可選目標強化值（預設＝安定值），逐級嘗試，過程中任一階失敗即視為失敗（爆裝）
     let safe = d.safe || 0;
-    if (scrollNorm && (d.type === 'wpn' || d.type === 'arm')) {
+    if (scrollNorm && !_isMaxEn && (d.type === 'wpn' || d.type === 'arm')) {
         let _cur = Number(item.en) || 0;
         let _max = Math.min(enhanceCap(d), Math.max(safe, _cur) + 6);   // 🔧 可選目標上限不超過淬鍊（強化上限）
         let _def = Math.min(_max, Math.max(safe, _cur + 1));
@@ -2553,11 +2573,52 @@ function executeCurseDeEnhance(targetUid, isEq, scrollId) {
 
     target.en -= 1;   // 100% 成功降 1 階（強化已改純機率→重爬時各階自然重新擲骰，無需重骰身份）
     logSys(`消耗了 1 個 <span class="c-cursed">${scrollName}</span>，<span class="text-red-300 font-bold">${target.en < 0 ? target.en : '+' + target.en} ${d.n} 散發出黯淡的光芒。</span>`);
+    calcStats(); renderTabs(); updateUI(); saveGame();
+    openModal(target, isEq);
+}
 
-    calcStats();
-    renderTabs();
-    closeModal();
-    saveGame();
+// 📉 v4.43 A7：詛咒卷軸一鍵降階到指定值（100% 成功、單次存檔重繪、自動拆疊）
+function executeBatchCurseDeEnhance(targetUid, isEq, scrollId, goal) {
+    let target = isEq ? Object.values(player.eq).find(e => e && e.uid === targetUid) : player.inv.find(i => i && i.uid === targetUid);
+    if (!target) return;
+    target.en = Number(target.en) || 0;
+    let d = DB.items[target.id];
+    if (!d) return;
+    if (typeof isMythicEnhanceOnly === 'function' && isMythicEnhanceOnly(d)) {
+        logSys(`<span class="c-mythic font-bold">${getItemFullName(target)} 為神話裝備，禁止一般／詛咒卷軸。</span>`);
+        return;
+    }
+    if (typeof isMaterialEnhanceOnly === 'function' && isMaterialEnhanceOnly(d)) {
+        logSys(`<span class="text-amber-300 font-bold">${getItemFullName(target)} 禁止使用詛咒強化卷軸。</span>`);
+        return;
+    }
+    let goalVal = Math.max(-1, Math.floor(Number(goal)));
+    if (isNaN(goalVal) || goalVal >= target.en) {
+        logSys(`<span class="text-slate-400">${d.n} 目前強化值已不超過目標值。</span>`);
+        return;
+    }
+    let scrollItem = player.inv.find(i => i && i.id === scrollId);
+    let scrollName = DB.items[scrollId] ? DB.items[scrollId].n : '詛咒卷軸';
+    if (!scrollItem || (scrollItem.cnt || 0) <= 0) {
+        logSys(`<span class="text-red-400 font-bold">${scrollName} 數量不足。</span>`);
+        return;
+    }
+    if (!isEq && (target.cnt || 1) > 1) {
+        target.cnt -= 1;
+        let single = { ...target, cnt: 1, uid: uid() };
+        player.inv.push(single);
+        target = single;
+    }
+    let need = target.en - goalVal;
+    let steps = Math.min(need, scrollItem.cnt);
+    let fromEn = target.en;
+    scrollItem.cnt -= steps;
+    if (scrollItem.cnt <= 0) player.inv = player.inv.filter(i => i && i.uid !== scrollItem.uid);
+    target.en -= steps;
+    let fmtEn = (v) => v < 0 ? String(v) : ('+' + v);
+    logSys(`📉 一鍵降階完成：消耗 ${steps} 個 <span class="c-cursed">${scrollName}</span>，<span class="text-red-300 font-bold">${d.n}（${fmtEn(fromEn)} → ${fmtEn(target.en)}）</span>。`);
+    calcStats(); renderTabs(); updateUI(); saveGame();
+    openModal(target, isEq);
 }
 
 // ========== ⚡ 快速強化（批次強化）==========

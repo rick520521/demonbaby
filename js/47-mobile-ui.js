@@ -1671,6 +1671,12 @@
     });
     window.addEventListener('popstate', () => {
       // 1. 優先關閉開啟中的彈窗
+      const baM = document.getElementById('boss-avoid-modal');
+      if (baM && !baM.classList.contains('hidden')) {
+        if (typeof window.closeBossAvoidModal === 'function') window.closeBossAvoidModal();
+        else baM.classList.add('hidden');
+        _armMobileBackGuard('game'); return;
+      }
       const bkM = document.getElementById('full-backup-modal');
       if (bkM && !bkM.classList.contains('hidden')) {
         if (typeof window.closeFullBackupModal === 'function') window.closeFullBackupModal();

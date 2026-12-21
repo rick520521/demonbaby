@@ -1319,6 +1319,62 @@ function doBianAttr(slotKey, ele) {
     calcStats(); updateUI(); renderTabs(true); saveGame();
     let _e = document.getElementById('interaction-content'); if (_e) renderBianAttr(_e);
 }
+// ⚡ v4.43 A7：碧恩一鍵衝屬性（連點至目標階 1~5 或卷軸用盡，僅最後存檔重繪一次）
+function doBianAttrBatch(slotKey, ele, targetTier) {
+    let item = player.eq && player.eq[slotKey];
+    if (!item) { logSys('該欄位沒有裝備武器。'); return; }
+    let d = DB.items[item.id];
+    if (!d || d.type !== 'wpn') { logSys('只能對武器賦予屬性。'); return; }
+    if (isRelic(d)) { logSys('<span class="c-relic">遺物無法賦予屬性。</span>'); return; }
+    let cfg = ATTR_SCROLLS[ele]; if (!cfg) return;
+    let goal = Math.max(1, Math.min(5, Math.floor(Number(targetTier) || 1)));
+    let en = Number(item.en) || 0;
+    let noEnhFree = !!d.noEnhance;
+    let maxReachable = noEnhFree ? 5 : (en >= 11 ? 5 : (en >= 10 ? 4 : 3));
+    if (goal > maxReachable) {
+        let reqEn = goal >= 5 ? 11 : 10;
+        logSys(`<span class="text-red-400">衝至第 ${goal} 階需武器強化至 +${reqEn} 以上（目前 +${en}，最高可衝第 ${maxReachable} 階）。</span>`);
+        return;
+    }
+    let cur = getAttrAffix(item.attr);
+    if (cur && cur.ele === ele && cur.tier >= goal) {
+        logSys(`<span class="text-amber-300">${getItemFullName(item)} 已達 ${cur.n}（第 ${cur.tier} 階），無需再衝。</span>`);
+        return;
+    }
+    if (cur && cur.ele !== ele && typeof confirm === 'function') {
+        if (!confirm(`目前武器屬性為「${cur.n}（第${cur.tier}階）」，確定要改衝「${cfg.n.slice(0, 2)}第 ${goal} 階」嗎？\n（切換屬性成功將從第 1 階開始）`)) return;
+    }
+    let sc = player.inv.find(i => i && i.id === cfg.id);
+    if (!sc || (sc.cnt || 0) < 1) { logSys(`<span class="text-red-400">缺少 ${cfg.n}。</span>`); return; }
+
+    let used = 0, wins = 0;
+    const MAX_ROLLS = 500;
+    while (used < MAX_ROLLS && sc.cnt > 0) {
+        let nowCur = getAttrAffix(item.attr);
+        let same = !!(nowCur && nowCur.ele === ele);
+        let nextTier = same ? (nowCur.tier + 1) : 1;
+        if (same && nowCur.tier >= goal) break;
+        if (!noEnhFree && ((nextTier === 4 && en < 10) || (nextTier >= 5 && en < 11))) break;
+        sc.cnt--;
+        used++;
+        if (Math.random() < 0.07) {
+            item.attr = attrKeyOf(ele, nextTier);
+            wins++;
+            if (nextTier >= goal) break;
+        }
+    }
+    if (sc.cnt <= 0) player.inv = player.inv.filter(i => i && i.uid !== sc.uid);
+    let endCur = getAttrAffix(item.attr);
+    let reached = !!(endCur && endCur.ele === ele && endCur.tier >= goal);
+    let endTxt = endCur ? `<span class="c-attr-${attrCanon(item.attr)} font-bold">${endCur.n}（第${endCur.tier}階）</span>` : '無屬性';
+    if (reached) {
+        logSys(`<span class="text-yellow-300 font-bold">⚡ 碧恩一鍵賦予達標！</span>消耗 ${used} 張 ${cfg.n}（成功 ${wins} 次），${d.n} → ${endTxt}。`);
+    } else {
+        logSys(`<span class="text-slate-300">⚡ 碧恩一鍵賦予結束：</span>消耗 ${used} 張 ${cfg.n}（成功 ${wins} 次），目前 ${d.n} → ${endTxt}（卷軸不足或達單次上限）。`);
+    }
+    calcStats(); updateUI(); renderTabs(true); saveGame();
+    let _e2 = document.getElementById('interaction-content'); if (_e2) renderBianAttr(_e2);
+}
 // 解除詛咒（保留原功能）：優先消耗 解除詛咒的卷軸；沒有卷軸時可付 100 萬金幣（克里斯特已移除→金幣後備，避免詛咒裝備無解）
 function doBianUncurse(slotKey) {
     let item = player.eq[slotKey];
@@ -1490,9 +1546,29 @@ function renderBianAttr(el) {
                 ? `<button class="btn py-1 px-2 text-xs font-bold shrink-0 ${c.btn}" onclick="doBianAttr('${sl.k}','${e2}')">${c.n.slice(0, 2)}強化 (${have})</button>`
                 : `<button class="btn py-1 px-2 text-xs font-bold shrink-0 bg-slate-700 border-slate-600 text-slate-500 cursor-not-allowed" disabled title="缺少 ${c.n}">${c.n.slice(0, 2)}強化 (0)</button>`;
         }).join('') : '';
+        let batchHtml = '';
+        if (it && DB.items[it.id] && DB.items[it.id].type === 'wpn' && !isRelic(DB.items[it.id])) {
+            let defEle = (cur && cur.ele) ? cur.ele : 'fire';
+            let enNow = Number(it.en) || 0;
+            let maxT = DB.items[it.id].noEnhance ? 5 : (enNow >= 11 ? 5 : (enNow >= 10 ? 4 : 3));
+            let defT = Math.min(maxT, (cur && cur.ele === defEle) ? Math.min(5, cur.tier + 1) : maxT);
+            let tierOpts = [1, 2, 3, 4, 5].map(t => `<option value="${t}" ${t === defT ? 'selected' : ''}${t > maxT ? ' disabled' : ''}>第${t}階${t > maxT ? `(+${t >= 5 ? 11 : 10})` : ''}</option>`).join('');
+            batchHtml = `<div class="flex items-center gap-1.5 flex-wrap pt-1 mt-1 border-t border-slate-700/80 text-xs">
+                <span class="text-sky-300 font-bold">⚡ 一鍵衝：</span>
+                <select id="bian-batch-ele-${sl.k}" class="bg-slate-900 border border-slate-600 text-slate-100 rounded px-1.5 py-1 text-xs">
+                    <option value="fire" ${defEle === 'fire' ? 'selected' : ''}>火屬性 (${cnt('scroll_attr_fire')})</option>
+                    <option value="water" ${defEle === 'water' ? 'selected' : ''}>水屬性 (${cnt('scroll_attr_water')})</option>
+                    <option value="wind" ${defEle === 'wind' ? 'selected' : ''}>風屬性 (${cnt('scroll_attr_wind')})</option>
+                    <option value="earth" ${defEle === 'earth' ? 'selected' : ''}>地屬性 (${cnt('scroll_attr_earth')})</option>
+                </select>
+                <select id="bian-batch-tier-${sl.k}" class="bg-slate-900 border border-slate-600 text-amber-200 rounded px-1.5 py-1 text-xs">${tierOpts}</select>
+                <button type="button" class="btn py-1 px-2.5 text-xs font-bold bg-sky-900 hover:bg-sky-800 border-sky-500 text-sky-100" onclick="doBianAttrBatch('${sl.k}', document.getElementById('bian-batch-ele-${sl.k}').value, document.getElementById('bian-batch-tier-${sl.k}').value)">開始連點</button>
+            </div>`;
+        }
         return `<div class="flex flex-col gap-1 bg-slate-800/60 border border-slate-600 rounded p-2 text-sm">
             <span class="truncate"><b class="text-amber-300">${sl.n}</b>：${name}｜${curTxt}</span>
             <div class="flex items-center gap-1 flex-wrap">${btns}</div>
+            ${batchHtml}
         </div>`;
     }).join('');
     // 🔒 被詛咒的「已裝備」裝備仍可在此解除詛咒（任何部位·詛咒裝備無法卸下的唯一解）

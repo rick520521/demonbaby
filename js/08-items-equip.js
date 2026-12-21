@@ -2527,7 +2527,65 @@ function _updateUIImpl() {
     }
     updateSummonLock();   // 同步召喚類技能互斥鎖定（含迷魅生效時鎖定召喚增益）
     renderPassiveCombatSummary();   // ✨ v4.12 能力視窗下方顯示被動／戰術常駐加成（承傷減免、異常抗性、穿透、條件武器被動狀態）
+    if (typeof renderStatPointBreakdown === 'function') renderStatPointBreakdown();   // 📊 v4.43 A11：能力點數來源分解（始／升／藥／總）
     if (typeof storyRenderTracker === 'function') storyRenderTracker(false);   // 📜 v4.15 主線進度追蹤條同步
+}
+
+let _statBreakdownSig = '';
+function renderStatPointBreakdown() {
+    let box = document.getElementById('stats-point-breakdown');
+    if (!box || !player || !player.cls) return;
+    let base = player.base || {}, alloc = player.alloc || {}, pn = player.panacea || {}, d = player.d || {};
+    let keys = [
+        ['str', '力量 STR'],
+        ['dex', '敏捷 DEX'],
+        ['con', '體質 CON'],
+        ['int', '智力 INT'],
+        ['wis', '精神 WIS'],
+        ['cha', '魅力 CHA']
+    ];
+    let sig = keys.map(([k]) => `${base[k]||0},${alloc[k]||0},${pn[k]||0},${d[k]||0}`).join('|') + '|' + (player.bonus || 0);
+    if (sig === _statBreakdownSig) return;
+    _statBreakdownSig = sig;
+
+    let panTotal = keys.reduce((s, [k]) => s + (Number(pn[k]) || 0), 0);
+    let rows = keys.map(([k, lbl]) => {
+        let b = Number(base[k]) || 0;
+        let a = Number(alloc[k]) || 0;
+        let p = Number(pn[k]) || 0;
+        let nat = b + a + p;
+        let tot = Number(d[k]) || nat;
+        let eqDiff = tot - nat;
+        let eqTxt = eqDiff === 0 ? '<span style="color:#64748b;">+0</span>' : `<span style="color:${eqDiff > 0 ? '#34d399' : '#f87171'};">${eqDiff > 0 ? '+' : ''}${eqDiff}</span>`;
+        return `<tr style="border-top:1px solid rgba(51,65,85,0.55);">
+            <td style="padding:3px 4px;font-weight:700;color:#e2e8f0;white-space:nowrap;">${lbl}</td>
+            <td style="padding:3px 4px;text-align:right;color:#94a3b8;">${b}</td>
+            <td style="padding:3px 4px;text-align:right;color:#7dd3fc;">${a}</td>
+            <td style="padding:3px 4px;text-align:right;color:#fcd34d;">${p}</td>
+            <td style="padding:3px 4px;text-align:right;font-weight:700;color:#f8fafc;">${nat}</td>
+            <td style="padding:3px 4px;text-align:right;">${eqTxt}</td>
+            <td style="padding:3px 4px;text-align:right;font-weight:800;color:#fde68a;">${tot}</td>
+        </tr>`;
+    }).join('');
+    box.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;padding-bottom:4px;border-bottom:1px solid #334155;">
+            <span style="font-weight:800;color:#fde68a;font-size:12.5px;">📊 能力點數來源分解</span>
+            <span style="font-size:11px;color:#94a3b8;">萬能藥 <b style="color:#fcd34d;">${panTotal}</b>｜未配 <b style="color:#7dd3fc;">${Number(player.bonus) || 0}</b></span>
+        </div>
+        <table style="width:100%;border-collapse:collapse;font-size:11.5px;">
+            <thead>
+                <tr style="color:#94a3b8;font-size:11px;">
+                    <th style="text-align:left;padding:2px 4px;">能力</th>
+                    <th style="text-align:right;padding:2px 4px;">始</th>
+                    <th style="text-align:right;padding:2px 4px;">升</th>
+                    <th style="text-align:right;padding:2px 4px;">藥</th>
+                    <th style="text-align:right;padding:2px 4px;">基礎</th>
+                    <th style="text-align:right;padding:2px 4px;">裝備</th>
+                    <th style="text-align:right;padding:2px 4px;">總計</th>
+                </tr>
+            </thead>
+            <tbody>${rows}</tbody>
+        </table>`;
 }
 
 let _passiveSummarySig = '';

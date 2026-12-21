@@ -6,7 +6,7 @@
    3. 絕不無預警 skipWaiting() 打斷戰鬥；由 pwa-manager.js 在回村／登入時安全觸發 SKIP_WAITING
    4. 絕不觸碰 localStorage 存檔，也不快取第三方統計腳本
    ========================================================================= */
-const SW_VERSION = 'v4.42-qol-wave2';
+const SW_VERSION = 'v4.43-qol-wave3';
 const SHELL_CACHE = 'myth-lineage-shell-' + SW_VERSION;
 const ASSET_CACHE = 'myth-lineage-assets-v1';
 const MAX_ASSET_ENTRIES = 600;
