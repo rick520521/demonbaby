@@ -170,6 +170,7 @@
     ov.classList.remove('hidden');
     document.body.classList.add('mob-ps-dimmed');
     try { if (typeof _vfxClearAll === 'function') _vfxClearAll(); } catch (e) {}
+    try { if (window.PwaManager && typeof window.PwaManager.setAfkDimActive === 'function') window.PwaManager.setAfkDimActive(true); } catch (e) {}
     _psUpdateDimInfo();
   }
 
@@ -177,6 +178,7 @@
     const ov = document.getElementById('mob-afk-dim');
     if (ov) ov.classList.add('hidden');
     if (document.body) document.body.classList.remove('mob-ps-dimmed');
+    try { if (window.PwaManager && typeof window.PwaManager.setAfkDimActive === 'function') window.PwaManager.setAfkDimActive(false); } catch (e) {}
     _psTouch();
   }
 
@@ -273,6 +275,7 @@
     if (psBtn) psBtn.textContent = psOn ? '🔋 省電：開' : '🔋 省電：關';
     const psNote = document.getElementById('mob-powersave-note');
     if (psNote) psNote.classList.toggle('hidden', !psOn);
+    try { if (window.PwaManager && typeof window.PwaManager.refreshUI === 'function') window.PwaManager.refreshUI(); } catch (e) {}
   }
 
   // ---------- 1. 建構手機版殼層 DOM（不破壞任何既有節點 ID） ----------
@@ -410,7 +413,10 @@
       <button type="button" class="mob-more-btn" onclick="mobOpenMorphPreview()">🦋 變身預覽</button>
       <a class="mob-more-btn" href="wiki/index.html" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center;">📖 百科全書</a>
       <button type="button" class="mob-more-btn" id="btn-mob-powersave" onclick="mobTogglePowerSave()">🔋 省電：關</button>
+      <button type="button" class="mob-more-btn" id="btn-mob-wakelock" onclick="window.PwaManager && window.PwaManager.toggleWakeLock()">☀️ 防休眠：關</button>
+      <button type="button" class="mob-more-btn" id="btn-mob-pwa-update" onclick="window.PwaManager && window.PwaManager.forceCheckAndResetCache()">🔄 檢查更新/清快取</button>
       <button type="button" class="mob-more-btn" onclick="mobToggleUiMode()">🖥️ 電腦版UI</button>
+      <div id="mob-pwa-status" style="grid-column:1/-1;font-size:11px;color:#94a3b8;text-align:center;padding:4px 8px;border-radius:7px;background:rgba(15,23,42,0.75);border:1px solid rgba(51,65,85,0.6);line-height:1.4;">🛡️ 存檔保護：檢測中…</div>
       <div id="mob-powersave-note" class="mob-powersave-note hidden">
         <span>🔋 <b>省電模式開啟中</b>：已停用粒子／光暈／神話掃光與毛玻璃；閒置 <b>60 秒</b>未觸碰螢幕將自動進入<b>黑屏省電掛機</b>（戰鬥、喝水、掉落照常運作），黑屏時向右滑動即可解鎖。</span>
         <button type="button" class="mob-ps-dimnow" onclick="mobEnterAfkDim()">🌙 立即黑屏</button>

@@ -1,0 +1,183 @@
+/* =========================================================================
+   放置天堂：神話開端 — PWA Service Worker (v4.40-pwa-enhance)
+   策略：
+   1. HTML / JS / CSS / JSON：網路優先（逾時 4 秒退回快取），確保推版即更新、斷網不白屏
+   2. assets/** 與 public/assets/**：動態 Stale-While-Revalidate + 上限 600 筆自動淘汰
+   3. 絕不無預警 skipWaiting() 打斷戰鬥；由 pwa-manager.js 在回村／登入時安全觸發 SKIP_WAITING
+   4. 絕不觸碰 localStorage 存檔，也不快取第三方統計腳本
+   ========================================================================= */
+const SW_VERSION = 'v4.40-pwa-enhance';
+const SHELL_CACHE = 'myth-lineage-shell-' + SW_VERSION;
+const ASSET_CACHE = 'myth-lineage-assets-v1';
+const MAX_ASSET_ENTRIES = 600;
+const NETWORK_TIMEOUT_MS = 4000;
+
+const CORE_SHELL_URLS = [
+  './',
+  './index.html',
+  './manifest.json',
+  './pwa-manager.js',
+  './wiki/index.html',
+  './wiki/wiki.css',
+  './wiki/wiki-boot.js',
+  './wiki/wiki-app.js'
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil((async () => {
+    try {
+      const cache = await caches.open(SHELL_CACHE);
+      await Promise.all(
+        CORE_SHELL_URLS.map((url) =>
+          fetch(new Request(url, { cache: 'no-cache' }))
+            .then((res) => { if (res && res.ok) return cache.put(url, res); })
+            .catch(() => {})
+        )
+      );
+    } catch (e) {}
+    // 若為首次安裝（尚無舊版控制中的 SW），立即啟用；否則留在 waiting 等回村／登入安全切換
+    if (!self.registration || !self.registration.active) {
+      try { await self.skipWaiting(); } catch (e) {}
+    }
+  })());
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    try {
+      const keys = await caches.keys();
+      await Promise.all(
+        keys.map((k) => {
+          if (k.startsWith('myth-lineage-shell-') && k !== SHELL_CACHE) {
+            return caches.delete(k);
+          }
+          return Promise.resolve();
+        })
+      );
+    } catch (e) {}
+    try { await self.clients.claim(); } catch (e) {}
+  })());
+});
+
+self.addEventListener('message', (event) => {
+  const data = event && event.data;
+  if (!data || typeof data !== 'object') return;
+  if (data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+    return;
+  }
+  if (data.type === 'GET_VERSION') {
+    if (event.ports && event.ports[0]) {
+      event.ports[0].postMessage({ version: SW_VERSION });
+    }
+    return;
+  }
+  if (data.type === 'CLEAR_CACHES') {
+    event.waitUntil((async () => {
+      try {
+        const keys = await caches.keys();
+        await Promise.all(keys.filter((k) => k.startsWith('myth-lineage-')).map((k) => caches.delete(k)));
+      } catch (e) {}
+      if (event.ports && event.ports[0]) {
+        event.ports[0].postMessage({ ok: true, version: SW_VERSION });
+      }
+    })());
+  }
+});
+
+async function fetchWithTimeout(request, ms) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  try {
+    return await fetch(request.url, { cache: 'no-cache', credentials: 'same-origin', signal: ctrl.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function trimCache(cacheName, maxEntries) {
+  try {
+    const cache = await caches.open(cacheName);
+    const keys = await cache.keys();
+    if (keys.length <= maxEntries) return;
+    const removeCount = keys.length - maxEntries;
+    for (let i = 0; i < removeCount; i++) {
+      await cache.delete(keys[i]);
+    }
+  } catch (e) {}
+}
+
+function isAssetPath(pathname) {
+  return /\/(assets|public\/assets)\//i.test(pathname) ||
+    /\.(png|jpg|jpeg|webp|gif|svg|ico|ogg|mp3|wav|woff2?)$/i.test(pathname);
+}
+
+function isCodeOrDocPath(request, pathname) {
+  if (request.mode === 'navigate') return true;
+  const dest = request.destination || '';
+  if (dest === 'document' || dest === 'script' || dest === 'style') return true;
+  return /\.(html|js|css|json)$/i.test(pathname) || pathname.endsWith('/');
+}
+
+async function handleNetworkFirst(request, pathname) {
+  const cache = await caches.open(SHELL_CACHE);
+  try {
+    const res = await fetchWithTimeout(request, NETWORK_TIMEOUT_MS);
+    if (res && res.ok && res.type === 'basic') {
+      cache.put(request, res.clone()).catch(() => {});
+    }
+    return res;
+  } catch (e) {
+    const exact = await cache.match(request);
+    if (exact) return exact;
+    const ignoreSearch = await cache.match(request, { ignoreSearch: true });
+    if (ignoreSearch) return ignoreSearch;
+    if (request.mode === 'navigate') {
+      const fallbackUrl = pathname.includes('/wiki/') ? './wiki/index.html' : './index.html';
+      const fb = await cache.match(fallbackUrl, { ignoreSearch: true });
+      if (fb) return fb;
+    }
+    throw e;
+  }
+}
+
+async function handleAssetSWR(request, event) {
+  const cache = await caches.open(ASSET_CACHE);
+  const cached = await cache.match(request, { ignoreSearch: true });
+  const networkPromise = fetch(request)
+    .then((res) => {
+      if (res && res.ok && res.type === 'basic') {
+        cache.put(request, res.clone())
+          .then(() => trimCache(ASSET_CACHE, MAX_ASSET_ENTRIES))
+          .catch(() => {});
+      }
+      return res;
+    })
+    .catch(() => null);
+
+  if (cached) {
+    event.waitUntil(networkPromise);
+    return cached;
+  }
+  const fresh = await networkPromise;
+  if (fresh) return fresh;
+  return new Response('', { status: 504, statusText: 'Offline Asset Miss' });
+}
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (!req || req.method !== 'GET') return;
+
+  let url;
+  try { url = new URL(req.url); } catch (e) { return; }
+  if (url.origin !== self.location.origin) return;
+  if (url.pathname.endsWith('/sw.js') || url.pathname === '/sw.js') return;
+
+  if (isAssetPath(url.pathname)) {
+    event.respondWith(handleAssetSWR(req, event));
+    return;
+  }
+  if (isCodeOrDocPath(req, url.pathname)) {
+    event.respondWith(handleNetworkFirst(req, url.pathname));
+  }
+});

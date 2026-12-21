@@ -14,7 +14,7 @@
     <title>放置天堂 - 神話開端 (v4.0)</title>
     <link rel="icon" type="image/png" href="assets/favicon.png?v=v4.18h-app-icon">   <!-- 🖼️ 瀏覽器分頁圖示(favicon)：把你的圖放到 assets/favicon.png 即生效；可改 href 路徑或副檔名(.ico/.svg) -->
     <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=v4.18h-app-icon">
-    <link rel="manifest" href="manifest.json?v=v4.18h-app-icon">
+    <link rel="manifest" href="manifest.json?v=v4.40-pwa-enhance">
     <meta name="theme-color" content="#0b1120">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="神話放置天堂">
@@ -65,6 +65,7 @@
             <button onclick="toggleVfxNumPref()" id="btn-vfxnum-toggle" class="btn text-base w-72 py-2.5 bg-slate-700 hover:bg-slate-600 border-slate-500">🔢 傷害數字：開啟</button>
             <button onclick="location.href='wiki/index.html'" id="btn-login-wiki" type="button" class="btn text-base w-72 py-2.5 bg-slate-800 hover:bg-slate-700 border-amber-500/60 text-amber-200">📖 遊戲百科全書 (Wiki)</button>
             <button onclick="document.getElementById('ios-install-modal').classList.remove('hidden')" id="btn-ios-guide" type="button" class="btn text-sm w-72 py-2 bg-slate-800 hover:bg-slate-700 border-amber-600/60 text-amber-200">🍎 蘋果 iOS 安裝與更新須知</button>
+            <button onclick="window.PwaManager && window.PwaManager.triggerInstall()" id="btn-pwa-install" type="button" class="btn hidden text-sm w-72 py-2 bg-emerald-900/80 hover:bg-emerald-800 border-emerald-500/70 text-emerald-200">📲 安裝 App 到主畫面</button>
             <p class="text-xs text-slate-500 -mt-2 max-w-sm px-2 leading-relaxed text-center">效果較弱/卡頓的裝置可關閉戰鬥特效；「傷害數字」可獨立關閉、其餘特效保留（開始前設定，遊戲中不再提供）</p>
         </div>
 
@@ -799,7 +800,7 @@
 <script src="js/08-items-equip.js?v=v4.34-weight-relax"></script>
 <script src="js/09-vfx-render.js?v=v4.37-sprite-compare-ui"></script>
     <script src="js/10-ui-tabs.js?v=v4.38-npc-affinity-100"></script>
-<script src="js/11-world-map.js?v=v4.33-poly-boss-overhaul"></script>
+<script src="js/11-world-map.js?v=v4.40-pwa-enhance"></script>
 <script src="js/12-npc-quests.js?v=v4.18p-rs-slot-badge"></script>
 <script src="js/13-shop-save.js?v=v4.33-poly-boss-overhaul"></script>
 <script src="js/14-craft-pandora.js?v=v4.19-ancient-2"></script>
@@ -836,6 +837,7 @@
 <script src="js/45-endgame-affixes.js?v=v4.22-giltas-domain-2"></script>
 <script src="js/46-lineage-r-morphs.js?v=v4.35-sprite-unify"></script>
 <script src="js/48-main-story.js?v=v4.18b-arena-badge-fix"></script>
-<script src="js/47-mobile-ui.js?v=v4.36-wiki"></script>
+<script src="js/47-mobile-ui.js?v=v4.40-pwa-enhance"></script>
+<script src="pwa-manager.js?v=v4.40-pwa-enhance"></script>
 </body>
 </html>
