@@ -5607,6 +5607,9 @@ body.ui-mobile .story-arena-badge { display: none !important; }
 #collection-panel { z-index: 96 !important; }
 #item-modal { position: fixed !important; z-index: 110 !important; }
 #item-modal > div:not(#modal-compare) { max-height: 88vh; overflow: hidden; }
+.mcmp-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; border-bottom: 1px solid #475569; padding-bottom: 6px; margin-bottom: 10px; }
+.mcmp-head-r { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+.mcmp-expand-btn, .mcmp-scroll-hint { display: none; }
 #modal-item-name { flex: 0 0 auto; }
 #modal-item-name span { white-space: nowrap; }
 #modal-item-name > div > span:first-of-type { white-space: normal; }

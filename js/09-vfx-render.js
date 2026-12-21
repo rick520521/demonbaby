@@ -2774,13 +2774,11 @@ const PM_CROWN_ANCHOR = {
     '真夏納女劍士d6:unarmed':[99,104],'真夏納女劍士d6:sword1':[100,104],'真夏納女劍士d6:blunt':[108,107],'真夏納女劍士d6:spear':[99,103],'真夏納女劍士d6:dagger':[99,104],'真夏納女劍士d6:bow':[96,109],'真夏納女劍士d6:sword2':[100,104],
     '真夏納女劍士d7:unarmed':[97,104],'真夏納女劍士d7:sword1':[98,103],'真夏納女劍士d7:blunt':[97,103],'真夏納女劍士d7:spear':[97,103],'真夏納女劍士d7:dagger':[97,104],'真夏納女劍士d7:bow':[99,109],'真夏納女劍士d7:sword2':[98,103],
 };
-// 📐 v4.35 統一變身／怪物／BOSS 視覺實高與腳底對齊（依 js/sprite-metrics.js 的實際可見像素高度 visH 計算，保留合理體型分級與飛行系浮空）
+// 📐 v4.37 統一變身／怪物／菁英／BOSS 視覺實高與腳底對齊：
+//   手機版：一般怪(小/中/大) 56px・特殊菁英怪 68px・玩家/變身 56px・所有 BOSS 108px
+//   桌機版（等比 ×1.22）：一般怪 68px・特殊菁英怪 84px・玩家/變身 68px・所有 BOSS 132px
 const _SPRITE_FLYING_RE = /哈維|飛龍|翼龍|天使|魔眼|眼魔|死神|幽靈|靈魂|鬼火|精靈|思克巴|蝙蝠|鳥|鷹|鸚鵡|鳳凰|蜂|蛾|蝶|林德拜爾|法利昂|巴拉卡斯|安塔瑞斯|荒龍|光龍|闇龍|哈爾巴斯|奧拉奇里亞|雷鳥|風龍|漂浮/;
-const _SPRITE_GIANT_BOSS_RE = /安塔瑞斯|法利昂|林德拜爾|巴拉卡斯|奧拉奇里亞|哈爾巴斯|吉爾塔斯|炎魔・煉獄真身|巨大骷髏|沙蟲|巨大飛龍王|覺醒.*巨蟻女皇|火焰之影/;
-const _SPRITE_SMALL_MOB_RE = /史萊姆|哥布林|蘑菇|侏儒|小惡魔|怪手|蝙蝠|老鼠|鼠人|幼犬|小獵犬|兔|花|蟻(?!女皇)|蜂|蜘蛛|蛙|蛇|魚|蛋|蟲(?!王)|狗|狼(?!人)/;
-const _SPRITE_LARGE_MOB_RE = /巨人|高崙|飛龍|翼龍|荒龍|牛人|食人妖|多羅|獨眼|亞力安|奇美拉|樹精|魔像|巨蟹|巨熊|巨蠍|巨鱷|斯芬克斯|黑豹|死騎|騎士范德|將軍/;
-const _SPRITE_SMALL_MORPH_RE = /哥布林|侏儒|史萊姆|小惡魔|歐姆|安普|蘑菇|兔/;
-const _SPRITE_TOP_MORPH_RE = /【支配】|【神話】|【唯一】|屠龍者|吉爾塔斯|哈爾巴斯|奧拉奇里亞|鐮刀死神|煉獄真身/;
+const _SPRITE_ELITE_MOB_RE = /王$|頭目|將軍|隊長|守護者|長老|騎士范德|荒龍|飛龍|翼龍|暗黑|殘暴|恐怖|受詛咒|巨大|魔像|奇美拉|斯芬克斯|黑豹|死神|亞力安|多羅|巨人/;
 
 function _spriteIsMobileUi() {
     return typeof document !== 'undefined' && document.body && document.body.classList.contains('ui-mobile');
@@ -2795,23 +2793,22 @@ function computeMobSpriteNorm(m, animDirName) {
     if (!met || !(met[3] > 0)) return null;
     let [w, h, visW, visH, footPad] = met;
     let mobUi = _spriteIsMobileUi();
-    let isGiantBoss = !!(m.boss && (
-        _SPRITE_GIANT_BOSS_RE.test(m.n || '') ||
-        _SPRITE_GIANT_BOSS_RE.test(animDirName || '') ||
-        m.balrogFinal || (m.giltasPhase || 0) >= 2 || m.antQueenAwaken || m.wyvernKingBoss ||
-        (typeof BOSS_BIG_MAPS !== 'undefined' && typeof mapState !== 'undefined' && BOSS_BIG_MAPS.includes(mapState.current))
-    ));
+    let isBoss = !!m.boss;
+    let isElite = !isBoss && (
+        _SPRITE_ELITE_MOB_RE.test(m.n || '') ||
+        _SPRITE_ELITE_MOB_RE.test(animDirName || '') ||
+        (typeof MOB_ANIM_BIG !== 'undefined' && MOB_ANIM_BIG.has(animDirName))
+    );
     let targetVisH;
-    if (isGiantBoss) targetVisH = mobUi ? 144 : 178;
-    else if (m.boss) targetVisH = mobUi ? 108 : 132;
-    else if (_SPRITE_LARGE_MOB_RE.test(m.n || '') || (typeof MOB_ANIM_BIG !== 'undefined' && MOB_ANIM_BIG.has(animDirName)) || visH >= 110) targetVisH = mobUi ? 85 : 104;
-    else if (_SPRITE_SMALL_MOB_RE.test(m.n || '') || visH <= 42) targetVisH = mobUi ? 51 : 62;
-    else targetVisH = mobUi ? 69 : 84;
-    let s = Math.max(0.45, Math.min(2.05, targetVisH / visH));
-    let maxVisW = isGiantBoss ? (mobUi ? 250 : 380) : (m.boss ? (mobUi ? 185 : 270) : (mobUi ? 110 : 165));
-    if (visW * s > maxVisW) s = Math.max(0.42, maxVisW / visW);
-    let maxVisH = isGiantBoss ? (mobUi ? 160 : 205) : (mobUi ? 128 : 165);
-    if (visH * s > maxVisH) s = Math.max(0.42, maxVisH / visH);
+    if (isBoss) targetVisH = mobUi ? 108 : 132;
+    else if (isElite) targetVisH = mobUi ? 68 : 84;
+    else targetVisH = mobUi ? 56 : 68;
+    let maxScale = isBoss ? 2.15 : (isElite ? 1.65 : 1.55);
+    let s = Math.max(0.42, Math.min(maxScale, targetVisH / visH));
+    let maxVisW = isBoss ? (mobUi ? 230 : 340) : (isElite ? (mobUi ? 105 : 150) : (mobUi ? 86 : 120));
+    if (visW * s > maxVisW) s = Math.max(0.40, maxVisW / visW);
+    let maxVisH = isBoss ? (mobUi ? 120 : 148) : (isElite ? (mobUi ? 78 : 96) : (mobUi ? 64 : 78));
+    if (visH * s > maxVisH) s = Math.max(0.40, maxVisH / visH);
     let rh = Math.max(24, Math.round(h * s));
     let rw = Math.max(24, Math.round(w * s));
     let isFlying = _SPRITE_FLYING_RE.test(m.n || '') || _SPRITE_FLYING_RE.test(animDirName || '');
@@ -2828,13 +2825,11 @@ function computePlayerSpriteNorm(form, actor, isAlly) {
     let mobUi = _spriteIsMobileUi();
     let pf = actor && (actor._setPoly || ((actor.buffs && actor.buffs.poly > 0 && actor.poly) ? actor.poly : null));
     let nm = (pf && pf.n) || form.key || '';
-    let isTopMorph = !!(pf && ((pf.tierKey === 'mythic' || pf.tierKey === 'unique' || pf.tierKey === 'dom') || _SPRITE_TOP_MORPH_RE.test(nm)));
-    let isSmallMorph = !!(pf && !pf.classMorph && !pf.keepClassAppearance && (_SPRITE_SMALL_MORPH_RE.test(nm) || visH <= 40));
-    let targetVisH = isTopMorph ? (mobUi ? 78 : 96) : (isSmallMorph ? (mobUi ? 54 : 64) : (mobUi ? 70 : 86));
-    if (isAlly) targetVisH = Math.round(targetVisH * 0.90);
-    let s = Math.max(0.50, Math.min(1.95, targetVisH / visH));
-    let maxVisW = mobUi ? 115 : 150;
-    if (visW * s > maxVisW) s = Math.max(0.48, maxVisW / visW);
+    let targetVisH = mobUi ? 56 : 68;
+    if (isAlly) targetVisH = Math.round(targetVisH * 0.92);
+    let s = Math.max(0.42, Math.min(1.65, targetVisH / visH));
+    let maxVisW = mobUi ? 96 : 130;
+    if (visW * s > maxVisW) s = Math.max(0.40, maxVisW / visW);
     let isFlying = !!(pf && !pf.classMorph && !pf.keepClassAppearance && _SPRITE_FLYING_RE.test(nm));
     let foot = isFlying ? 0 : Math.min(Math.round(h * s * 0.45), Math.round(footPad * s));
     return { s, w: Math.round(w * s), h: Math.round(h * s), foot };

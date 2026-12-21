@@ -2097,9 +2097,118 @@ body.ui-mobile #item-modal > div:not(#modal-compare) > button {
   font-size: 14px !important;
 }
 body.ui-mobile #modal-compare:not(.hidden) {
+  flex: 0 1 38dvh !important;
+  max-height: 38dvh !important;
+  min-height: 110px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  padding: 10px 12px !important;
+}
+body.ui-mobile #modal-compare .mcmp-head {
   flex: 0 0 auto !important;
-  max-height: 26dvh !important;
+  padding-bottom: 5px !important;
+  margin-bottom: 6px !important;
+}
+body.ui-mobile #modal-compare .mcmp-body {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
   overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch !important;
+  font-size: 12.5px !important;
+  line-height: 1.42 !important;
+  padding-right: 4px !important;
+}
+body.ui-mobile #item-modal.has-compare {
+  justify-content: flex-start !important;
+  padding: calc(8px + env(safe-area-inset-top, 0px)) 8px calc(8px + env(safe-area-inset-bottom, 0px)) 8px !important;
+  gap: 6px !important;
+}
+body.ui-mobile #item-modal.has-compare > div:not(#modal-compare) {
+  flex: 1 1 56dvh !important;
+  max-height: 56dvh !important;
+  min-height: 0 !important;
+  padding: 10px 12px !important;
+}
+body.ui-mobile #item-modal.has-compare #modal-item-name {
+  font-size: 15px !important;
+  padding-bottom: 6px !important;
+  margin-bottom: 6px !important;
+}
+body.ui-mobile #item-modal.has-compare #modal-item-desc {
+  font-size: 12.5px !important;
+  line-height: 1.42 !important;
+  margin-bottom: 6px !important;
+}
+body.ui-mobile #item-modal.has-compare #modal-actions {
+  gap: 5px !important;
+}
+body.ui-mobile #item-modal.has-compare #modal-actions .btn,
+body.ui-mobile #item-modal.has-compare #modal-actions label.btn {
+  min-height: 33px !important;
+  padding: 4px 8px !important;
+  font-size: 13px !important;
+  margin-top: 0 !important;
+}
+/* 同時有「裝備」與「強化」時並排成 1 列，省下大量高度給屬性文字區 */
+body.ui-mobile #item-modal.has-compare #modal-actions:has(.m-btn-equip):has(.m-btn-enhance) .m-btn-equip,
+body.ui-mobile #item-modal.has-compare #modal-actions:has(.m-btn-equip):has(.m-btn-enhance) .m-btn-enhance {
+  grid-column: span 1 / span 1 !important;
+}
+body.ui-mobile #item-modal.has-compare > div:not(#modal-compare) > button {
+  margin-top: 5px !important;
+  min-height: 33px !important;
+  padding: 4px 8px !important;
+  font-size: 13px !important;
+}
+body.ui-mobile #item-modal.has-compare .mcmp-expand-btn {
+  display: inline-flex !important;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  background: rgba(14, 116, 144, 0.35);
+  color: #bae6fd;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+body.ui-mobile #item-modal.has-compare .mcmp-scroll-hint {
+  display: none;
+  font-size: 10.5px;
+  color: #fbbf24;
+  font-weight: 700;
+  white-space: nowrap;
+}
+body.ui-mobile #item-modal.has-compare .mcmp-scroll-hint.is-scroll {
+  display: inline-block !important;
+}
+/* 一鍵放大「目前裝備」卡（82dvh），下方縮為極簡標題條 */
+body.ui-mobile #item-modal.has-compare.expand-compare #modal-compare:not(.hidden) {
+  flex: 1 1 82dvh !important;
+  max-height: 82dvh !important;
+}
+body.ui-mobile #item-modal.has-compare.expand-compare > div:not(#modal-compare) {
+  flex: 0 0 auto !important;
+  max-height: 92px !important;
+}
+body.ui-mobile #item-modal.has-compare.expand-compare #modal-item-desc,
+body.ui-mobile #item-modal.has-compare.expand-compare #modal-actions {
+  display: none !important;
+}
+/* 一鍵放大「背包裝備」卡（82dvh），上方縮為極簡標題條 */
+body.ui-mobile #item-modal.has-compare.expand-main #modal-compare:not(.hidden) {
+  flex: 0 0 auto !important;
+  min-height: 0 !important;
+  max-height: 46px !important;
+}
+body.ui-mobile #item-modal.has-compare.expand-main #modal-compare .mcmp-body {
+  display: none !important;
+}
+body.ui-mobile #item-modal.has-compare.expand-main > div:not(#modal-compare) {
+  flex: 1 1 84dvh !important;
+  max-height: 84dvh !important;
 }
 body.ui-mobile #modal-actions .btn {
   min-height: 40px !important;

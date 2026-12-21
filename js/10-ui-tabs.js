@@ -2071,8 +2071,8 @@ function openModal(item, isEq, slot) {
             act += `<button class="col-span-2 w-full btn border-cyan-600 bg-cyan-800 hover:bg-cyan-700 text-cyan-100 py-3 text-lg font-bold" onclick="closeModal();rsOpenStoneQuickModal('${item.uid}')">💎 鑲嵌／分解遺物石</button>`;
         }
         if(d.type === 'wpn' || d.type === 'arm' || d.type === 'acc') {
-            if (_modalCanEquip) act += `<button class="col-span-2 w-full btn border-blue-700 bg-blue-900 hover:bg-blue-800 text-blue-200 py-3 text-lg font-bold" onclick="equipItem(${JSON.stringify(item).replace(/"/g, '&quot;')})">裝備</button>`;
-            else act += `<button class="col-span-2 w-full btn border-red-900 bg-red-950 text-red-400 py-3 text-lg font-bold cursor-not-allowed" disabled>無法裝備${d.reqAvatar ? `・僅限${d.reqAvatar}` : ''}</button>`;
+            if (_modalCanEquip) act += `<button class="col-span-2 w-full btn m-btn-equip border-blue-700 bg-blue-900 hover:bg-blue-800 text-blue-200 py-3 text-lg font-bold" onclick="equipItem(${JSON.stringify(item).replace(/"/g, '&quot;')})">裝備</button>`;
+            else act += `<button class="col-span-2 w-full btn m-btn-equip border-red-900 bg-red-950 text-red-400 py-3 text-lg font-bold cursor-not-allowed" disabled>無法裝備${d.reqAvatar ? `・僅限${d.reqAvatar}` : ''}</button>`;
         }
         
         // 把販賣按鈕移出來，讓所有道具都可以賣；席琳遺骸另提供快捷分解為結晶
@@ -2092,12 +2092,12 @@ function openModal(item, isEq, slot) {
     if (((d.type === 'wpn' && !d.isArrow) || d.type === 'arm' || d.type === 'acc') && !isMaxEnhanced(item) && !d.noEnhance) {   // 🔧 已達淬鍊（強化上限）：隱藏強化按鈕；🏛️ 無法強化的裝備（古老系列）不顯示強化鈕
         if (typeof isMythicEnhanceOnly === 'function' && isMythicEnhanceOnly(d)) {
             let _curEn = Number(item.en) || 0;
-            act += `<button class="col-span-2 w-full btn border-fuchsia-500 bg-gradient-to-r from-rose-950 via-fuchsia-950 to-purple-950 hover:from-rose-900 hover:to-purple-900 text-fuchsia-100 py-3 text-lg font-bold mt-2 shadow" onclick="showMaterialEnhanceModal('${item.uid}', ${isEq})">🌟 神話材料強化 (+${_curEn} → +${_curEn + 1})</button>`;
+            act += `<button class="col-span-2 w-full btn m-btn-enhance border-fuchsia-500 bg-gradient-to-r from-rose-950 via-fuchsia-950 to-purple-950 hover:from-rose-900 hover:to-purple-900 text-fuchsia-100 py-3 text-lg font-bold mt-2 shadow" onclick="showMaterialEnhanceModal('${item.uid}', ${isEq})">🌟 神話材料強化 (+${_curEn} → +${_curEn + 1})</button>`;
         } else if (typeof isMaterialEnhanceOnly === 'function' && isMaterialEnhanceOnly(d)) {
             let _curEn = Number(item.en) || 0;
-            act += `<button class="col-span-2 w-full btn border-amber-500 bg-amber-900/90 hover:bg-amber-800 text-amber-100 py-3 text-lg font-bold mt-2 shadow" onclick="showMaterialEnhanceModal('${item.uid}', ${isEq})">⚒️ 材料強化 (+${_curEn} → +${_curEn + 1})</button>`;
+            act += `<button class="col-span-2 w-full btn m-btn-enhance border-amber-500 bg-amber-900/90 hover:bg-amber-800 text-amber-100 py-3 text-lg font-bold mt-2 shadow" onclick="showMaterialEnhanceModal('${item.uid}', ${isEq})">⚒️ 材料強化 (+${_curEn} → +${_curEn + 1})</button>`;
         } else {
-            act += `<button class="col-span-2 w-full btn border-purple-700 bg-purple-900 hover:bg-purple-800 text-purple-200 py-3 text-lg font-bold mt-2" onclick="showEnhanceOptions('${item.uid}', ${isEq})">強化</button>`;
+            act += `<button class="col-span-2 w-full btn m-btn-enhance border-purple-700 bg-purple-900 hover:bg-purple-800 text-purple-200 py-3 text-lg font-bold mt-2" onclick="showEnhanceOptions('${item.uid}', ${isEq})">強化</button>`;
         }
     }
 
@@ -2114,7 +2114,16 @@ function openModal(item, isEq, slot) {
     document.getElementById('modal-actions').innerHTML = act;
 
     // === 旁邊顯示「目前裝備中」對應欄位，方便比對（僅背包中的武器/防具/飾品，箭矢除外）===
+    let _im = document.getElementById('item-modal');
     let _cmp = document.getElementById('modal-compare');
+    let _mName = document.getElementById('modal-item-name');
+    if (_im) _im.classList.remove('has-compare', 'expand-compare', 'expand-main');
+    if (_mName) {
+        let _oldBtn = _mName.querySelector('#mcmp-btn-main');
+        if (_oldBtn) _oldBtn.remove();
+        let _oldHint = _mName.querySelector('#mcmp-bot-hint');
+        if (_oldHint) _oldHint.remove();
+    }
     if(_cmp) {
         const SLOT_LABEL = { wpn:'武器', offwpn:'副手武器', helm:'頭盔', armor:'盔甲', shin:'脛甲', shield:'副手', cloak:'斗篷', tshirt:'內衣', gloves:'手套', boots:'鞋子', ring1:'戒指 1', ring2:'戒指 2', ring3:'戒指 3', ring4:'戒指 4', amulet:'項鍊', ear1:'耳環 1', ear2:'耳環 2', belt:'腰帶', eye:'魔眼', totem:'圖騰', doll:'魔法娃娃' };   // 🦴 v3.2.37 寵物裝備欄移除；🌑 v3.9.5 補魔眼／圖騰／娃娃比對標籤
         if(!isEq && !d.isArrow && d.slot !== 'petwpn' && d.slot !== 'petarm' && (d.type === 'wpn' || d.type === 'arm' || d.type === 'acc')) {   // 🦴 v3.2.42 稽核修：寵物武器/防具非玩家可穿→不顯示「目前裝備中」比較卡（原顯示 petwpn 原字誤導可穿）
@@ -2125,16 +2134,58 @@ function openModal(item, isEq, slot) {
                 return eq ? compareCardHTML(eq, label)
                           : `<div class="text-emerald-300 text-xs font-bold mb-1">【${label}】</div><div class="text-slate-500 text-sm">（此欄位目前未裝備）</div>`;
             });
-            _cmp.innerHTML = `<div class="text-slate-300 text-sm font-bold border-b border-slate-600 pb-2 mb-3">目前裝備中（比對）</div>`
-                           + cards.join('<div class="my-3 border-t border-dashed border-slate-700"></div>');
+            _cmp.innerHTML = `<div class="mcmp-head">`
+                           + `<span class="text-slate-200 text-sm font-bold">🛡️ 目前裝備中（比對）</span>`
+                           + `<div class="mcmp-head-r"><span class="mcmp-scroll-hint" id="mcmp-top-hint">↕ 可滑動</span>`
+                           + `<button type="button" class="mcmp-expand-btn" id="mcmp-btn-compare" onclick="toggleMobileCompareExpand('compare')">⤢ 放大</button></div>`
+                           + `</div>`
+                           + `<div class="mcmp-body" id="mcmp-body">${cards.join('<div class="my-2.5 border-t border-dashed border-slate-700"></div>')}</div>`;
             _cmp.classList.remove('hidden');
+            if (_im) _im.classList.add('has-compare');
+            if (_mName) {
+                let _exWrap = document.createElement('span');
+                _exWrap.id = 'mcmp-btn-main';
+                _exWrap.className = 'mcmp-head-r';
+                _exWrap.innerHTML = `<span class="mcmp-scroll-hint" id="mcmp-bot-hint">↕ 可滑動</span><button type="button" class="mcmp-expand-btn" onclick="toggleMobileCompareExpand('main')">⤢ 放大</button>`;
+                _mName.appendChild(_exWrap);
+            }
         } else {
             _cmp.classList.add('hidden');
             _cmp.innerHTML = '';
         }
     }
 
-    document.getElementById('item-modal').classList.remove('hidden');
+    if (_im) _im.classList.remove('hidden');
+    if (typeof _updateMobileCompareScrollHints === 'function') {
+        requestAnimationFrame(_updateMobileCompareScrollHints);
+    }
+}
+
+// 📱 v4.37 手機換裝比較視窗：單卡一鍵放大／還原與可滑動提示
+function toggleMobileCompareExpand(which) {
+    let im = document.getElementById('item-modal');
+    if (!im || !im.classList.contains('has-compare')) return;
+    let cls = which === 'compare' ? 'expand-compare' : 'expand-main';
+    let other = which === 'compare' ? 'expand-main' : 'expand-compare';
+    im.classList.remove(other);
+    let nowOn = im.classList.toggle(cls);
+    let bCmp = document.getElementById('mcmp-btn-compare');
+    let bMain = document.querySelector('#mcmp-btn-main .mcmp-expand-btn');
+    if (bCmp) bCmp.textContent = (cls === 'expand-compare' && nowOn) ? '⤡ 還原' : '⤢ 放大';
+    if (bMain) bMain.textContent = (cls === 'expand-main' && nowOn) ? '⤡ 還原' : '⤢ 放大';
+    requestAnimationFrame(_updateMobileCompareScrollHints);
+}
+function _updateMobileCompareScrollHints() {
+    let topBody = document.getElementById('mcmp-body');
+    let topHint = document.getElementById('mcmp-top-hint');
+    if (topBody && topHint) {
+        topHint.classList.toggle('is-scroll', topBody.scrollHeight > topBody.clientHeight + 8);
+    }
+    let botBody = document.getElementById('modal-item-desc');
+    let botHint = document.getElementById('mcmp-bot-hint');
+    if (botBody && botHint) {
+        botHint.classList.toggle('is-scroll', botBody.scrollHeight > botBody.clientHeight + 8);
+    }
 }
 // 👇 新增功能：返回裝備視窗
 function returnToItemModal(uid, isEq) {
@@ -3175,7 +3226,10 @@ function sellItem(uid, count, unitPrice) {
 }
 
 function closeModal() {
-    if (typeof _deferItemTransactionEffect === 'function' && _deferItemTransactionEffect(closeModal, arguments)) return; document.getElementById('item-modal').classList.add('hidden'); }
+    if (typeof _deferItemTransactionEffect === 'function' && _deferItemTransactionEffect(closeModal, arguments)) return;
+    let im = document.getElementById('item-modal');
+    if (im) { im.classList.add('hidden'); im.classList.remove('has-compare', 'expand-compare', 'expand-main'); }
+}
 function _pvpTabEsc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
