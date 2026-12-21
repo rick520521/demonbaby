@@ -362,12 +362,21 @@ table.w-table tr:hover td { background: rgba(59,130,246,0.06); }
   margin-top: 16px; font-size: 13px; color: var(--text-dim);
 }
 
-/* 手機底部導覽列 */
+/* 手機底部導覽列與頂部返回遊戲按鈕 */
 .wiki-mob-nav { display: none; }
+.wiki-mob-back { display: none; }
 @media (max-width: 860px) {
   .wiki-sidebar { display: none; }
   .wiki-header { padding: 10px 12px; flex-wrap: wrap; gap: 8px; }
+  .wiki-header-left { flex: 1 1 auto; min-width: 0; }
   .wiki-page-title { font-size: 16px; }
+  .wiki-mob-back {
+    display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto;
+    padding: 6px 10px; border-radius: 8px;
+    background: rgba(59,130,246,0.18); border: 1px solid rgba(59,130,246,0.52);
+    color: #93c5fd; font-size: 12px; font-weight: 800; white-space: nowrap;
+  }
+  .wiki-mob-back:hover { background: rgba(59,130,246,0.3); text-decoration: none; color: #fff; }
   .wiki-search-wrap { width: 100%; }
   .wiki-content { padding: 14px 12px 84px; }
   .wiki-mob-nav {
