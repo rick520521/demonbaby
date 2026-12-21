@@ -36,12 +36,13 @@
     cards: {}, equipDex: {}, miscDex: {}, relicDex: {}, bossRespawnAt: {}
   };
 
-  // 常用安全空實作（避免擴充模組載入期找不到全域函式）
+  // 常用安全空實作（避免擴充模組載入期或 window.onload 找不到全域函式）
   const noop = function () {};
   ['logSys', 'logCombat', 'updateUI', 'renderTabs', 'renderMobs', 'saveGame', 'calcStats',
    'recomputeStats', 'playSelfFx', 'renderStatusEffects', 'closeModal', 'openModal',
    'syncMapSelectors', 'changeMap', 'rebuildMiscBookIndex', 'rebuildEquipBookIndex',
-   'rebuildCardBookIndex', 'rebuildRelicBookIndex', 'applySherineTheme'].forEach(fn => {
+   'rebuildCardBookIndex', 'rebuildRelicBookIndex', 'applySherineTheme',
+   'migrateSaves', '_applyVfxPref', 'wireBuffEnders'].forEach(fn => {
     if (typeof window[fn] !== 'function') window[fn] = noop;
   });
   window.uid = window.uid || function () { return 'w_' + Math.random().toString(36).slice(2, 9); };
