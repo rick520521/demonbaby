@@ -775,12 +775,85 @@
   }
 
   // ==================== 3. 魔法與技能 ====================
+  function resolveWikiSkillGrade(id, sk, lr, db) {
+    const VALID = new Set(['一般', '高級', '稀有', '英雄', '傳說', '神話', '唯一']);
+    if (lr && lr.grade && VALID.has(lr.grade)) return lr.grade;
+    if (sk && sk.grade && VALID.has(sk.grade)) return sk.grade;
+    // 對應技能書若明確標註 lrGrade / mythic / legend
+    const bkEntry = Object.values((db && db.items) || {}).find(it => it && it.type === 'skillbk' && it.sk === id);
+    if (bkEntry) {
+      if (bkEntry.lrGrade && VALID.has(bkEntry.lrGrade)) return bkEntry.lrGrade;
+      if (bkEntry.mythic) return '神話';
+      if (bkEntry.legend) return '傳說';
+    }
+    if (sk && sk.mythic) return '神話';
+    if (sk && sk.legend) return '傳說';
+    // 與 js/08-items-equip.js getSkillBookGrade() 一致的經典職業階級規則
+    if (sk && sk.reqM !== undefined && sk.tier >= 1 && sk.tier <= 10) {
+      if (sk.tier >= 10) return '傳說';
+      if (sk.tier >= 9) return '英雄';
+      if (sk.tier >= 7) return '稀有';
+      if (sk.tier >= 5) return '高級';
+      return '一般';
+    }
+    if (sk && sk.reqK !== undefined) {
+      if (id === 'sk_counter_barrier') return '英雄';
+      if (id === 'sk_solid_shield' || id === 'sk_shock_stun') return '稀有';
+      return '高級';
+    }
+    if (sk && sk.reqE !== undefined) {
+      if (sk.tier >= 5) {
+        if (['sk_elf_blazewpn', 'sk_elf_flamesoul', 'sk_elf_stormshot', 'sk_elf_attrfire', 'sk_elf_preciseshot', 'sk_elf_steelguard', 'sk_elf_lifebless', 'sk_elf_summon2', 'sk_elf_seal'].includes(id)) return '英雄';
+        return '稀有';
+      }
+      if (sk.tier >= 4) return '稀有';
+      if (sk.tier >= 2) return '高級';
+      return '一般';
+    }
+    if (sk && sk.reqD !== undefined) {
+      if (sk.tier >= 3) {
+        if (id === 'sk_dark_double' || id === 'sk_dark_armorbreak') return '英雄';
+        return '稀有';
+      }
+      if (sk.tier >= 2) return '高級';
+      return '一般';
+    }
+    if (sk && sk.reqI !== undefined) {
+      if (sk.tier >= 4) return '稀有';
+      if (sk.tier >= 3) return '高級';
+      return '一般';
+    }
+    if (sk && (sk.reqDk !== undefined || /^sk_dragon_/.test(id))) {
+      if (sk.tier >= 3) return '稀有';
+      if (sk.tier >= 2) return '高級';
+      return '一般';
+    }
+    if (sk && sk.reqW !== undefined) {
+      if (sk.reqW >= 60) return '英雄';
+      if (sk.reqW >= 45) return '稀有';
+      if (sk.reqW >= 30) return '高級';
+      return '一般';
+    }
+    if (sk && (sk.reqRoy !== undefined || /^sk_royal_/.test(id))) {
+      if (sk.reqRoy >= 50) return '稀有';
+      if (sk.reqRoy >= 30) return '高級';
+      return '一般';
+    }
+    if (sk && sk.reqF !== undefined) {
+      if (sk.reqF >= 45) return '稀有';
+      if (sk.reqF >= 30) return '高級';
+      return '一般';
+    }
+    return '一般';
+  }
+
   function renderSkills() {
     const db = DB || {};
     const lrMap = {};
     if (typeof LINEAGE_R_SKILL_REGISTRY !== 'undefined' && Array.isArray(LINEAGE_R_SKILL_REGISTRY)) {
       LINEAGE_R_SKILL_REGISTRY.forEach(r => { if (r && r.skId) lrMap[r.skId] = r; });
     }
+    const gradeOrder = { '基礎': 0, '一般': 1, '高級': 2, '稀有': 3, '英雄': 4, '傳說': 5, '神話': 6, '唯一': 7 };
     const kw = S.q.trim().toLowerCase();
     const list = Object.keys(db.skills || {}).filter(id => !INTERNAL_PROC_SKILL_IDS.has(id)).map(id => {
       const sk = db.skills[id];
@@ -788,19 +861,20 @@
       const clsList = [];
       let extraOwner = '';
       if (lr && lr.cls) clsList.push(lr.cls);
-      if (sk.reqR != null || /^sk_royal_/.test(id)) clsList.push('royal');
+      if (sk.reqRoy != null || sk.reqR != null || /^sk_royal_/.test(id)) clsList.push('royal');
       if (sk.reqK != null) clsList.push('knight');
       if (sk.reqE != null) clsList.push('elf');
       if (sk.reqM != null) clsList.push('mage');
       if (sk.reqD != null) clsList.push('dark');
-      if (sk.reqDr != null || /^sk_dragon_/.test(id)) clsList.push('dragon');
+      if (sk.reqDk != null || sk.reqDr != null || /^sk_dragon_/.test(id)) clsList.push('dragon');
       if (sk.reqI != null) clsList.push('illusion');
       if (sk.reqW != null) clsList.push('warrior');
       if (sk.reqF != null) clsList.push('fencer');
       if (/^sk_helm_/.test(id)) extraOwner = '魔法頭盔附帶';
-      const grade = (lr && lr.grade) || (sk.mythic ? '神話' : (sk.legend ? '傳說' : '基礎'));
+      const grade = resolveWikiSkillGrade(id, sk, lr, db);
       const descText = formatSkillDesc(sk);
-      return { id, sk, lr, clsList: [...new Set(clsList)], extraOwner, grade, descText };
+      const reqLv = sk.reqF || sk.reqK || sk.reqE || sk.reqM || sk.reqD || sk.reqRoy || sk.reqDk || sk.reqI || sk.reqW || (lr && lr.reqLv) || 0;
+      return { id, sk, lr, clsList: [...new Set(clsList)], extraOwner, grade, descText, reqLv };
     }).filter(x => {
       if (!x.sk || !x.sk.n) return false;
       if (S.skCls !== 'all' && !x.clsList.includes(S.skCls)) return false;
@@ -810,10 +884,10 @@
         if (!hay.includes(kw)) return false;
       }
       return true;
-    });
+    }).sort((a, b) => (gradeOrder[a.grade] ?? 9) - (gradeOrder[b.grade] ?? 9) || a.reqLv - b.reqLv || a.sk.n.localeCompare(b.sk.n, 'zh-Hant'));
 
     setHeader('魔法與技能', `共 ${list.length} 項`);
-    const grades = ['all', '基礎', '一般', '高級', '稀有', '英雄', '傳說', '神話', '唯一'];
+    const grades = ['all', '一般', '高級', '稀有', '英雄', '傳說', '神話', '唯一'];
 
     return `
       <div class="w-pills">
@@ -835,7 +909,11 @@
           if (grade === '傳說') dropHints.push('赫克托爾・傳說自選箱');
           if (grade === '神話') dropHints.push('盧達・神話自選箱');
           const ico = skillIcon(sk);
-          const badgeCls = grade === '神話' || grade === '唯一' ? 'w-b-mythic' : (grade === '傳說' ? 'w-b-legend' : (grade === '英雄' ? 'w-b-low' : ''));
+          const badgeCls = grade === '神話' || grade === '唯一' ? 'w-b-mythic'
+            : (grade === '傳說' ? 'w-b-legend'
+            : (grade === '英雄' ? 'w-b-rare'
+            : (grade === '稀有' ? 'w-b-mid'
+            : (grade === '高級' ? 'w-b-high' : ''))));
           const ownerText = clsList.length ? clsList.map(c => CLS_NAMES[c] || c).join('、') : (extraOwner || '通用');
           return `
             <div class="w-card">
