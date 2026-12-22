@@ -8,12 +8,12 @@
    4. 絕不無預警 skipWaiting() 打斷戰鬥；由 pwa-manager.js 在回村／登入時安全觸發 SKIP_WAITING
    5. 絕不觸碰 localStorage 存檔，也不快取第三方統計腳本
    ========================================================================= */
-const SW_VERSION = 'v4.44b-fast-cache';
+const SW_VERSION = 'v4.45-combat-perf';
 const SHELL_CACHE = 'myth-lineage-shell-' + SW_VERSION;
 const VERSIONED_CODE_CACHE = 'myth-lineage-code-v1';
 const ASSET_CACHE = 'myth-lineage-assets-v1';
 const MAX_CODE_ENTRIES = 160;
-const MAX_ASSET_ENTRIES = 600;
+const MAX_ASSET_ENTRIES = 2000;
 const NETWORK_TIMEOUT_MS = 4000;
 
 const CORE_SHELL_URLS = [
@@ -191,27 +191,26 @@ async function handleNetworkFirst(request, pathname) {
   }
 }
 
-async function handleAssetSWR(request, event) {
+// 🖼️ 靜態怪物／特效／圖示圖檔採 Cache-First（命中即 0ms 回傳、不發多餘背景重連請求，
+//    獨立存於 Cache Storage，完全不佔用 localStorage 5MB 角色存檔空間；上限 2000 張約 12~20MB）。
+async function handleAssetCacheFirst(request, event) {
   const cache = await caches.open(ASSET_CACHE);
   const cached = await cache.match(request, { ignoreSearch: true });
-  const networkPromise = fetch(request)
-    .then((res) => {
-      if (res && res.ok && res.type === 'basic') {
-        cache.put(request, res.clone())
-          .then(() => trimCache(ASSET_CACHE, MAX_ASSET_ENTRIES))
-          .catch(() => {});
-      }
-      return res;
-    })
-    .catch(() => null);
+  if (cached) return cached;
 
-  if (cached) {
-    event.waitUntil(networkPromise);
-    return cached;
+  try {
+    const res = await fetch(request);
+    if (res && res.ok && res.type === 'basic') {
+      const copy = res.clone();
+      const saveTask = cache.put(request, copy)
+        .then(() => trimCache(ASSET_CACHE, MAX_ASSET_ENTRIES))
+        .catch(() => {});
+      if (event && typeof event.waitUntil === 'function') event.waitUntil(saveTask);
+    }
+    return res;
+  } catch (e) {
+    return new Response('', { status: 504, statusText: 'Offline Asset Miss' });
   }
-  const fresh = await networkPromise;
-  if (fresh) return fresh;
-  return new Response('', { status: 504, statusText: 'Offline Asset Miss' });
 }
 
 self.addEventListener('fetch', (event) => {
@@ -224,7 +223,7 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.endsWith('/sw.js') || url.pathname === '/sw.js') return;
 
   if (isAssetPath(url.pathname)) {
-    event.respondWith(handleAssetSWR(req, event));
+    event.respondWith(handleAssetCacheFirst(req, event));
     return;
   }
   if (isVersionedCodeRequest(req, url)) {
