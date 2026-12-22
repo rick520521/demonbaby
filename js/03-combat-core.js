@@ -233,6 +233,9 @@ function gameLoop() {
         state.inTick = true;
         try { tick(); } finally { state.inTick = false; settleDeadMobs(); }
         flushTickRender();
+        if (typeof window !== 'undefined' && typeof window.offlineTouchHeartbeat === 'function') {
+            window.offlineTouchHeartbeat();
+        }
         return;
     }
 
@@ -284,6 +287,9 @@ function gameLoop() {
     } finally {
         _tickDebt = Math.max(0, _tickDebt - ran * TICK_MS);
         _ffAcc.ticks += ran;
+        if (_hidden && ran > 0 && typeof window !== 'undefined' && typeof window._bgAddProcessedMs === 'function') {
+            window._bgAddProcessedMs(ran * TICK_MS);
+        }
         if (_ffErrorStreak >= FF_ERROR_STREAK_MAX) {
             _tickDebt = 0;
             _ffAcc.aborted = true;

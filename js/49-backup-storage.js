@@ -17,7 +17,8 @@
     'fb5_active_role_sessions_v1',
     'fb5_clan_state_v1_lock',
     'fb5_merc_exp_ledger_lock',
-    '__fs_migrated_v1'
+    '__fs_migrated_v1',
+    'lineage_idle_offline_v1_max_seen_ts'
   ]);
 
   function _isGameStorageKey(k) {
