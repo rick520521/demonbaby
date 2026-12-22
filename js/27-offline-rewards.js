@@ -55,6 +55,7 @@
     let _offlineFgWallAnchor = 0;
     let _offlineFgPerfAnchor = 0;
     let _offlineClockWarnAt = 0;
+    let _offlinePendingLoadSettle = false;
 
     function _offlineNow() {
         return Date.now();
@@ -1763,6 +1764,8 @@
                 '、金幣 ' + gold.toLocaleString() + '、擊殺怪物 ' + kills.toLocaleString() +
                 (bossPlan.kills > 0 ? ('（含頭目 ' + bossPlan.kills.toLocaleString() + '）') : '') +
                 '、掉落物 ' + loot.itemCount.toLocaleString() + '、卡片 ' + loot.cardCount.toLocaleString() + '。');
+            let gains = _offlineCatchupGainRows(loot);
+            if (gains.length) logSys('<span class="sys-item-gain">離線期間獲得：' + gains.join('、') + '</span>');
             if (survivalPlan.died) {
                 logSys('<span class="text-red-400 font-bold">角色在離線戰鬥 ' + _offlineFormatDuration(elapsed) +
                     ' 後死亡，後續收益已停止；離線頭目戰需再次擊敗頭目才能解鎖，普通狩獵復活後仍可掛機。</span>');
@@ -1819,9 +1822,15 @@
         if (_offlineSettling || _offlineLoading || _offlineRoleDetached) return false;
         if (typeof document !== 'undefined' && (document.hidden || document.visibilityState === 'hidden')) return false;
         if (!_offlineIsGameScreenVisible()) return false;
-        if (typeof player === 'undefined' || !player || !player.cls || player.dead || typeof state === 'undefined' || !state.running) return false;
+        if (typeof player === 'undefined' || !player || !player.cls || typeof state === 'undefined' || !state.running) return false;
+        if (player.dead) {
+            if (reason === 'load') _offlinePendingLoadSettle = false;
+            return false;
+        }
+        let isColdLoad = (reason === 'load' || _offlinePendingLoadSettle);
+        _offlinePendingLoadSettle = false;
         _offlineSettling = true;
-        let isResume = (reason === 'visibility' || reason === 'pageshow');
+        let isResume = !isColdLoad && (reason === 'visibility' || reason === 'pageshow');
         try {
             let now = _offlineNow();
             let bgInfo = (isResume && typeof window !== 'undefined' && typeof window._bgConsumeHandledMs === 'function')
@@ -1885,7 +1894,11 @@
             let rawElapsed = isResume ? Math.max(0, wallElapsed - executedByBgMs) : wallElapsed;
             let elapsed = Math.min(rawElapsed, OFFLINE_MAX_MS);
             let currentMap = typeof mapState !== 'undefined' && mapState ? String(mapState.current || '') : '';
-            let inValidHuntMap = _offlineValidHuntMap(currentMap) && currentMap === source.map;
+            // ⚠️ 冷啟動登入（reason === 'load'）時，loadGame() 預設會先把角色傳回安全區村莊，
+            //    所以必須驗證離線快照當時的掛機地圖 source.map；同工作階段回前景（visibility/pageshow）才驗證當下 currentMap。
+            let inValidHuntMap = isResume
+                ? (_offlineValidHuntMap(currentMap) && currentMap === source.map)
+                : _offlineValidHuntMap(source.map);
             let profile = _offlineProfile(source.profile);
             let mercBlocked = typeof currentRoleIsMercenary === 'function' && currentRoleIsMercenary();
             let bossLocked = source.bossUnlocked === false && profile && profile.bossRoom === true;
@@ -1909,13 +1922,14 @@
             if (!_offlineWriteClaimAt(now)) return false;
             _offlineLastHeartbeatAt = now;
             saved.awaySince = now;
+            let keepEligible = _offlineValidHuntMap(currentMap);
             _offlineWriteJson(_offlineStoreKey('checkpoint'), {
                 v: OFFLINE_VERSION,
                 lastActive: now,
                 lastActiveAt: now,
                 maxSeenTimestamp: clock.maxSeen,
-                map: currentMap,
-                eligible: true,
+                map: keepEligible ? currentMap : '',
+                eligible: keepEligible,
                 snapshot: JSON.parse(JSON.stringify(saved))
             });
 
@@ -1928,7 +1942,7 @@
             });
         } finally {
             _offlineSettling = false;
-            if (reason === 'load') {
+            if (isColdLoad) {
                 try { _offlineRestorePendingCatchup(); } catch (e) {}
             }
         }
@@ -2164,7 +2178,7 @@
                 _offlineHiddenAt = now;
                 _offlineBgAccountedMs = 0;
             }
-            if (!_offlineInternalSave && !_offlineLoading && typeof player !== 'undefined' && player && player.cls) {
+            if (!_offlineInternalSave && !_offlineLoading && !_offlinePendingLoadSettle && typeof player !== 'undefined' && player && player.cls) {
                 _offlinePrepareSnapshot(now);
             }
             let result = _offlineOriginalSaveGame.apply(this, arguments);
@@ -2182,16 +2196,19 @@
             _offlineRoleDetached = false;
             _offlineLoading = true;
             let result;
+            let loadedOk = false;
             try {
                 result = _offlineOriginalLoadGame.apply(this, arguments);
+                loadedOk = !!(typeof player !== 'undefined' && player && player.cls && typeof state !== 'undefined' && state && state.running);
             } finally {
+                _offlinePendingLoadSettle = loadedOk;
                 _offlineLoading = false;
             }
             _offlineHiddenAt = (typeof document !== 'undefined' && document.hidden) ? _offlineNow() : 0;
             _offlineBgAccountedMs = 0;
             _offlineResetFgAnchors(_offlineNow());
             _offlineResetRuntime(typeof mapState !== 'undefined' && mapState ? mapState.current : '');
-            setTimeout(function () { settleOfflineProgress('load'); }, 0);
+            if (loadedOk) setTimeout(function () { settleOfflineProgress('load'); }, 0);
             return result;
         };
     }
@@ -2200,6 +2217,7 @@
     if (typeof _offlineOriginalStartGame === 'function') {
         window.startGame = function () {
             _offlineRoleDetached = false;
+            _offlinePendingLoadSettle = false;
             _offlineHiddenAt = 0;
             _offlineBgAccountedMs = 0;
             _offlineResetFgAnchors(_offlineNow());
@@ -2209,6 +2227,7 @@
 
     window.offlinePrepareCharacterSelect = function () {
         if (typeof player === 'undefined' || !player || !player.cls || _offlineLoading || _offlineSettling) return false;
+        _offlinePendingLoadSettle = false;
         let now = _offlineNow();
         _offlineRememberPendingCatchup(now);
         let snapshot = _offlinePrepareSnapshot(now, true);
@@ -2224,7 +2243,7 @@
     };
 
     function _offlinePauseAndSave() {
-        if (_offlineRoleDetached || typeof player === 'undefined' || !player || !player.cls || _offlineLoading || _offlineSettling) return;
+        if (_offlineRoleDetached || typeof player === 'undefined' || !player || !player.cls || _offlineLoading || _offlineSettling || _offlinePendingLoadSettle) return;
         if (!_offlineIsGameScreenVisible()) return;
         let now = _offlineNow();
         _offlineLastHeartbeatAt = now;
@@ -2241,7 +2260,7 @@
     }
 
     function _offlineCloseAndSave() {
-        if (_offlineRoleDetached || typeof player === 'undefined' || !player || !player.cls || _offlineLoading || _offlineSettling) return;
+        if (_offlineRoleDetached || typeof player === 'undefined' || !player || !player.cls || _offlineLoading || _offlineSettling || _offlinePendingLoadSettle) return;
         if (!_offlineIsGameScreenVisible()) return;
         let now = _offlineNow();
         _offlineLastHeartbeatAt = now;
@@ -2259,7 +2278,7 @@
     // 💓 主迴圈與前景省電模式心跳：每 12 秒同步更新 localStorage 的 lastActiveAt、maxSeenTimestamp 與掛機地圖狀態。
     //    黑屏省電模式（mob-ps-dimmed）仍處於前景 visible 狀態，會持續推進時間戳，避免短暫切出再切回時重複結算。
     function offlineTouchHeartbeat(force) {
-        if (_offlineRoleDetached || _offlineLoading || _offlineSettling) return false;
+        if (_offlineRoleDetached || _offlineLoading || _offlineSettling || _offlinePendingLoadSettle) return false;
         if (typeof document !== 'undefined' && (document.hidden || document.visibilityState === 'hidden')) return false;
         if (!_offlineIsGameScreenVisible()) return false;
         if (typeof state === 'undefined' || !state || !state.running || typeof player === 'undefined' || !player || !player.cls || player.dead) return false;
