@@ -8,20 +8,22 @@
     'use strict';
 
     const OFFLINE_VERSION = 6;
-    const OFFLINE_MIN_MS = 10000; // 10秒即可結算
+    const OFFLINE_MIN_MS = 60 * 1000; // 最短離線 1 分鐘才觸發結算
     const OFFLINE_MAX_MS = 72 * 60 * 60 * 1000;   // 最多結算 3 天（72 小時）
     const OFFLINE_EFFICIENCY = 1.00; // 100%收益
     const OFFLINE_SAMPLE_MIN_MS = 5 * 1000; // 5秒取樣
     const OFFLINE_SAMPLE_MIN_KILLS = 1; // 1殺即可
     const OFFLINE_MAX_SAVED_PROFILES = 5;
     const OFFLINE_RECENT_KILL_MS = 5 * 60 * 1000;
-    const OFFLINE_HEARTBEAT_MS = 30 * 1000;
+    const OFFLINE_HEARTBEAT_MS = 12 * 1000; // 每 12 秒同步心跳寫入 lastActiveAt（防 iOS 凍結/強殺）
     const OFFLINE_MAX_KILLS_PER_MIN = 3000;
     const OFFLINE_MAX_EXP_PER_MIN = 1e12;
     const OFFLINE_MAX_GOLD_PER_MIN = 1e10;
     const OFFLINE_MAX_MOB_PROFILES = 80;
     const OFFLINE_MAX_BOSS_PROFILES = 40;
     const OFFLINE_STORE_PREFIX = 'lineage_idle_offline_v1_';
+    const OFFLINE_MAX_SEEN_KEY = OFFLINE_STORE_PREFIX + 'max_seen_ts';
+    const OFFLINE_FG_JUMP_TOLERANCE_MS = 60 * 1000; // 持續前景未切背景時，Date.now 超過 performance.now 60 秒視為異常跳時
     // 🐉 v3.7.90 四大龍：擊敗各有 10% 掉「頑皮／淘氣幼龍蛋」（線上 js/05:435-443·新增龍要同步這裡）
     const OFFLINE_DRAGON_EGG_MOBS = ['安塔瑞斯', '法利昂', '巴拉卡斯', '林德拜爾'];
     // 🧪 v3.7.90 自動買藥的金幣保留比例：離線一次結算沒有中途煞車，最多只動用 (1-此值) 的金幣，
@@ -43,13 +45,29 @@
     let _offlineSurvivalRuntime = null;
     let _offlineSurvivalTickCtx = null;
     // ⚠️ 背景分頁期間任何存檔（js/01 每 5 分鐘自動存檔在背景仍會觸發）都不得把 awaySince／
-    //    checkpoint.lastActive 往後推，否則離線時長永遠湊不滿 1 分鐘下限、資格也會因
-    //    「最後擊殺超過 5 分鐘」被翻成 false → 回前景永遠結不了帳。
-    //    快照時間一律夾回「進入背景那一刻」（visibilitychange 設定／清除）。
+    //    checkpoint.lastActive 往後推超過背景實際已跑 tick 時長，否則離線時長會被吃掉。
+    //    快照時間一律錨定在「進入背景時刻＋背景實際已跑 tick」（visibilitychange 設定／清除）。
     let _offlineHiddenAt = (typeof document !== 'undefined' && document.hidden) ? Date.now() : 0;
+    let _offlineBgAccountedMs = 0;
+    let _offlineLastHeartbeatAt = 0;
+    let _offlineLastFlushSaveAt = 0;
+    let _offlineMaxSeenTs = 0;
+    let _offlineFgWallAnchor = 0;
+    let _offlineFgPerfAnchor = 0;
+    let _offlineClockWarnAt = 0;
 
     function _offlineNow() {
         return Date.now();
+    }
+
+    function _offlinePerfNow() {
+        return (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : 0;
+    }
+
+    function _offlineIsGameScreenVisible() {
+        if (typeof document === 'undefined' || !document.getElementById) return true;
+        let gs = document.getElementById('game-screen');
+        return !gs || !gs.classList.contains('hidden');
     }
 
     function _offlineFinite(v, fallback) {
@@ -97,6 +115,51 @@
         } catch (e) {
             return false;
         }
+    }
+
+    function _offlineReadMaxSeen() {
+        let stored = Math.max(0, Math.floor(_offlineFinite(_offlineStorageGet(OFFLINE_MAX_SEEN_KEY), 0)));
+        if (stored > _offlineMaxSeenTs) _offlineMaxSeenTs = stored;
+        return _offlineMaxSeenTs;
+    }
+
+    // 🛡️ 單調時間鎖：只允許往前推進，若系統時間被往回調（now < maxSeenTimestamp），絕不倒退也不放行結算。
+    function _offlineTouchMaxSeen(now) {
+        now = Math.max(0, Math.floor(_offlineFinite(now, _offlineNow())));
+        let prev = _offlineReadMaxSeen();
+        if (prev > 0 && now < prev) {
+            return { rolledBack: true, maxSeen: prev, deltaBack: prev - now };
+        }
+        if (now > prev) {
+            _offlineMaxSeenTs = now;
+            _offlineStorageSet(OFFLINE_MAX_SEEN_KEY, String(now));
+        }
+        return { rolledBack: false, maxSeen: Math.max(now, prev), deltaBack: 0 };
+    }
+
+    function _offlineResetFgAnchors(now) {
+        _offlineFgWallAnchor = Math.max(0, Math.floor(_offlineFinite(now, _offlineNow())));
+        _offlineFgPerfAnchor = _offlinePerfNow();
+    }
+
+    // 🛡️ 僅在「持續前景未切背景」時以 performance.now() 比對 Date.now()：
+    //    iOS 鎖屏/切背景凍結時 performance.now() 會停止計時，絕不可在背景喚醒時拿來截斷合法離線時間；
+    //    但持續在前景時兩者必同步前進，若 Date.now() 暴跳代表原地調快系統時鐘。
+    function _offlineCheckForegroundJump(now) {
+        if (typeof document !== 'undefined' && (document.hidden || document.visibilityState === 'hidden')) return false;
+        if (_offlineHiddenAt > 0) return false;
+        let perfNow = _offlinePerfNow();
+        let jumped = false;
+        if (_offlineFgWallAnchor > 0 && _offlineFgPerfAnchor > 0 && perfNow > 0) {
+            let wallStep = now - _offlineFgWallAnchor;
+            let perfStep = Math.max(0, perfNow - _offlineFgPerfAnchor);
+            if (wallStep > perfStep + OFFLINE_FG_JUMP_TOLERANCE_MS) {
+                jumped = true;
+            }
+        }
+        _offlineFgWallAnchor = now;
+        _offlineFgPerfAnchor = perfNow;
+        return jumped;
     }
 
     function _offlineIdentity() {
@@ -639,11 +702,31 @@
 
     function _offlinePrepareSnapshot(now, closingPage) {
         now = Math.max(0, Math.floor(_offlineFinite(now, _offlineNow())));
-        let activityNow = now;
-        if (_offlineHiddenAt > 0 && activityNow > _offlineHiddenAt) activityNow = _offlineHiddenAt;
-        let snapshotNow = closingPage === true ? now : activityNow;
+        let clock = _offlineTouchMaxSeen(now);
         let st = _offlineEnsureState();
         if (!st) return null;
+        let cpKey = _offlineStoreKey('checkpoint');
+        let existingCp = _offlineReadJson(cpKey);
+        let existingLastActive = existingCp
+            ? Math.max(0, Math.floor(_offlineFinite(existingCp.lastActiveAt != null ? existingCp.lastActiveAt : existingCp.lastActive, 0)))
+            : 0;
+
+        // 🛡️ 單調時間鎖：系統時間被往回調（now < maxSeenTimestamp）時，不讓 lastActiveAt／awaySince 倒退。
+        if (clock.rolledBack) {
+            let lockedTs = Math.max(st.awaySince || 0, existingLastActive, clock.maxSeen);
+            if (lockedTs > (st.awaySince || 0)) st.awaySince = lockedTs;
+            return st;
+        }
+
+        let activityNow = now;
+        if (_offlineHiddenAt > 0) {
+            let bgProcessed = (typeof window !== 'undefined' && typeof window._bgPeekProcessedMs === 'function')
+                ? window._bgPeekProcessedMs() : 0;
+            let progressedAt = Math.min(now, _offlineHiddenAt + bgProcessed);
+            if (activityNow > progressedAt) activityNow = progressedAt;
+            _offlineBgAccountedMs = Math.max(_offlineBgAccountedMs, Math.max(0, activityNow - _offlineHiddenAt));
+        }
+        let snapshotNow = closingPage === true ? now : activityNow;
         let profile = _offlineCommitProfile(activityNow, st);
         let eligible = _offlineCanSnapshot(activityNow, profile);
         st.eligible = eligible;
@@ -653,9 +736,13 @@
         let checkpoint = {
             v: OFFLINE_VERSION,
             lastActive: snapshotNow,
+            lastActiveAt: snapshotNow,
+            maxSeenTimestamp: clock.maxSeen,
+            map: st.map,
+            eligible: st.eligible,
             snapshot: JSON.parse(JSON.stringify(st))
         };
-        _offlineWriteJson(_offlineStoreKey('checkpoint'), checkpoint);
+        _offlineWriteJson(cpKey, checkpoint);
         return st;
     }
 
@@ -718,14 +805,16 @@
     }
     window.offlineCatchupSaveCommitted = _offlineCommitRestoredCatchup;
 
-    function _offlineReadClaimAt(now) {
+    function _offlineReadClaimAt() {
         let obj = _offlineReadJson(_offlineStoreKey('claim'));
         let t = obj ? Math.floor(_offlineFinite(obj.claimedUntil, 0)) : 0;
-        return t > now + 5 * 60 * 1000 ? now : Math.max(0, t);
+        return Math.max(0, t);
     }
 
     function _offlineWriteClaimAt(now) {
-        return _offlineWriteJson(_offlineStoreKey('claim'), { v: OFFLINE_VERSION, claimedUntil: now });
+        let prev = _offlineReadClaimAt();
+        let next = Math.max(prev, Math.max(0, Math.floor(_offlineFinite(now, _offlineNow()))));
+        return _offlineWriteJson(_offlineStoreKey('claim'), { v: OFFLINE_VERSION, claimedUntil: next });
     }
 
     function _offlineApplyAllyExp(amount) {
@@ -1394,9 +1483,14 @@
 
     function _offlineFormatDuration(ms) {
         let totalMin = Math.max(0, Math.floor(ms / 60000));
-        let h = Math.floor(totalMin / 60);
+        let days = Math.floor(totalMin / (24 * 60));
+        let h = Math.floor((totalMin % (24 * 60)) / 60);
         let m = totalMin % 60;
-        return (h ? h + ' 小時 ' : '') + m + ' 分鐘';
+        let parts = [];
+        if (days > 0) parts.push(days + ' 天');
+        if (h > 0) parts.push(h + ' 小時');
+        if (m > 0 || !parts.length) parts.push(m + ' 分鐘');
+        return parts.join(' ');
     }
 
     function _offlineFormatCatchupDuration(ms) {
@@ -1721,17 +1815,45 @@
     }
     window.offlineSettleCatchup = _offlineSettleCatchup;
 
-    function _offlineSettle(reason) {
-        if (_offlineSettling || _offlineLoading || typeof document === 'undefined' || document.hidden) return false;
-        if (typeof player === 'undefined' || !player || !player.cls || typeof state === 'undefined' || !state.running) return false;
+    function settleOfflineProgress(reason) {
+        if (_offlineSettling || _offlineLoading || _offlineRoleDetached) return false;
+        if (typeof document !== 'undefined' && (document.hidden || document.visibilityState === 'hidden')) return false;
+        if (!_offlineIsGameScreenVisible()) return false;
+        if (typeof player === 'undefined' || !player || !player.cls || player.dead || typeof state === 'undefined' || !state.running) return false;
         _offlineSettling = true;
+        let isResume = (reason === 'visibility' || reason === 'pageshow');
         try {
             let now = _offlineNow();
+            let bgInfo = (isResume && typeof window !== 'undefined' && typeof window._bgConsumeHandledMs === 'function')
+                ? window._bgConsumeHandledMs()
+                : { processedMs: 0, resumePerfGapMs: 0, pendingMs: 0 };
+            let unaccountedProcessed = Math.max(0, (bgInfo.processedMs || 0) - _offlineBgAccountedMs);
+            let coveredByBgMs = isResume
+                ? (unaccountedProcessed + Math.max(bgInfo.resumePerfGapMs || 0, bgInfo.pendingMs || 0))
+                : 0;
+            let executedByBgMs = isResume
+                ? (unaccountedProcessed + Math.max(0, (bgInfo.resumePerfGapMs || 0) - (bgInfo.pendingMs || 0)))
+                : 0;
+            _offlineHiddenAt = 0;
+            _offlineBgAccountedMs = 0;
+            _offlineResetFgAnchors(now);
+
+            // 🛡️ 單調時間鎖：若偵測到系統時間被往回調（now < maxSeenTimestamp），不予結算且絕不讓 lastActiveAt 倒退。
+            let clock = _offlineTouchMaxSeen(now);
+            if (clock.rolledBack) {
+                if (typeof logSys === 'function' && (now - _offlineClockWarnAt > 60000 || _offlineClockWarnAt > now)) {
+                    _offlineClockWarnAt = now;
+                    logSys('<span class="text-amber-300 font-bold">⚠ 偵測到系統時間異常倒退，本次已暫停離線收益結算。</span>');
+                }
+                return false;
+            }
+
             let saved = _offlineEnsureState();
             let checkpoint = _offlineReadJson(_offlineStoreKey('checkpoint'));
             let cpSnapshot = checkpoint && checkpoint.snapshot && typeof checkpoint.snapshot === 'object' ? checkpoint.snapshot : null;
-            let cpActive = checkpoint ? Math.max(0, Math.floor(_offlineFinite(checkpoint.lastActive, 0))) : 0;
-            if (cpActive > now + 5 * 60 * 1000) cpActive = now;
+            let cpActive = checkpoint
+                ? Math.max(0, Math.floor(_offlineFinite(checkpoint.lastActiveAt != null ? checkpoint.lastActiveAt : checkpoint.lastActive, 0)))
+                : 0;
 
             let source = saved;
             if (cpSnapshot && cpActive >= (saved.awaySince || 0)) {
@@ -1753,22 +1875,50 @@
                     profile: _offlineProfile(cpSnapshot.profile)
                 };
             }
-            let claimAt = _offlineReadClaimAt(now);
+            let claimAt = _offlineReadClaimAt();
             let from = Math.max(0, source.awaySince || 0, cpActive || 0, claimAt || 0);
-            if (from > now) from = now;
-            let rawElapsed = Math.max(0, now - from);
+            // 若歷史時間戳仍晚於當下時間（時鐘倒退殘留），不予結算也不讓時間戳倒退。
+            if (from > now) return false;
+
+            let wallElapsed = Math.max(0, now - from);
+            let uncoveredMs = isResume ? Math.max(0, wallElapsed - coveredByBgMs) : wallElapsed;
+            let rawElapsed = isResume ? Math.max(0, wallElapsed - executedByBgMs) : wallElapsed;
             let elapsed = Math.min(rawElapsed, OFFLINE_MAX_MS);
+            let currentMap = typeof mapState !== 'undefined' && mapState ? String(mapState.current || '') : '';
+            let inValidHuntMap = _offlineValidHuntMap(currentMap) && currentMap === source.map;
             let profile = _offlineProfile(source.profile);
             let mercBlocked = typeof currentRoleIsMercenary === 'function' && currentRoleIsMercenary();
-
             let bossLocked = source.bossUnlocked === false && profile && profile.bossRoom === true;
-            if (mercBlocked || !source.eligible || bossLocked || !profile || profile.map !== source.map || elapsed < OFFLINE_MIN_MS || profile.killsPerMin <= 0) {
-                _offlineResetRuntime(typeof mapState !== 'undefined' && mapState ? mapState.current : '');
+
+            if (mercBlocked || !inValidHuntMap || !source.eligible || bossLocked || !profile || profile.map !== source.map || uncoveredMs < OFFLINE_MIN_MS || elapsed < OFFLINE_MIN_MS || profile.killsPerMin <= 0) {
+                _offlineResetRuntime(currentMap);
+                _offlineLastHeartbeatAt = now;
                 _offlinePrepareSnapshot(now);
                 return false;
             }
-            // 先占用時間區間，避免同角色多分頁或重新匯入同一快照重複領取。
+
+            // 同頁從背景／凍結喚醒走離線結算時，清掉殘餘微幅補跑債務與舊待補跑憑證，避免雙重入帳或雙重彈窗。
+            if (isResume) {
+                if (typeof window !== 'undefined' && typeof window._bgDiscardPendingCatchup === 'function') {
+                    window._bgDiscardPendingCatchup();
+                }
+                _offlineStorageRemove(_offlineStoreKey('catchup'));
+            }
+
+            // 先占用時間區間並同步刷新 lastActiveAt，避免 pageshow＋visibilitychange 連發或多分頁重複領取。
             if (!_offlineWriteClaimAt(now)) return false;
+            _offlineLastHeartbeatAt = now;
+            saved.awaySince = now;
+            _offlineWriteJson(_offlineStoreKey('checkpoint'), {
+                v: OFFLINE_VERSION,
+                lastActive: now,
+                lastActiveAt: now,
+                maxSeenTimestamp: clock.maxSeen,
+                map: currentMap,
+                eligible: true,
+                snapshot: JSON.parse(JSON.stringify(saved))
+            });
+
             return _offlineGrantBatch(source, profile, elapsed, rawElapsed, OFFLINE_EFFICIENCY, {
                 now: now,
                 label: '離線收益',
@@ -1778,9 +1928,13 @@
             });
         } finally {
             _offlineSettling = false;
-            try { _offlineRestorePendingCatchup(); } catch (e) {}
+            if (reason === 'load') {
+                try { _offlineRestorePendingCatchup(); } catch (e) {}
+            }
         }
     }
+    const _offlineSettle = settleOfflineProgress;
+    window.settleOfflineProgress = settleOfflineProgress;
 
     function _offlineHealingPotionId(id) {
         id = String(id || '');
@@ -1950,15 +2104,21 @@
         if (!st) return false;
         let changed = st.bossUnlocked !== false;
         let now = _offlineNow();
+        let clock = _offlineTouchMaxSeen(now);
+        let ts = clock.rolledBack ? Math.max(st.awaySince || 0, clock.maxSeen) : now;
         st.bossUnlocked = false;
         st.bossUnlockedAt = 0;
         st.eligible = false;
-        st.awaySince = now;
+        st.awaySince = ts;
         st.map = '';
         st.mapName = '';
         _offlineWriteJson(_offlineStoreKey('checkpoint'), {
             v: OFFLINE_VERSION,
-            lastActive: now,
+            lastActive: ts,
+            lastActiveAt: ts,
+            maxSeenTimestamp: clock.maxSeen,
+            map: '',
+            eligible: false,
             snapshot: JSON.parse(JSON.stringify(st))
         });
         return changed;
@@ -1994,15 +2154,24 @@
             if (typeof _itemTransaction !== 'undefined' && _itemTransaction) {
                 return _offlineOriginalSaveGame.apply(this, arguments);
             }
-            if (!_offlineInternalSave && typeof catchupActive === 'function' && catchupActive()) {
+            let closeFlush = typeof window !== 'undefined' && window.__fb5CloseFlush;
+            if (!_offlineInternalSave && !closeFlush && typeof catchupActive === 'function' && catchupActive()) {
                 if (typeof deferCatchupSave === 'function') return deferCatchupSave();
                 return false;
             }
+            let now = _offlineNow();
+            if (typeof document !== 'undefined' && (document.hidden || document.visibilityState === 'hidden') && !_offlineHiddenAt) {
+                _offlineHiddenAt = now;
+                _offlineBgAccountedMs = 0;
+            }
             if (!_offlineInternalSave && !_offlineLoading && typeof player !== 'undefined' && player && player.cls) {
-                _offlinePrepareSnapshot(_offlineNow());
+                _offlinePrepareSnapshot(now);
             }
             let result = _offlineOriginalSaveGame.apply(this, arguments);
-            if (result === true && _offlineRestoredCatchupKey) _offlineCommitRestoredCatchup();
+            if (result === true) {
+                _offlineLastFlushSaveAt = now;
+                if (_offlineRestoredCatchupKey) _offlineCommitRestoredCatchup();
+            }
             return result;
         };
     }
@@ -2018,8 +2187,11 @@
             } finally {
                 _offlineLoading = false;
             }
+            _offlineHiddenAt = (typeof document !== 'undefined' && document.hidden) ? _offlineNow() : 0;
+            _offlineBgAccountedMs = 0;
+            _offlineResetFgAnchors(_offlineNow());
             _offlineResetRuntime(typeof mapState !== 'undefined' && mapState ? mapState.current : '');
-            setTimeout(function () { _offlineSettle('load'); }, 0);
+            setTimeout(function () { settleOfflineProgress('load'); }, 0);
             return result;
         };
     }
@@ -2028,6 +2200,9 @@
     if (typeof _offlineOriginalStartGame === 'function') {
         window.startGame = function () {
             _offlineRoleDetached = false;
+            _offlineHiddenAt = 0;
+            _offlineBgAccountedMs = 0;
+            _offlineResetFgAnchors(_offlineNow());
             return _offlineOriginalStartGame.apply(this, arguments);
         };
     }
@@ -2050,61 +2225,95 @@
 
     function _offlinePauseAndSave() {
         if (_offlineRoleDetached || typeof player === 'undefined' || !player || !player.cls || _offlineLoading || _offlineSettling) return;
-        _offlinePrepareSnapshot(_offlineNow());
+        if (!_offlineIsGameScreenVisible()) return;
+        let now = _offlineNow();
+        _offlineLastHeartbeatAt = now;
+        _offlinePrepareSnapshot(now);
+        // 若 js/13 的 _flushSaveNow 剛在同一瞬間完成完整存檔，略過第二次重型 LZ 壓縮以降低 iOS 切背景中斷風險；
+        // 但上方的 _offlinePrepareSnapshot 已確保 lastActiveAt 與 maxSeenTimestamp 同步落地 localStorage。
+        if (now - _offlineLastFlushSaveAt <= 1000) return;
         _offlineInternalSave = true;
-        try { _offlineOriginalSaveGame(); } catch (e) {}
-        finally { _offlineInternalSave = false; }
+        window.__fb5CloseFlush = true;
+        try {
+            if (_offlineOriginalSaveGame() === true) _offlineLastFlushSaveAt = now;
+        } catch (e) {}
+        finally { _offlineInternalSave = false; window.__fb5CloseFlush = false; }
     }
 
     function _offlineCloseAndSave() {
         if (_offlineRoleDetached || typeof player === 'undefined' || !player || !player.cls || _offlineLoading || _offlineSettling) return;
+        if (!_offlineIsGameScreenVisible()) return;
         let now = _offlineNow();
+        _offlineLastHeartbeatAt = now;
         _offlineRememberPendingCatchup(now);
         _offlinePrepareSnapshot(now, true);
+        if (now - _offlineLastFlushSaveAt <= 1000) return;
         _offlineInternalSave = true;
         window.__fb5CloseFlush = true;   // 🔚 v3.7.31 關頁最終存檔＝final flush：繞過 js/13 的補跑存檔延後閘（背景節流喚醒間 _tickDebt 常 ≥100ms，不繞過＝最終進度不落地）
-        try { _offlineOriginalSaveGame(); } catch (e) {}
+        try {
+            if (_offlineOriginalSaveGame() === true) _offlineLastFlushSaveAt = now;
+        } catch (e) {}
         finally { _offlineInternalSave = false; window.__fb5CloseFlush = false; }
     }
+
+    // 💓 主迴圈與前景省電模式心跳：每 12 秒同步更新 localStorage 的 lastActiveAt、maxSeenTimestamp 與掛機地圖狀態。
+    //    黑屏省電模式（mob-ps-dimmed）仍處於前景 visible 狀態，會持續推進時間戳，避免短暫切出再切回時重複結算。
+    function offlineTouchHeartbeat(force) {
+        if (_offlineRoleDetached || _offlineLoading || _offlineSettling) return false;
+        if (typeof document !== 'undefined' && (document.hidden || document.visibilityState === 'hidden')) return false;
+        if (!_offlineIsGameScreenVisible()) return false;
+        if (typeof state === 'undefined' || !state || !state.running || typeof player === 'undefined' || !player || !player.cls || player.dead) return false;
+        let now = _offlineNow();
+        if (!force && _offlineLastHeartbeatAt > 0 && now >= _offlineLastHeartbeatAt && (now - _offlineLastHeartbeatAt) < OFFLINE_HEARTBEAT_MS) {
+            return false;
+        }
+        _offlineCheckForegroundJump(now);
+        _offlineLastHeartbeatAt = now;
+        _offlinePrepareSnapshot(now);
+        return true;
+    }
+    window.offlineTouchHeartbeat = offlineTouchHeartbeat;
 
     if (typeof document !== 'undefined' && document.addEventListener) {
         document.addEventListener('visibilitychange', function () {
             if (_offlineRoleDetached) return;
-            if (document.hidden) {
-                if (!_offlineHiddenAt) _offlineHiddenAt = _offlineNow();
+            if (document.visibilityState === 'hidden' || document.hidden) {
+                if (!_offlineHiddenAt) {
+                    _offlineHiddenAt = _offlineNow();
+                    _offlineBgAccountedMs = 0;
+                }
                 _offlinePauseAndSave();
             } else {
-                // 分頁仍開著時回前景只重置離線快照；實際背景進度交由補跑軌處理。
-                //    ⚠️ 重置（awaySince 拉回現在＋清空取樣 runtime）不可省——補幀已 100% 補過的時段若留著舊 awaySince，
-                //       之後一關頁就會被離線結算再算一次（重複入帳）；runtime 不清則取樣窗跨過背景空窗、速率被稀釋。
-                _offlineHiddenAt = 0;
-                _offlineResetRuntime(typeof mapState !== 'undefined' && mapState ? mapState.current : '');
-                _offlinePrepareSnapshot(_offlineNow());
+                // 統一離線結算入口：iOS Safari / PWA 切背景或鎖屏解凍回前景時於此觸發結算；
+                // Android 背景已有 Web Worker 實際跑 tick 者會扣除已處理時長，絕不重複入帳。
+                settleOfflineProgress('visibility');
             }
         });
     }
     if (typeof window !== 'undefined' && window.addEventListener) {
+        // 不依賴 beforeunload／unload（iOS Safari / PWA 常不觸發），改以 pagehide＋visibilitychange 立即同步寫入 lastActiveAt。
         window.addEventListener('pagehide', function (ev) {
+            if (_offlineRoleDetached) return;
+            if (!_offlineHiddenAt) {
+                _offlineHiddenAt = _offlineNow();
+                _offlineBgAccountedMs = 0;
+            }
             if (ev && ev.persisted) _offlinePauseAndSave();
             else _offlineCloseAndSave();
         });
-        window.addEventListener('beforeunload', _offlineCloseAndSave);
         window.addEventListener('pageshow', function (ev) {
             if (_offlineRoleDetached) return;
-            if (document.hidden) return;
-            _offlineHiddenAt = 0;
+            if (document.hidden || document.visibilityState === 'hidden') return;
             if (ev && ev.persisted) {
-                _offlineResetRuntime(typeof mapState !== 'undefined' && mapState ? mapState.current : '');
-                _offlinePrepareSnapshot(_offlineNow());
+                settleOfflineProgress('pageshow');
                 return;
             }
-            setTimeout(function () { _offlineSettle('pageshow'); }, 0);
+            setTimeout(function () { settleOfflineProgress('pageshow'); }, 0);
         });
     }
 
+    // 兜底心跳計時器（每 12 秒）：與主迴圈 offlineTouchHeartbeat 共用節流，不重複寫入。
     setInterval(function () {
-        if (typeof document === 'undefined' || document.hidden || _offlineLoading || _offlineSettling) return;
-        if (typeof state === 'undefined' || !state || !state.running || typeof player === 'undefined' || !player || !player.cls) return;
-        _offlinePrepareSnapshot(_offlineNow());
+        offlineTouchHeartbeat(false);
     }, OFFLINE_HEARTBEAT_MS);
 })();

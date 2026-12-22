@@ -1460,20 +1460,60 @@ function _resetGameLoopClock() { if (typeof _ffCancelScheduledLoop === 'function
 // 背景期間由被 Chrome 降頻後仍能執行的 gameLoop 先增量補跑；回前景只補最後一次 callback 後的剩餘差額。
 // _loopLast 會在每次背景 gameLoop 更新，因此不能再用整段 hidden 時間入帳，否則會把已處理部分重複計算。
 let _ffHiddenAt = (typeof document !== 'undefined' && document.hidden) ? _perfNow() : 0;
+let _bgProcessedMsWhileHidden = 0;
+let _bgResumePerfGapMs = 0;
+if (typeof window !== 'undefined') {
+    window._bgAddProcessedMs = function (ms) {
+        ms = Number(ms);
+        if (Number.isFinite(ms) && ms > 0) _bgProcessedMsWhileHidden += ms;
+    };
+    window._bgPeekProcessedMs = function () {
+        return Math.max(0, Number(_bgProcessedMsWhileHidden) || 0);
+    };
+    window._bgConsumeHandledMs = function () {
+        let info = {
+            processedMs: Math.max(0, Number(_bgProcessedMsWhileHidden) || 0),
+            resumePerfGapMs: Math.max(0, Number(_bgResumePerfGapMs) || 0),
+            pendingMs: typeof catchupPendingMs === 'function' ? catchupPendingMs() : 0
+        };
+        _bgProcessedMsWhileHidden = 0;
+        _bgResumePerfGapMs = 0;
+        return info;
+    };
+    window._bgDiscardPendingCatchup = function () {
+        if (typeof _ffCancelScheduledLoop === 'function') _ffCancelScheduledLoop();
+        _tickDebt = 0;
+        _loopLast = _perfNow();
+        _ffHiddenAt = 0;
+        if (typeof _ffAcc !== 'undefined' && _ffAcc && _ffAcc.ticks < 30) {
+            _ffAcc = null;
+            if (typeof _ffProgressHide === 'function') _ffProgressHide();
+        }
+    };
+}
 function _resumeIncrementalBackground(reason) {
     let _now = _perfNow();
     let _anchor = (Number.isFinite(_loopLast) && _loopLast > 0) ? _loopLast : _ffHiddenAt;
     _ffHiddenAt = 0;
     _loopLast = _now;
+    let _perfGap = _anchor > 0 ? Math.max(0, _now - _anchor) : 0;
+    _bgResumePerfGapMs = _perfGap;
     if (_anchor > 0 && typeof state !== 'undefined' && state.running && typeof player !== 'undefined' && player && player.cls && !player.dead) {
-        settleBackgroundMs(Math.max(0, _now - _anchor), reason);
+        settleBackgroundMs(_perfGap, reason);
     }
     // 若背景已完全追平而只剩摘要待結束，這次零差額 gameLoop 會負責統一重繪與顯示。
     if (typeof gameLoop === 'function') gameLoop();
 }
 if (typeof document !== 'undefined' && document.addEventListener) {
     document.addEventListener('visibilitychange', function () {
-        if (document.hidden) { if (!_ffHiddenAt) _ffHiddenAt = _perfNow(); return; }
+        if (document.hidden) {
+            if (!_ffHiddenAt) {
+                _ffHiddenAt = _perfNow();
+                _bgProcessedMsWhileHidden = 0;
+                _bgResumePerfGapMs = 0;
+            }
+            return;
+        }
         _resumeIncrementalBackground('visibility');
     });
 }
@@ -1485,6 +1525,8 @@ if (typeof window !== 'undefined' && window.addEventListener) {
             return;
         }
         _ffHiddenAt = 0;
+        _bgProcessedMsWhileHidden = 0;
+        _bgResumePerfGapMs = 0;
         _resetGameLoopClock();
     });
 }

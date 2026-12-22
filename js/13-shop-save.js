@@ -406,18 +406,20 @@ function _slotOfflineStatusNow(meta){
     }
     let snap = (cp && cp.snapshot) || sum.offlineHunt;
     if (!snap || snap.eligible !== true) return null;
-    let lastActive = (cp && cp.lastActive) || snap.awaySince || 0;
+    let lastActive = (cp && (cp.lastActiveAt || cp.lastActive)) || snap.awaySince || 0;
     if (!lastActive) return null;
     let elapsed = Math.max(0, Date.now() - lastActive);
     let totalSec = Math.max(0, Math.floor(elapsed / 1000));
-    let h = Math.floor(totalSec / 3600);
+    let d = Math.floor(totalSec / 86400);
+    let h = Math.floor((totalSec % 86400) / 3600);
     let m = Math.floor((totalSec % 3600) / 60);
     let s = totalSec % 60;
     let timeStr = '';
-    if (h > 0) timeStr = h + '小時' + (m > 0 ? m + '分' : '');
+    if (elapsed >= 72 * 3600 * 1000) timeStr = '3天(上限)';
+    else if (d > 0) timeStr = d + '天' + (h > 0 ? h + '小時' : (m > 0 ? m + '分' : ''));
+    else if (h > 0) timeStr = h + '小時' + (m > 0 ? m + '分' : '');
     else if (m > 0) timeStr = m + '分' + s + '秒';
     else timeStr = s + '秒';
-    if (elapsed >= 24 * 3600 * 1000) timeStr = '24小時(上限)';
     return {
         mapName: snap.mapName || '狩獵區',
         elapsed: elapsed,
