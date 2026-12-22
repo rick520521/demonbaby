@@ -1739,7 +1739,11 @@ function changeMap(force) {
     let _prevMapKey = mapState.current;
     mapState.current = document.getElementById('map-select').value;
     if (typeof aqwkOnMapChanged === 'function') aqwkOnMapChanged(_prevMapKey, mapState.current);   // 🐉 v4.3 龍之谷進退圖：重置／重抽連續擊殺飛龍 10～20 隻門檻
-    if (!mapState.current.startsWith('town_')) player.lastBattleMap = mapState.current;   // 🔧 記住最後所在的戰鬥地圖，供村莊「出發」按鈕一鍵返回
+        if (!mapState.current.startsWith('town_')) {
+            player.lastBattleMap = mapState.current;   // 🔧 記住最後所在的戰鬥地圖，供村莊「出發」按鈕一鍵返回
+            try { if (typeof vfxPreloadMapSprites === 'function') vfxPreloadMapSprites(mapState.current); } catch (e) {}   // 🚀 v4.46 進圖併發限流預載該區怪物待機圖
+            try { if (typeof offlineTouchHeartbeat === 'function') offlineTouchHeartbeat(true); } catch (e) {}   // 💓 v4.46 換地圖立刻補寫一次離線 checkpoint
+        }
     { let _c = mapRegionOf(mapState.current); let _npcOnly = (typeof isDominanceMap === 'function' && isDominanceMap(mapState.current)) || (typeof isAbyssDomainMap === 'function' && isAbyssDomainMap(mapState.current)); if(_c && mapState.current !== 'sandworm_lair' && mapState.current !== 'zeros_lair' && !SANCTUARY_MAP_NAMES[mapState.current] && !_npcOnly) { if(!player.lastMapByCat) player.lastMapByCat = {}; player.lastMapByCat[_c] = mapState.current; } }   // 記住各「地區」分類最後到過的地圖（耗卷子圖與 NPC 裂縫限定圖不記憶）
     mapState.mobs = [null, null, null, null, null];
     if (typeof _vfxClearAll === 'function') _vfxClearAll();   // 🎚️ v3.0.73 換地圖/回城：清掉上一張地圖尚在播放的死亡殘影等狩獵特效，避免蓋到村莊/新地圖介面

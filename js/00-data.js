@@ -464,13 +464,48 @@ function _getLzWorker() {
   } catch (e) { _lzWorker = null; }
   return _lzWorker;
 }
-function _queueLzCompression(key, value, rev) {
+// 🚀 v4.46 防同秒雙寫（一次大明文＋一次小壓縮）：對同一個 key 的背景 LZ 壓縮加 10 秒防抖，離開前景前自動刷出
+var _lzDebounceTimers = Object.create(null);
+var _lzDebouncePending = Object.create(null);
+var _LZ_DEBOUNCE_MS = 10000;
+
+function _dispatchLzCompression(key, value, rev) {
   if (_FS) return;
+  if (_lzWorkerRev[key] !== rev) return;
   var worker = _getLzWorker();
   if (!worker) return;
   var token = key + '@' + rev;
   _lzWorkerRaw[token] = value;
   try { worker.postMessage({ id: ++_lzWorkerSeq, key: key, rev: rev, value: value }); } catch (e) { delete _lzWorkerRaw[token]; }
+}
+
+function _flushPendingLzCompressions() {
+  for (var k in _lzDebouncePending) {
+    if (_lzDebounceTimers[k]) { clearTimeout(_lzDebounceTimers[k]); delete _lzDebounceTimers[k]; }
+    var p = _lzDebouncePending[k];
+    delete _lzDebouncePending[k];
+    if (p) _dispatchLzCompression(p.key, p.value, p.rev);
+  }
+}
+
+function _queueLzCompression(key, value, rev) {
+  if (_FS) return;
+  _lzDebouncePending[key] = { key: key, value: value, rev: rev };
+  if (_lzDebounceTimers[key]) clearTimeout(_lzDebounceTimers[key]);
+  _lzDebounceTimers[key] = setTimeout(function () {
+    delete _lzDebounceTimers[key];
+    var p = _lzDebouncePending[key];
+    delete _lzDebouncePending[key];
+    if (p) _dispatchLzCompression(p.key, p.value, p.rev);
+  }, _LZ_DEBOUNCE_MS);
+}
+
+if (typeof window !== 'undefined' && typeof document !== 'undefined' && !window._lzFlushWired) {
+  window._lzFlushWired = true;
+  window.addEventListener('pagehide', _flushPendingLzCompressions);
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') _flushPendingLzCompressions();
+  });
 }
 // 一次性遷移：打包版首次啟用檔案存檔時，把舊版存在 Chromium localStorage(userdata/Local Storage)的所有資料複製進檔案存檔，避免玩家存檔「消失」。
 (function _migrateToFileStore() {

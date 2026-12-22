@@ -267,6 +267,66 @@ function _vfxFilterForDevice(filter) {
     // 手機端移除最吃 GPU 合成的 drop-shadow(...)，保留色相／飽和度／亮度以維持原技能色調
     return String(filter).replace(/drop-shadow\([^)]*\([^)]*\)[^)]*\)|drop-shadow\([^)]*\)/gi, '').replace(/\s+/g, ' ').trim();
 }
+// 🚀 v4.46 輕量共用圖片 LRU 記憶體快取池（上限 250 張）＋進地圖限流預載（併發上限 4）
+const _VFX_IMG_LRU_MAX = 250;
+const _vfxImgLru = new Map();
+function _vfxGetCachedImg(url, onLoad, onError) {
+    if (!url) return null;
+    let cached = _vfxImgLru.get(url);
+    if (cached) {
+        _vfxImgLru.delete(url);
+        _vfxImgLru.set(url, cached);
+        if (cached.complete) {
+            if (cached.naturalWidth > 0) { if (onLoad) onLoad(cached); }
+            else { if (onError) onError(cached); }
+        } else {
+            if (onLoad) cached.addEventListener('load', () => onLoad(cached), { once: true });
+            if (onError) cached.addEventListener('error', () => onError(cached), { once: true });
+        }
+        return cached;
+    }
+    let im = new Image();
+    im.decoding = 'async';
+    im.addEventListener('load', () => { _vfxPreDecode(im); if (onLoad) onLoad(im); }, { once: true });
+    im.addEventListener('error', () => { _vfxImgLru.delete(url); if (onError) onError(im); }, { once: true });
+    if (_vfxImgLru.size >= _VFX_IMG_LRU_MAX) {
+        let oldest = _vfxImgLru.keys().next().value;
+        if (oldest !== undefined) _vfxImgLru.delete(oldest);
+    }
+    _vfxImgLru.set(url, im);
+    im.src = url;
+    return im;
+}
+function vfxPreloadMapSprites(mapId) {
+    try {
+        if (!mapId || String(mapId).startsWith('town_') || typeof DB === 'undefined' || !DB || !DB.maps || !DB.mobs) return;
+        let ids = DB.maps[mapId];
+        if (!Array.isArray(ids) || !ids.length) return;
+        let urls = [];
+        let seen = new Set();
+        for (let i = 0; i < ids.length && urls.length < 12; i++) {
+            let m = DB.mobs[ids[i]];
+            if (!m || !m.n || seen.has(m.n)) continue;
+            seen.add(m.n);
+            let dir = (typeof _animDir === 'function') ? _animDir(m.n) : m.n;
+            let u = 'assets/anim/' + encodeURIComponent(dir) + '/idle_0.png';
+            if (!_vfxImgLru.has(u)) urls.push(u);
+        }
+        if (!urls.length) return;
+        let idx = 0, active = 0;
+        const CONC = 4;
+        function next() {
+            while (active < CONC && idx < urls.length) {
+                let u = urls[idx++];
+                active++;
+                _vfxGetCachedImg(u, () => { active--; next(); }, () => { active--; next(); });
+            }
+        }
+        next();
+    } catch (e) {}
+}
+window.vfxPreloadMapSprites = vfxPreloadMapSprites;
+
 function _vfxPreDecode(im) {
     try { if (im && typeof im.decode === 'function') im.decode().catch(() => {}); } catch (e) {}
 }
@@ -275,10 +335,8 @@ function _preloadFxFrames(dir, prefix, n) {
     if (_spellFxCache[key]) return _spellFxCache[key];
     let arr = [];
     for (let i = 0; i < n; i++) {
-        let im = new Image();
-        im.onload = () => _vfxPreDecode(im);
-        im.src = 'assets/fx/' + encodeURIComponent(dir) + '/' + prefix + '_' + i + '.png';
-        arr.push(im);
+        let url = 'assets/fx/' + encodeURIComponent(dir) + '/' + prefix + '_' + i + '.png';
+        arr.push(_vfxGetCachedImg(url));
     }
     _spellFxCache[key] = arr;
     return arr;

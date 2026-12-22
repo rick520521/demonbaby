@@ -2335,4 +2335,19 @@
     setInterval(function () {
         offlineTouchHeartbeat(false);
     }, OFFLINE_HEARTBEAT_MS);
+
+    // 💓 v4.46 即時 checkpoint：切換藥水／血量門檻／自動購買／掛機輔助開關的瞬間立刻補寫一次，避免 12 秒內強關 App 吃到舊設定
+    if (typeof document !== 'undefined' && !window._offlineQuickCpWired) {
+        window._offlineQuickCpWired = true;
+        var _quickCpIds = [
+            'set-pot-type', 'set-hp-pot', 'set-auto-buy-pot', 'set-auto-buy-arrow',
+            'set-haste', 'set-brave', 'set-blue', 'set-cautious', 'set-elfcookie',
+            'set-poly', 'set-magicbarrier', 'set-teleport'
+        ];
+        document.addEventListener('change', function (ev) {
+            var t = ev && ev.target;
+            if (!t || !t.id || _quickCpIds.indexOf(t.id) < 0) return;
+            try { offlineTouchHeartbeat(true); } catch (e) {}
+        }, true);
+    }
 })();
