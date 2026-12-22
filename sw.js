@@ -1,14 +1,18 @@
 /* =========================================================================
-   放置天堂：神話開端 — PWA Service Worker (v4.40-pwa-enhance)
+   放置天堂：神話開端 — PWA Service Worker (v4.44b-fast-cache)
    策略：
-   1. HTML / JS / CSS / JSON：網路優先（逾時 4 秒退回快取），確保推版即更新、斷網不白屏
-   2. assets/** 與 public/assets/**：動態 Stale-While-Revalidate + 上限 600 筆自動淘汰
-   3. 絕不無預警 skipWaiting() 打斷戰鬥；由 pwa-manager.js 在回村／登入時安全觸發 SKIP_WAITING
-   4. 絕不觸碰 localStorage 存檔，也不快取第三方統計腳本
+   1. HTML 與未帶 ?v= 的檔案：網路優先（逾時 4 秒退回快取），確保推版即拿到新清單、斷網不白屏
+   2. 帶 ?v= 版本號的 JS / CSS / JSON：Cache-First 持久快取（命中 0ms 秒開）；
+      ?v= 變更時只精準抓取新版並自動清理同路徑舊版快取，未改動的檔案跨版本完全免重抓
+   3. assets/** 與 public/assets/**：動態 Stale-While-Revalidate + 上限 600 筆自動淘汰
+   4. 絕不無預警 skipWaiting() 打斷戰鬥；由 pwa-manager.js 在回村／登入時安全觸發 SKIP_WAITING
+   5. 絕不觸碰 localStorage 存檔，也不快取第三方統計腳本
    ========================================================================= */
-const SW_VERSION = 'v4.44a-version-display';
+const SW_VERSION = 'v4.44b-fast-cache';
 const SHELL_CACHE = 'myth-lineage-shell-' + SW_VERSION;
+const VERSIONED_CODE_CACHE = 'myth-lineage-code-v1';
 const ASSET_CACHE = 'myth-lineage-assets-v1';
+const MAX_CODE_ENTRIES = 160;
 const MAX_ASSET_ENTRIES = 600;
 const NETWORK_TIMEOUT_MS = 4000;
 
@@ -107,9 +111,30 @@ async function trimCache(cacheName, maxEntries) {
   } catch (e) {}
 }
 
+async function cleanupOldVersions(cache, currentUrl) {
+  try {
+    const keys = await cache.keys();
+    for (const k of keys) {
+      let ku;
+      try { ku = new URL(k.url); } catch (e) { continue; }
+      if (ku.pathname === currentUrl.pathname && ku.search !== currentUrl.search) {
+        await cache.delete(k);
+      }
+    }
+    await trimCache(VERSIONED_CODE_CACHE, MAX_CODE_ENTRIES);
+  } catch (e) {}
+}
+
 function isAssetPath(pathname) {
   return /\/(assets|public\/assets)\//i.test(pathname) ||
     /\.(png|jpg|jpeg|webp|gif|svg|ico|ogg|mp3|wav|woff2?)$/i.test(pathname);
+}
+
+function isVersionedCodeRequest(request, url) {
+  if (request.mode === 'navigate') return false;
+  const v = url.searchParams.get('v');
+  if (!v) return false;
+  return /\.(js|css|json)$/i.test(url.pathname);
 }
 
 function isCodeOrDocPath(request, pathname) {
@@ -117,6 +142,31 @@ function isCodeOrDocPath(request, pathname) {
   const dest = request.destination || '';
   if (dest === 'document' || dest === 'script' || dest === 'style') return true;
   return /\.(html|js|css|json)$/i.test(pathname) || pathname.endsWith('/');
+}
+
+async function handleVersionedCacheFirst(request, url, event) {
+  const cache = await caches.open(VERSIONED_CODE_CACHE);
+  const exact = await cache.match(request);
+  if (exact) return exact;
+
+  try {
+    const res = await fetch(request);
+    if (res && res.ok && res.type === 'basic') {
+      const copy = res.clone();
+      const saveTask = cache.put(request, copy)
+        .then(() => cleanupOldVersions(cache, url))
+        .catch(() => {});
+      if (event && typeof event.waitUntil === 'function') event.waitUntil(saveTask);
+    }
+    return res;
+  } catch (e) {
+    const fallback = await cache.match(request, { ignoreSearch: true });
+    if (fallback) return fallback;
+    const shell = await caches.open(SHELL_CACHE);
+    const shellFb = await shell.match(request, { ignoreSearch: true });
+    if (shellFb) return shellFb;
+    throw e;
+  }
 }
 
 async function handleNetworkFirst(request, pathname) {
@@ -175,6 +225,10 @@ self.addEventListener('fetch', (event) => {
 
   if (isAssetPath(url.pathname)) {
     event.respondWith(handleAssetSWR(req, event));
+    return;
+  }
+  if (isVersionedCodeRequest(req, url)) {
+    event.respondWith(handleVersionedCacheFirst(req, url, event));
     return;
   }
   if (isCodeOrDocPath(req, url.pathname)) {
