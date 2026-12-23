@@ -1049,6 +1049,7 @@ function getDropBalanceGrade(itemId, mob) {
     return 'common';
 }
 
+const DROP_X100 = 100;   // 🟣 珠珠自訂：掉寶率 ×100（套用於下方所有掉落判定）
 function calcHardcoreGradedDropRate(itemId, baseRatePct, mob, rawWorldMult, relicX2) {
     let pct = Math.max(0, Number(baseRatePct) || 0);
     if (pct <= 0) return 0;
@@ -1086,7 +1087,7 @@ function calcHardcoreGradedDropRate(itemId, baseRatePct, mob, rawWorldMult, reli
         let cfgR = _HARDCORE_DROP_TIER_CFG.hero;
         let wMaxR = isBoss ? cfgR.bossWorldMax : cfgR.mobWorldMax;
         let clampedWorldR = Math.min(wMaxR, Math.max(1, Number(rawWorldMult) || 1));
-        return Math.min(1, (effPct * clampedWorldR * sqRelicMult * (relicX2 || 1)) / 100);
+        return Math.min(1, (effPct * clampedWorldR * sqRelicMult * (relicX2 || 1) * DROP_X100) / 100);   // 🟣 掉寶 ×100
     }
     let tier = getDropBalanceGrade(itemId, mob);
     let cfg = _HARDCORE_DROP_TIER_CFG[tier] || _HARDCORE_DROP_TIER_CFG.common;
@@ -1095,7 +1096,7 @@ function calcHardcoreGradedDropRate(itemId, baseRatePct, mob, rawWorldMult, reli
         : Math.min(isBoss ? cfg.bossCapPct : cfg.mobCapPct, pct * (isBoss ? cfg.bossScale : cfg.mobScale));
     let wMax = isBoss ? cfg.bossWorldMax : cfg.mobWorldMax;
     let clampedWorld = Math.min(wMax, Math.max(1, Number(rawWorldMult) || 1));
-    return Math.min(1, (effBase * clampedWorld * (relicX2 || 1)) / 100);
+    return Math.min(1, (effBase * clampedWorld * (relicX2 || 1) * DROP_X100) / 100);   // 🟣 掉寶 ×100
 }
 // 任務道具的主玩家與隊員分流：隊員保留個別試煉進度，但所有實體道具都立即交給隊長背包。
 function grantPartyTrialQuestDrop(itemId, cnt) {
@@ -1295,13 +1296,13 @@ function killMob(idx) {
             if (_up > 0) { try { if (typeof _allyLevelRecompute === 'function') _allyLevelRecompute(a); } catch (e) {} logCombat(`<span class="text-yellow-300 font-bold">協力傭兵 ${a._allyName} 升級了！目前 Lv.${a.lv}</span>`, 'mercenary'); try { renderSquadPanel(); } catch (e) {} }
         });
     }
-    let _goldDropRate = mob.boss ? 1 : 0.7;   // 💰 一般怪 70%；頭目 100%
+    let _goldDropRate = 1;   // 💰 珠珠自訂：每隻都掉金幣（原：一般怪 70%、頭目 100%）
     if (!_kbNoReward && !mob.noGold && Math.random() < _goldDropRate) {
         let _goldRange = monsterGoldRange(mob);
         let g = _goldRange.min + Math.floor(Math.random() * (_goldRange.max - _goldRange.min + 1));
         g = Math.max(1, Math.floor(g * (0.9 + Math.random() * 0.2)));   // 💰 最終金額額外浮動 −10%～+10%
         // ⚠️v3.0.82 經典模式金幣÷2 已移除（一般＝經典；歷次：×1/10 → ×1/3 → ×1/2 → ×1）
-        g = Math.floor(g * (1 + dollFieldVal('goldBonus') / 100) * partyRewardMult() * (1 + (_sqRew.goldBonusPct || 0) / 100) * ((!player.classicMode && player._setPlunder3) ? 1.30 : 1));   // 🪆 娃娃加成＋瘋狂席琳組隊金幣加成＋💰掠奪3/5金幣+30%
+        g = Math.floor(g * (1 + dollFieldVal('goldBonus') / 100) * partyRewardMult() * (1 + (_sqRew.goldBonusPct || 0) / 100) * ((!player.classicMode && player._setPlunder3) ? 1.30 : 1) * 10);   // 💰 珠珠自訂：金幣金額 ×10   // 🪆 娃娃加成＋瘋狂席琳組隊金幣加成＋💰掠奪3/5金幣+30%
         player.gold += g;
         // 🔧 金幣不再逐殺輸出於系統日誌；改由 gameLoop 累積、flushAwaySummary 以「掛機期間獲得總金幣」統一顯示。
 
@@ -1411,11 +1412,11 @@ function killMob(idx) {
 
     // === 🐉 v3.7.56 四大龍：擊敗各有 10% 機率掉落「頑皮幼龍蛋」／「淘氣幼龍蛋」（兩顆獨立判定・不受經典掉率影響・可重複取得）===
     if (['安塔瑞斯', '法利昂', '巴拉卡斯', '林德拜爾'].includes(mob.n)) {
-        if (Math.random() < partyDropRate(0.10)) {
+        if (Math.random() < partyDropRate(0.10 * DROP_X100)) {   // 🟣 龍蛋 ×100 → 必掉
             gainItem('item_dragon_egg', 1);
             logSys('<span class="text-amber-300 font-bold">✦ 你從巨龍的殘骸中拾起了一顆「頑皮幼龍蛋」——它似乎在呼喚著什麼……</span>');
         }
-        if (Math.random() < partyDropRate(0.10)) {
+        if (Math.random() < partyDropRate(0.10 * DROP_X100)) {   // 🟣 龍蛋 ×100 → 必掉
             gainItem('item_dragon_egg2', 1);
             logSys('<span class="text-sky-300 font-bold">✦ 你從巨龍的殘骸中拾起了一顆「淘氣幼龍蛋」——蛋殼裡傳來調皮的騷動……</span>');
         }
@@ -1456,7 +1457,7 @@ function killMob(idx) {
     // === 🔧 萬能藥稀有掉落：等級 40 以上、非血盟。一般敵人 0.01%；頭目 1%（排除夢幻之島頭目），擊殺後隨機掉落 6 種萬能藥之一 ===
     if (!_kbNoReward && !mob.siegeV2 && (mob.lv || 0) >= 40 && mob.race !== '血盟') {   // 🗝️ 軍王之室小怪／城戰 V2 守軍不進萬能藥掉落
         let _panRate = (mob.boss ? (mapState.current === 'dream_island' ? 0 : 0.01) : 0.0001) * ((!player.classicMode && player._setPlunder5) ? 1.25 : 1);   // 頭目 1%（夢幻之島頭目除外）／一般敵人 0.01%（掠奪5×1.25）
-        if (_panRate > 0 && Math.random() < partyDropRate(_panRate * classicDropMult())) {
+        if (_panRate > 0 && Math.random() < partyDropRate(_panRate * classicDropMult() * DROP_X100)) {   // 🟣 萬能藥 ×100
             const _PANACEA = ['panacea_str', 'panacea_dex', 'panacea_con', 'panacea_int', 'panacea_wis', 'panacea_cha'];
             let _pid = _PANACEA[Math.floor(Math.random() * _PANACEA.length)];
             gainItem(_pid, 1);
@@ -1526,7 +1527,7 @@ function killMob(idx) {
         let hasWorldTree = player.skills.includes('sk_elf_worldtree');
         AREA_BONUS_ITEMS.forEach(itemId => {
             let baseRate = (itemId === 'new_item_195') ? (hasWorldTree ? 0.30 : 0.20) : (hasWorldTree ? 0.03 : 0.02);
-            let bonusRate = baseRate * _dropMult;   // 🔮 席琳的世界×3
+            let bonusRate = baseRate * _dropMult * DROP_X100;   // 🔮 席琳的世界×3；🟣 珠珠自訂：掉寶 ×100
             if(DB.items[itemId] && Math.random() < Math.min(1, bonusRate)) gainItem(itemId, 1);
         });
     }
@@ -1538,7 +1539,7 @@ function killMob(idx) {
     let _isClassicDeSh = !!(player && player.classicMode);
     if (!_kbNoReward && !_isClassicDeSh && mob._sherine) {   // 🗝️ 軍王之室小怪零產出；🏛️ v5.3 經典模式永不掉落席琳結晶
         let _cr = (mob.boss ? 0.0001 : 0.00001) * (mob.lv || 1) * (mob._sherineMad ? 3 : 1);
-        if (_cr > 0 && Math.random() < partyDropRate(_cr * classicDropMult())) {
+        if (_cr > 0 && Math.random() < partyDropRate(_cr * classicDropMult() * DROP_X100)) {   // 🟣 席琳結晶 ×100
             gainItem('sherine_crystal', 1);
             logSys(`<span class="c-sherine font-bold">✦✦ 席琳結晶 從 ${mob.n} 的殘骸中浮現！✦✦</span>`);
         }
@@ -1548,7 +1549,7 @@ function killMob(idx) {
     //   機率＝0.002%×怪物等級；同樣固定機率、不吃掉落倍率。
     if (!_kbNoReward && !_isClassicDeSh && mob._sherine && mob._sherineMad && (mob.lv || 1) >= 50) {   // 🗝️ 軍王之室小怪零產出
         let _crRelic = 0.00002 * (mob.lv || 1);
-        if (_crRelic > 0 && Math.random() < partyDropRate(_crRelic * classicDropMult())) {
+        if (_crRelic > 0 && Math.random() < partyDropRate(_crRelic * classicDropMult() * DROP_X100)) {   // 🟣 遺物席琳結晶 ×100
             gainItem('sherine_crystal_relic', 1);
             logSys(`<span class="c-relic font-bold">🏺✦✦ 遺物等級的席琳結晶 從 ${mob.n} 的殘骸中浮現！✦✦🏺</span>`);
         }
@@ -1558,13 +1559,13 @@ function killMob(idx) {
     if (!_kbNoReward && mob.boss && (mob.lv || 1) >= 80) {   // 🗝️ 軍王之室小怪零產出
         if (_isClassicDeSh) {
             let _classicEmblem = 0.015;
-            if (Math.random() < partyDropRate(_classicEmblem * classicDropMult())) {
+            if (Math.random() < partyDropRate(_classicEmblem * classicDropMult() * DROP_X100)) {   // 🟣 亞丁聖徽 ×100
                 gainItem('aden_holy_emblem', 1);
                 logSys(`<span class="c-relic font-bold">👑✦✦ 亞丁聖徽 從 ${mob.n} 的殘骸中浮現，光芒刺目！✦✦👑</span>`);
             }
         } else if (mob._sherine && mob._sherineMad) {
             let _adenEmblem = 0.00001 * (mob.lv || 1);
-            if (_adenEmblem > 0 && Math.random() < partyDropRate(_adenEmblem * classicDropMult())) {
+            if (_adenEmblem > 0 && Math.random() < partyDropRate(_adenEmblem * classicDropMult() * DROP_X100)) {   // 🟣 亞丁聖徽 ×100
                 gainItem('aden_holy_emblem', 1);
                 logSys(`<span class="c-relic font-bold">👑✦✦ 亞丁聖徽 從 ${mob.n} 的殘骸中浮現，光芒刺目！✦✦👑</span>`);
             }

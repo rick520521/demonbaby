@@ -691,7 +691,7 @@ function _expReqOldV1(lv) {
     if (lv >= 49)  return 36065092;
     return EXP_T[lv];
 }
-function getExpGainMult(lv) { return lv >= 100 ? 0 : 1; }   // ⚠️v2.6.40 取消高等經驗遞減（恆全額）；滿等(100)仍不獲得。遞減效果改由 getExpReq 提高需求承擔。
+function getExpGainMult(lv) { return lv >= 100 ? 0 : 100; }   // 🟣 珠珠自訂：經驗 ×100（原 1；滿等 100 仍不獲得）   // ⚠️v2.6.40 取消高等經驗遞減（恆全額）；滿等(100)仍不獲得。遞減效果改由 getExpReq 提高需求承擔。
 
 const DB = {
         items: {
