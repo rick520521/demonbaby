@@ -4,19 +4,25 @@
    1. HTML 與未帶 ?v= 的檔案：網路優先（逾時 4 秒退回快取），確保推版即拿到新清單、斷網不白屏
    2. 帶 ?v= 版本號的 JS / CSS / JSON：Cache-First 持久快取（命中 0ms 秒開）；
       ?v= 變更時只精準抓取新版並自動清理同路徑舊版快取，未改動的檔案跨版本完全免重抓
-   3. assets/** 與 public/assets/**：Cache-First 持久快取 + 上限 10,000 筆節流自動淘汰
+   3. assets/** 與 public/assets/**：Cache-First 持久快取 + 上限 20,000 筆節流自動淘汰
+   【B-fix·同步合併 2026-12-23】圖檔快取上限 10,000 → 20,000；安裝殼檔案抓取加 10 秒逾時（用下方已有的 fetchWithTimeout）。
    4. 絕不無預警 skipWaiting() 打斷戰鬥；由 pwa-manager.js 在回村／登入時安全觸發 SKIP_WAITING
    5. 絕不觸碰 localStorage 存檔，也不快取第三方統計腳本
    ========================================================================= */
-const SW_VERSION = 'v4.55-no-auto-reload';
+const SW_VERSION = 'v4.55-no-auto-reload-bfix';
 const SHELL_CACHE = 'myth-lineage-shell-' + SW_VERSION;
 const VERSIONED_CODE_CACHE = 'myth-lineage-code-v1';
 const ASSET_CACHE = 'myth-lineage-assets-v1';
 const MAX_CODE_ENTRIES = 160;
-const MAX_ASSET_ENTRIES = 10000;
+const MAX_ASSET_ENTRIES = 20000;
 const ASSET_TRIM_BATCH = 80;
 const ASSET_TRIM_DEBOUNCE_MS = 3000;
 const NETWORK_TIMEOUT_MS = 4000;
+// 【B-fix·同步合併 2026-12-23】安裝時殼檔案的單次抓取逾時：慢速連線下任一請求卡住時，
+//   原本無逾時的 fetch 會讓 Promise.all 永遠等下去，skipWaiting() 永遠不執行，
+//   SW 就一直卡在 installing、永遠不接管頁面，圖片也永遠不進快取。
+//   上游 v4.54 已有 fetchWithTimeout，這裡直接拿來用；抓不到的檔案直接跳過、不影響其他檔案。
+const INSTALL_TIMEOUT_MS = 10000;
 
 let _assetPutSinceTrim = 0;
 let _assetTrimRunning = false;
@@ -37,9 +43,10 @@ self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     try {
       const cache = await caches.open(SHELL_CACHE);
+      // 【B-fix】每個殼檔案加 10 秒逾時；Promise.all 最多約 10 秒就結算，之後的 skipWaiting() 一定會跑到。
       await Promise.all(
         CORE_SHELL_URLS.map((url) =>
-          fetch(new Request(url, { cache: 'no-cache' }))
+          fetchWithTimeout(new Request(url, { cache: 'no-cache' }), INSTALL_TIMEOUT_MS)
             .then((res) => { if (res && res.ok) return cache.put(url, res); })
             .catch(() => {})
         )
@@ -239,7 +246,7 @@ async function handleNetworkFirst(request, pathname) {
 }
 
 // 🖼️ 靜態怪物／特效／圖示圖檔採 Cache-First（命中即 0ms 回傳、不發多餘背景重連請求，
-//    獨立存於 Cache Storage，完全不佔用 localStorage 5MB 角色存檔空間；上限 10,000 張＋節流淘汰，
+//    獨立存於 Cache Storage，完全不佔用 localStorage 5MB 角色存檔空間；上限 20,000 張＋節流淘汰，
 //    避免首次進圖大量抓圖時每張都全表掃描 cache.keys() 造成卡頓）。
 async function handleAssetCacheFirst(request, event) {
   const cache = await caches.open(ASSET_CACHE);

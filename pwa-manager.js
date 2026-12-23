@@ -374,9 +374,13 @@
     const stEl = document.getElementById('mob-pwa-status');
     if (stEl) {
       const st = getStorageStatus();
+      // 【B-fix】顯示 SW 是否真的接管頁面：註冊成功（_reg 有值）不等於有在攔截請求，
+      //   只有 navigator.serviceWorker.controller 有值才代表 SW 控制中、圖片會進快取。
+      //   看到「SW 未接管」時，關掉重開一次（或點「檢查更新/清快取」再重開）就會重試安裝。
+      const swControlled = ('serviceWorker' in navigator) && !!navigator.serviceWorker.controller;
       const swTxt = _updateReady
         ? '｜✨ 新版本已就緒（下次進安全區自動更新）'
-        : (_reg ? '｜📶 離線快取就緒' : '');
+        : (_reg ? (swControlled ? '｜📶 離線快取就緒・SW 控制中' : '｜⚠️ SW 未接管・圖片不會進快取') : '');
       stEl.textContent = st.label + swTxt;
     }
   }
