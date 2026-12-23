@@ -2156,7 +2156,7 @@ function spawnMob(idx) {
         else if (_ab.length === 1) _elderBossOk = (Date.now() - (_ab[0]._bornMs || Date.now())) >= 180000;
     }
     // v4.33 全面調低野生／地監 BOSS 基礎遭遇率至 0.1%（bossEncounterPct 改為等比倍率，例如山羊惡魔雙足 3 → ×3 ＝ 0.3%）
-    let _baseBossChance = 0.001;
+    let _baseBossChance = 0.01;
     let _bossPctMult = (player && player.d && player.d.bossEncounterPct > 0) ? player.d.bossEncounterPct : 1;
     let _normalBossChance = Math.max(0.0001, Math.min(1, _baseBossChance * _bossPctMult));
     if (typeof domBossSpawnChance === 'function') {
