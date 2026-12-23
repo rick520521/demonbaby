@@ -10,7 +10,7 @@
 (function () {
   if (typeof window === 'undefined' || window.PwaManager) return;
 
-  const PWA_VERSION = 'v4.40-pwa-enhance';
+  const PWA_VERSION = 'v4.55-no-auto-reload';
   const WAKELOCK_KEY = 'myth_pwa_wakelock';
   const RELOAD_GUARD_KEY = 'myth_pwa_sw_reloaded_at';
   const BOOT_AT = Date.now();
@@ -20,6 +20,7 @@
   let _waitingWorker = null;
   let _updateReady = false;
   let _applyingUpdate = false;
+  let _notifiedUpdateInGame = false;
   let _lastUpdateCheckAt = 0;
 
   let _deferredInstallPrompt = null;
@@ -224,11 +225,16 @@
   }
 
   function onReturnToTown() {
-    // 避開剛載入存檔的前 5 秒，避免 loadGame → 回村連續重載
+    // 🛡️ v4.55 絕不在遊戲中（含自動回村／死亡復活回村）自動 location.reload() 踢回「開始遊戲」畫面；
+    //    僅於系統日誌溫和提示一次，由玩家自行決定於下次重開或設定頁手動套用新版。
     if (!_updateReady || !_waitingWorker) return false;
     if ((Date.now() - BOOT_AT) < 5000) return false;
     if (!_isInTown()) return false;
-    return _applyWaitingUpdate('town');
+    if (!_notifiedUpdateInGame && typeof logSys === 'function') {
+      _notifiedUpdateInGame = true;
+      try { logSys('<span class="text-sky-300 font-bold">✨ 偵測到新版本已就緒：</span>不會自動重整中斷掛機，您可隨時重新整理或於「設定」手動套用最新版。'); } catch (e) {}
+    }
+    return false;
   }
 
   async function checkForUpdate(silent) {
