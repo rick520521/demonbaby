@@ -4,17 +4,23 @@
    1. HTML 與未帶 ?v= 的檔案：網路優先（逾時 4 秒退回快取），確保推版即拿到新清單、斷網不白屏
    2. 帶 ?v= 版本號的 JS / CSS / JSON：Cache-First 持久快取（命中 0ms 秒開）；
       ?v= 變更時只精準抓取新版並自動清理同路徑舊版快取，未改動的檔案跨版本完全免重抓
-   3. assets/** 與 public/assets/**：動態 Stale-While-Revalidate + 上限 600 筆自動淘汰
+   3. assets/** 與 public/assets/**：Cache-First 持久快取 + 上限 10,000 筆節流自動淘汰
    4. 絕不無預警 skipWaiting() 打斷戰鬥；由 pwa-manager.js 在回村／登入時安全觸發 SKIP_WAITING
    5. 絕不觸碰 localStorage 存檔，也不快取第三方統計腳本
    ========================================================================= */
-const SW_VERSION = 'v4.51-relic-stack-balance';
+const SW_VERSION = 'v4.52-frame-pool-sw';
 const SHELL_CACHE = 'myth-lineage-shell-' + SW_VERSION;
 const VERSIONED_CODE_CACHE = 'myth-lineage-code-v1';
 const ASSET_CACHE = 'myth-lineage-assets-v1';
 const MAX_CODE_ENTRIES = 160;
-const MAX_ASSET_ENTRIES = 2000;
+const MAX_ASSET_ENTRIES = 10000;
+const ASSET_TRIM_BATCH = 80;
+const ASSET_TRIM_DEBOUNCE_MS = 3000;
 const NETWORK_TIMEOUT_MS = 4000;
+
+let _assetPutSinceTrim = 0;
+let _assetTrimRunning = false;
+let _assetTrimTimer = null;
 
 const CORE_SHELL_URLS = [
   './',
@@ -105,10 +111,51 @@ async function trimCache(cacheName, maxEntries) {
     const keys = await cache.keys();
     if (keys.length <= maxEntries) return;
     const removeCount = keys.length - maxEntries;
-    for (let i = 0; i < removeCount; i++) {
-      await cache.delete(keys[i]);
+    const CHUNK = 32;
+    for (let i = 0; i < removeCount; i += CHUNK) {
+      const end = Math.min(i + CHUNK, removeCount);
+      const batch = [];
+      for (let j = i; j < end; j++) batch.push(cache.delete(keys[j]));
+      await Promise.all(batch);
     }
   } catch (e) {}
+}
+
+function scheduleAssetTrim(event) {
+  _assetPutSinceTrim++;
+  const runTrim = async () => {
+    if (_assetTrimRunning) return;
+    _assetTrimRunning = true;
+    _assetPutSinceTrim = 0;
+    if (_assetTrimTimer) {
+      clearTimeout(_assetTrimTimer);
+      _assetTrimTimer = null;
+    }
+    try {
+      await trimCache(ASSET_CACHE, MAX_ASSET_ENTRIES);
+    } finally {
+      _assetTrimRunning = false;
+      if (_assetPutSinceTrim >= ASSET_TRIM_BATCH) {
+        runTrim();
+      } else if (_assetPutSinceTrim > 0 && !_assetTrimTimer) {
+        _assetTrimTimer = setTimeout(() => {
+          _assetTrimTimer = null;
+          runTrim();
+        }, ASSET_TRIM_DEBOUNCE_MS);
+      }
+    }
+  };
+  if (_assetPutSinceTrim >= ASSET_TRIM_BATCH) {
+    const p = runTrim();
+    if (event && typeof event.waitUntil === 'function') event.waitUntil(p);
+    return;
+  }
+  if (!_assetTrimTimer) {
+    _assetTrimTimer = setTimeout(() => {
+      _assetTrimTimer = null;
+      runTrim();
+    }, ASSET_TRIM_DEBOUNCE_MS);
+  }
 }
 
 async function cleanupOldVersions(cache, currentUrl) {
@@ -192,7 +239,8 @@ async function handleNetworkFirst(request, pathname) {
 }
 
 // 🖼️ 靜態怪物／特效／圖示圖檔採 Cache-First（命中即 0ms 回傳、不發多餘背景重連請求，
-//    獨立存於 Cache Storage，完全不佔用 localStorage 5MB 角色存檔空間；上限 2000 張約 12~20MB）。
+//    獨立存於 Cache Storage，完全不佔用 localStorage 5MB 角色存檔空間；上限 10,000 張＋節流淘汰，
+//    避免首次進圖大量抓圖時每張都全表掃描 cache.keys() 造成卡頓）。
 async function handleAssetCacheFirst(request, event) {
   const cache = await caches.open(ASSET_CACHE);
   const cached = await cache.match(request, { ignoreSearch: true });
@@ -203,7 +251,7 @@ async function handleAssetCacheFirst(request, event) {
     if (res && res.ok && res.type === 'basic') {
       const copy = res.clone();
       const saveTask = cache.put(request, copy)
-        .then(() => trimCache(ASSET_CACHE, MAX_ASSET_ENTRIES))
+        .then(() => scheduleAssetTrim(event))
         .catch(() => {});
       if (event && typeof event.waitUntil === 'function') event.waitUntil(saveTask);
     }

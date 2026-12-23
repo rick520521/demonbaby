@@ -311,7 +311,17 @@ function vfxPreloadMapSprites(mapId) {
             if (!m || !m.n || seen.has(m.n)) continue;
             seen.add(m.n);
             let dir = (typeof _animDir === 'function') ? _animDir(m.n) : m.n;
-            let u = 'assets/anim/' + encodeURIComponent(dir) + '/idle_0.png';
+            let is8 = (typeof MOB_ANIM_8DIR !== 'undefined' && MOB_ANIM_8DIR.has(m.n));
+            let base = 'assets/anim/' + encodeURIComponent(dir) + (is8 ? '/d6/' : '/');
+            let u = base + 'idle_0.png';
+            if (typeof ANIM_MANIFEST !== 'undefined' && ANIM_MANIFEST && typeof _manifestCount === 'function') {
+                let c = _manifestCount(u);
+                if (!(c > 0)) {
+                    let alt = base + '0.png';
+                    if (_manifestCount(alt) > 0) u = alt;
+                    else continue;
+                }
+            }
             if (!_vfxImgLru.has(u)) urls.push(u);
         }
         if (!urls.length) return;
@@ -2509,10 +2519,140 @@ function _manifestCount(url0) {
     let n = ent[parts.slice(3).join('/')];                                    // 前綴（八方向含 "d6/" 前置）
     return (typeof n === 'number') ? n : 0;                                   // 資料夾在表內但無此前綴＝確定 0 幀
 }
-function _probeFramesWin(urlFor, maxF, minF, done) {
-    // 🚀 v3.4.40 快路徑：幀數已知→直接平行載精確張數（零 404·零探測往返·離線同樣受益）。
+// 🚀 v4.52 全域動畫圖幀併發池（上限 16 張同時在途＋高／低兩級優先權＋同 URL 去重）
+//    避免首次進戰鬥透過 ANIM_MANIFEST 快路徑瞬間齊發 250~500 條 PNG 請求塞爆瀏覽器解碼器與 SW；
+//    本體待機／登場／攻擊／行走（priority=1）優先載入，影子／武器／受擊／技能／死亡（priority=0）接續補齊。
+//    回滾開關：window.__framePoolOff = true 可即時退回無上限直發模式。
+const _FRAME_POOL_MAX = 16;
+let _framePoolActive = 0;
+let _frameQueueHigh = [], _frameQueueHighHead = 0;
+let _frameQueueNorm = [], _frameQueueNormHead = 0;
+const _framePoolInflight = new Map();
+const _framePoolStats = {
+    limit: _FRAME_POOL_MAX,
+    active: 0,
+    maxInFlight: 0,
+    queuedHigh: 0,
+    queuedNormal: 0,
+    totalRequested: 0,
+    dedupHits: 0
+};
+if (typeof window !== 'undefined') window._framePoolStats = _framePoolStats;
+
+function _inferFramePriority(url0) {
+    if (!url0) return 0;
+    let p = String(url0);
+    let slash = p.lastIndexOf('/');
+    let file = slash >= 0 ? p.slice(slash + 1) : p;
+    if (/(?:_s_|_w_|_w2_|skill|hurt|death|effect)/i.test(file)) return 0;
+    if (/^(?:0\.png|(?:[a-z0-9]+_)?(?:idle|spawn|attack|walk)_0\.png)$/i.test(file)) return 1;
+    return 0;
+}
+
+function _syncFramePoolStats() {
+    _framePoolStats.active = _framePoolActive;
+    _framePoolStats.queuedHigh = _frameQueueHigh.length - _frameQueueHighHead;
+    _framePoolStats.queuedNormal = _frameQueueNorm.length - _frameQueueNormHead;
+    if (_framePoolActive > _framePoolStats.maxInFlight) _framePoolStats.maxInFlight = _framePoolActive;
+}
+
+function _popFrameTask() {
+    if (_frameQueueHighHead < _frameQueueHigh.length) {
+        let t = _frameQueueHigh[_frameQueueHighHead++];
+        if (_frameQueueHighHead > 64 && _frameQueueHighHead * 2 >= _frameQueueHigh.length) {
+            _frameQueueHigh = _frameQueueHigh.slice(_frameQueueHighHead);
+            _frameQueueHighHead = 0;
+        }
+        return t;
+    }
+    if (_frameQueueNormHead < _frameQueueNorm.length) {
+        let t = _frameQueueNorm[_frameQueueNormHead++];
+        if (_frameQueueNormHead > 64 && _frameQueueNormHead * 2 >= _frameQueueNorm.length) {
+            _frameQueueNorm = _frameQueueNorm.slice(_frameQueueNormHead);
+            _frameQueueNormHead = 0;
+        }
+        return t;
+    }
+    return null;
+}
+
+function _startFrameTask(entry) {
+    _framePoolActive++;
+    _syncFramePoolStats();
+    let im = new Image();
+    im.decoding = 'async';
+    let settled = false;
+    let finish = (ok) => {
+        if (settled) return;
+        settled = true;
+        _framePoolInflight.delete(entry.url);
+        _framePoolActive = Math.max(0, _framePoolActive - 1);
+        if (ok) _vfxPreDecode(im);
+        let ls = entry.listeners;
+        entry.listeners = [];
+        for (let i = 0; i < ls.length; i++) {
+            try {
+                if (ok) { if (ls[i].onLoad) ls[i].onLoad(im); }
+                else { if (ls[i].onError) ls[i].onError(im); }
+            } catch (e) {}
+        }
+        _drainFramePool();
+    };
+    im.onload = () => finish(true);
+    im.onerror = () => finish(false);
+    im.src = entry.url;
+}
+
+function _drainFramePool() {
+    while (_framePoolActive < _FRAME_POOL_MAX) {
+        let next = _popFrameTask();
+        if (!next) break;
+        if (next.started) continue;
+        next.started = true;
+        _startFrameTask(next);
+    }
+    _syncFramePoolStats();
+}
+
+function _enqueueFrameImg(url, priority, onLoad, onError) {
+    _framePoolStats.totalRequested++;
+    if (typeof window !== 'undefined' && window.__framePoolOff) {
+        let im = new Image();
+        im.decoding = 'async';
+        im.onload = () => { _vfxPreDecode(im); if (onLoad) onLoad(im); };
+        im.onerror = () => { if (onError) onError(im); };
+        im.src = url;
+        return;
+    }
+    let existing = _framePoolInflight.get(url);
+    if (existing) {
+        _framePoolStats.dedupHits++;
+        existing.listeners.push({ onLoad, onError });
+        if (priority >= 1 && !existing.started && !existing.promoted) {
+            existing.promoted = true;
+            _frameQueueHigh.push(existing);
+            _syncFramePoolStats();
+        }
+        return;
+    }
+    let entry = { url, started: false, promoted: priority >= 1, listeners: [{ onLoad, onError }] };
+    _framePoolInflight.set(url, entry);
+    if (_framePoolActive < _FRAME_POOL_MAX) {
+        entry.started = true;
+        _startFrameTask(entry);
+    } else {
+        if (priority >= 1) _frameQueueHigh.push(entry);
+        else _frameQueueNorm.push(entry);
+        _syncFramePoolStats();
+    }
+}
+
+function _probeFramesWin(urlFor, maxF, minF, done, priority) {
+    // 🚀 v3.4.40 快路徑 + v4.52 全域併發限流：幀數已知→透過併發池（上限 16 張）依優先權載入精確張數（零 404）。
     //    仍逐幀檢查載入結果並只取「從 0 起的連續段」→ manifest 過期(少載/多載)也不會壞，語意與探測完全一致。
-    let known = _manifestCount(urlFor(0));
+    let url0 = urlFor(0);
+    let prio = (typeof priority === 'number') ? priority : _inferFramePriority(url0);
+    let known = _manifestCount(url0);
     if (known !== null) {
         if (known === 0) { done(null, 0); return; }                           // 確定沒有此序列→零請求
         let got = [], left = known;
@@ -2523,10 +2663,13 @@ function _probeFramesWin(urlFor, maxF, minF, done) {
             done(n >= (minF || 2) ? got.slice(0, n) : null, n);
         };
         for (let i = 0; i < known; i++) {
-            let im = new Image();
-            im.onload = () => { _vfxPreDecode(im); got[i] = im; step(); };
-            im.onerror = () => { got[i] = false; step(); };                   // manifest 過期→該幀當缺號·截斷至連續段
-            im.src = urlFor(i);
+            let idx = i;
+            _enqueueFrameImg(
+                urlFor(idx),
+                prio,
+                (im) => { got[idx] = im; step(); },
+                () => { got[idx] = false; step(); }                           // manifest 過期→該幀當缺號·截斷至連續段
+            );
         }
         return;
     }
@@ -2546,10 +2689,12 @@ function _probeFramesWin(urlFor, maxF, minF, done) {
     function pump() {
         while (!finished && inFlight < WIN && next < stopAt) {
             let i = next++; inFlight++;
-            let im = new Image();
-            im.onload = () => { _vfxPreDecode(im); inFlight--; results[i] = im; settle(); };
-            im.onerror = () => { inFlight--; results[i] = false; if (i < stopAt) stopAt = i; settle(); };
-            im.src = urlFor(i);
+            _enqueueFrameImg(
+                urlFor(i),
+                prio,
+                (im) => { inFlight--; results[i] = im; settle(); },
+                () => { inFlight--; results[i] = false; if (i < stopAt) stopAt = i; settle(); }
+            );
         }
     }
     pump();
