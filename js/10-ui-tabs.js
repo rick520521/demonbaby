@@ -558,6 +558,16 @@ function invClearSearch() {
     if (clr) clr.classList.add('hidden');
     renderTabs(true);
 }
+// ⌨️ v4.47 修正 IME 組字：HTML 無 inline oncompositionstart/end 屬性，改於 document 委派一次以確保注音／倉頡組字不中斷
+if (typeof document !== 'undefined' && document.addEventListener && !document._invSearchImeBound) {
+    document.addEventListener('compositionstart', function (e) {
+        if (e.target && e.target.id === 'inv-search-input') invSearchCompStart();
+    });
+    document.addEventListener('compositionend', function (e) {
+        if (e.target && e.target.id === 'inv-search-input') invSearchCompEnd(e.target.value);
+    });
+    document._invSearchImeBound = true;
+}
 
 function matchInvEquipFilter(type, item, d) {
     let cat = type === 'wpn' ? _invWpnCat : _invArmCat;
@@ -570,29 +580,56 @@ function matchInvEquipFilter(type, item, d) {
 
 function renderTabs(force) {
     if (typeof _deferItemTransactionEffect === 'function' && _deferItemTransactionEffect(renderTabs, arguments)) return;
-    if(state.ff || (typeof catchupActive === 'function' && catchupActive())) return; // 補跑全部完成前不刷新畫面
-    // 🚀 使用者正按住分頁面板(點擊中)：延後非強制重建到放開後，避免按鈕被重繪掉而點擊失效
-    if(!force && (_tabPointerDown || _tabWheelActive)) { _tabRebuildPending = true; return; }
+    if(state.ff || (typeof catchupActive === 'function' && catchupActive()) || (typeof isAfkDimmed === 'function' && isAfkDimmed())) return; // 補跑／黑屏省電期間不刷新畫面
+    // 🚀 使用者正按住分頁面板(點擊中)或正在輸入法組字中：延後非強制重建，避免按鈕失效或中斷組字
+    if(!force && (_tabPointerDown || _tabWheelActive || _invSearchComposing)) { _tabRebuildPending = true; return; }
     // 🚀 戰鬥 tick 內的高頻變動(扣箭/耗肉)：合併成一次重建(節流 250ms)，降低狩獵卡頓；使用者操作(非 tick)維持即時回饋
     if(!force && state.inTick) { if(!_tabThrottleTimer) _tabThrottleTimer = setTimeout(function(){ _tabThrottleTimer = null; renderTabs(); }, TAB_REBUILD_THROTTLE_MS); return; }
     if(_tabThrottleTimer) { clearTimeout(_tabThrottleTimer); _tabThrottleTimer = null; }
-    // ===== 內容簽章：背包/裝備/技能等實際內容沒變時直接跳過重建 =====
-    // 避免戰鬥中(掉寶、射箭扣箭、夥伴耗肉等)頻繁重繪，導致游標所在欄位閃動、捲動跳回頂端、以及 mousedown/mouseup 落在不同元素造成點擊失效。
-    let _sig = (function(){
-        let inv = player.inv.map(i => itemSig(i) + '.' + (i.cnt||1) + '.' + (i.lock?1:0) + '.' + (i.junk?1:0)).join(';');   // 🔧 架構#3：改用統一簽章（修正先前祝福/詛咒同被壓成 1 的重繪遺漏）
-        let eq = Object.keys(player.eq).map(k => { let e = player.eq[k]; return e ? `${k}:${itemSig(e)}.${e.cnt||0}` : k+':'; }).join(',');   // 🔧 補上先前缺漏的 attr / anc
-        let dd = player.d;
-        // 🩹 v3.5.87 簽章補實際繪出的衍生值·防 buff 到期顯示卡舊：裝備分頁標頭的負重(weightPct/loadTier)與經典技能視窗的魔法傷害/MR(magicDmg/mr)
-        //    —— 五維總和不變時（如負重強化 buff、龍族覺醒 mr×1.15 到期）這些畫面值仍會變，須納入簽章才會觸發重繪
-        return `${inv}#${eq}#${(player.skills||[]).join(',')}#${(player.grantedSkills||[]).join(',')}#${player.cls}#${player.lv}#${player.elfEle||''}#${player.mastery||''}#${dd.str+dd.dex+dd.con+dd.int+dd.wis}#${dd.weightPct||0}.${dd.loadTier||0}.${Math.round(dd.magicDmg||0)}.${Math.round(dd.mr||0)}#${_invItemCat}#${_invWpnCat}.${_invWpnQual}#${_invArmCat}.${_invArmQual}#${_invSearchTerm}`;
-    })();
-    if(!force && _sig === renderTabs._sig) return;
-    renderTabs._sig = _sig;
-    // 真的要重建時，先記住各分頁的捲動位置，重建後還原（避免跳回頂端）
+    // ===== 分頁子簽章（v4.47）：各分頁獨立比對，只重建有變動的分頁（window.__uiDiffOff=true 可一鍵回退整包重建） =====
+    let _dd = player.d || {};
+    let _statSum = (_dd.str||0)+(_dd.dex||0)+(_dd.con||0)+(_dd.int||0)+(_dd.wis||0);
+    let _skSig = (player.skills||[]).join(',');
+    let _eqSig = Object.keys(player.eq).map(k => { let e = player.eq[k]; return e ? `${k}:${itemSig(e)}.${e.cnt||0}` : k+':'; }).join(',');
+    let _wpnParts = [], _armParts = [], _itemParts = [];
+    for (let _ii = 0; _ii < player.inv.length; _ii++) {
+        let _it = player.inv[_ii];
+        if (!_it || !DB.items[_it.id]) continue;
+        let _t = DB.items[_it.id].type;
+        let _s = itemSig(_it) + '.' + (_it.cnt||1) + '.' + (_it.lock?1:0) + '.' + (_it.junk?1:0);
+        if (_t === 'wpn') _wpnParts.push(_s);
+        else if (_t === 'arm' || _t === 'acc') _armParts.push(_s);
+        else _itemParts.push(_s);
+    }
+    let _qeWpnSig = (typeof quickEnh !== 'undefined' && quickEnh.wpn) ? (quickEnh.wpn.active ? '1:' + Object.keys(quickEnh.wpn.sel||{}).join(',') : '0') : '0';
+    let _qeArmSig = (typeof quickEnh !== 'undefined' && quickEnh.arm) ? (quickEnh.arm.active ? '1:' + Object.keys(quickEnh.arm.sel||{}).join(',') : '0') : '0';
+    let _qjWpnSig = (typeof quickJunk !== 'undefined' && quickJunk.wpn) ? (quickJunk.wpn.active ? '1:' + Object.keys(quickJunk.wpn.sel||{}).join(',') : '0') : '0';
+    let _qjArmSig = (typeof quickJunk !== 'undefined' && quickJunk.arm) ? (quickJunk.arm.active ? '1:' + Object.keys(quickJunk.arm.sel||{}).join(',') : '0') : '0';
+    let _qjItmSig = (typeof quickJunk !== 'undefined' && quickJunk.item) ? (quickJunk.item.active ? '1:' + Object.keys(quickJunk.item.sel||{}).join(',') : '0') : '0';
+    let _sub = {
+        equip: `${_eqSig}#${player.cls}#${player.lv}#${player.classicMode?1:0}#${(player.skills||[]).includes('sk_warrior_dualaxe')?1:0}#${_dd.weightPct||0}.${_dd.loadTier||0}`,
+        wpn:   `${_wpnParts.join(';')}#${player.cls}#${player.lv}#${_skSig}#${_statSum}#${_invWpnCat}.${_invWpnQual}#${_invSearchTerm}#${_qeWpnSig}#${_qjWpnSig}`,
+        arm:   `${_armParts.join(';')}#${player.cls}#${player.lv}#${_skSig}#${_statSum}#${_invArmCat}.${_invArmQual}#${_invSearchTerm}#${_qeArmSig}#${_qjArmSig}`,
+        item:  `${_itemParts.join(';')}#${player.cls}#${player.lv}#${_skSig}#${_invItemCat}#${_invSearchTerm}#${_qjItmSig}`,
+        skill: `${_skSig}#${(player.grantedSkills||[]).join(',')}#${player.cls}#${player.lv}#${player.elfEle||''}#${player.mastery||''}#${Math.round(_dd.magicDmg||0)}.${Math.round(_dd.mr||0)}`
+    };
+    let _prevSub = renderTabs._subSig;
+    let _fullRebuild = !!(force || window.__uiDiffOff || !_prevSub);
+    let _dirtyEquip = _fullRebuild || _sub.equip !== _prevSub.equip;
+    let _dirtyWpn   = _fullRebuild || _sub.wpn   !== _prevSub.wpn;
+    let _dirtyArm   = _fullRebuild || _sub.arm   !== _prevSub.arm;
+    let _dirtyItem  = _fullRebuild || _sub.item  !== _prevSub.item;
+    let _dirtySkill = _fullRebuild || _sub.skill !== _prevSub.skill;
+    if (!_dirtyEquip && !_dirtyWpn && !_dirtyArm && !_dirtyItem && !_dirtySkill) return;
+    renderTabs._subSig = _sub;
+    // 真的要重建時，只記錄將被重建分頁的捲動位置，重建後還原（未變動分頁完全不動 DOM 與捲動）
     let _scroll = {};
-    ['tab-items','tab-weapons','tab-armors','tab-equip','tab-skill'].forEach(id => { let el = document.getElementById(id); if(el) { let sc=el.querySelector('.classic-inventory-viewport,.classic-skill-grid-scroll'); _scroll[id] = sc ? sc.scrollTop : el.scrollTop; } });   // 🎨 v3.0.40 1.8皮膚：捲動位置存在內層 viewport（技能頁為 .classic-skill-grid-scroll）
+    let _dirtyMap = { 'tab-equip': _dirtyEquip, 'tab-weapons': _dirtyWpn, 'tab-armors': _dirtyArm, 'tab-items': _dirtyItem, 'tab-skill': _dirtySkill };
+    ['tab-items','tab-weapons','tab-armors','tab-equip','tab-skill'].forEach(id => { if(!_dirtyMap[id]) return; let el = document.getElementById(id); if(el) { let sc=el.querySelector('.classic-inventory-viewport,.classic-skill-grid-scroll'); _scroll[id] = sc ? sc.scrollTop : el.scrollTop; } });   // 🎨 v3.0.40 1.8皮膚：捲動位置存在內層 viewport（技能頁為 .classic-skill-grid-scroll）
 
-    let eDiv = document.getElementById('tab-equip'); eDiv.innerHTML = '';
+    let eDiv = document.getElementById('tab-equip');
+    if (_dirtyEquip) {
+    eDiv.innerHTML = '';
     { let _wd = player.d || {}; let _t = _wd.loadTier || 0; let _hdr = document.createElement('div'); _hdr.className = 'classic-list-toolbar text-center py-0.5 rounded bg-slate-900/60 border border-slate-700 text-sm font-bold leading-tight' + (_t >= 1 ? ' cursor-help' : ''); let _hint = _t === 1 ? '負重50%～81%（可正常施法與自然恢復）' : (_t === 2 ? '負重82%～99%：攻擊速度 -10%（可正常施法與恢復）' : (_t >= 3 ? '負重100%+：攻擊速度 -20%（可正常施法與恢復）' : '')); if (_hint) _hdr.title = _hint; let _warnTxt = _t === 2 ? ' ⚠️過重(攻速-10%)' : (_t >= 3 ? ' ⚠️超重(攻速-20%)' : ''); _hdr.innerHTML = `<span class="${getLoadColor(_t)}">負重 ${_wd.weightPct||0}%${_warnTxt}</span>`; eDiv.appendChild(_hdr); }
     const _baseSlots = [{k:'wpn',n:'武器'}, ...((player.cls === 'warrior' && (player.skills.includes('sk_warrior_dualaxe') || player.eq.offwpn)) ? [{k:'offwpn',n:'副手武器'}] : []), {k:'shield',n:'副手'},{k:'helm',n:'頭盔'},{k:'armor',n:'盔甲'},{k:'shin',n:'脛甲'},{k:'tshirt',n:'T恤'},{k:'cloak',n:'斗篷'},{k:'gloves',n:'手套'},{k:'boots',n:'長靴'},{k:'amulet',n:'項鍊'},{k:'ear1',n:'耳環'},{k:'ear2',n:'耳環'},{k:'ring1',n:'戒指'},{k:'ring2',n:'戒指'},{k:'ring3',n:'戒指'},{k:'ring4',n:'戒指'},{k:'belt',n:'腰帶'},{k:'eye',n:'魔眼'},{k:'totem',n:'圖騰'},{k:'doll',n:'魔法娃娃'},{k:'arrow',n:'箭矢'}];   // 🦴 v3.3.21 移除已停用的 {k:'pet'} 空格；🐉👁️🌑 v3.9.5 補魔眼與闇龍圖騰欄（合計 22~23 格 <= 24，第一頁不溢頁）
     const _remSlots = (!player.classicMode && typeof SHERINE_REMAINS !== 'undefined') ? SHERINE_REMAINS.map(r => ({ k: r.id, n: '遺骸' + r.n })) : [];   // 🦴 v3.1.68 席琳遺骸 8 格（經典模式 v5.3 隱藏）·⚠️ 同一組 8 格也顯示在 js/19 嵌入式裝備面板的第 2 頁（PAGE_SLOTS[1]）
@@ -700,25 +737,22 @@ function renderTabs(force) {
         }
         eDiv.appendChild(el);
     });
+    } // end _dirtyEquip
     
-    // 👇 清空新的三個面板
-    let wDiv = document.getElementById('tab-weapons'); wDiv.innerHTML = '';
-    let aDiv = document.getElementById('tab-armors'); aDiv.innerHTML = '';
-    let iDiv = document.getElementById('tab-items'); iDiv.innerHTML = '';
+    // 👇 僅清空有變動的背包分頁
+    let wDiv = document.getElementById('tab-weapons');
+    let aDiv = document.getElementById('tab-armors');
+    let iDiv = document.getElementById('tab-items');
+    if (_dirtyWpn) { wDiv.innerHTML = ''; wDiv.appendChild(buildQuickHeader('wpn')); _invWpnCounts = { all: 0, blade: 0, blunt: 0, bow: 0, claw: 0, staff: 0, usable: 0 }; _invWpnQualCounts = { all: 0, mythic: 0, legend: 0, hero: 0, rare: 0, uncommon: 0, normal: 0 }; }
+    if (_dirtyArm) { aDiv.innerHTML = ''; aDiv.appendChild(buildQuickHeader('arm')); _invArmCounts = { all: 0, body: 0, guard: 0, acc: 0, special: 0, doll: 0, usable: 0 }; _invArmQualCounts = { all: 0, mythic: 0, legend: 0, hero: 0, rare: 0, uncommon: 0, normal: 0 }; }
+    if (_dirtyItem) { iDiv.innerHTML = ''; iDiv.appendChild(buildQuickHeader('item')); _invCatCounts = { all: 0, consume: 0, skill: 0, relic: 0, box: 0, card: 0, material: 0 }; }
 
-    // ⚡🗑️ 快速操作頭部：武器/防具分頁＝[快速強化][快速廢品]；道具分頁＝[快速廢品]
-    wDiv.appendChild(buildQuickHeader('wpn'));
-    aDiv.appendChild(buildQuickHeader('arm'));
-    iDiv.appendChild(buildQuickHeader('item'));
-    _invCatCounts = { all: 0, consume: 0, skill: 0, relic: 0, box: 0, card: 0, material: 0 };
-    _invWpnCounts = { all: 0, blade: 0, blunt: 0, bow: 0, claw: 0, staff: 0, usable: 0 };
-    _invArmCounts = { all: 0, body: 0, guard: 0, acc: 0, special: 0, doll: 0, usable: 0 };
-    _invWpnQualCounts = { all: 0, mythic: 0, legend: 0, hero: 0, rare: 0, uncommon: 0, normal: 0 };
-    _invArmQualCounts = { all: 0, mythic: 0, legend: 0, hero: 0, rare: 0, uncommon: 0, normal: 0 };
-
-player.inv.forEach(i => {
+if (_dirtyWpn || _dirtyArm || _dirtyItem) player.inv.forEach(i => {
     if(!DB.items[i.id]) return;
     let d = DB.items[i.id];
+    if (d.type === 'wpn' && !_dirtyWpn) return;
+    if ((d.type === 'arm' || d.type === 'acc') && !_dirtyArm) return;
+    if (d.type !== 'wpn' && d.type !== 'arm' && d.type !== 'acc' && !_dirtyItem) return;
 
     // ===== 視覺狀態判定 =====
     let statusTag = '';
@@ -866,17 +900,21 @@ player.inv.forEach(i => {
         if ((_invItemCat === 'all' || _cat === _invItemCat) && _invMatchSearch(i, d)) iDiv.appendChild(el);
     }
 });
-    // 🎨 v3.0.40 1.8 物品介面：保留原清單事件與功能，只把內容搬入八格皮膚的可捲動區。
-    [eDiv,wDiv,aDiv,iDiv].forEach(decorateClassicInventoryTab);
+    // 🎨 v3.0.40 1.8 物品介面：僅對有重建的分頁搬入八格皮膚的可捲動區。
+    if (_dirtyEquip) decorateClassicInventoryTab(eDiv);
+    if (_dirtyWpn) decorateClassicInventoryTab(wDiv);
+    if (_dirtyArm) decorateClassicInventoryTab(aDiv);
+    if (_dirtyItem) decorateClassicInventoryTab(iDiv);
 
     // 🎨 技能欄使用新版 4×6 皮膚（技能欄位.png·tier strip 導覽·底部 S.power=魔法傷害/M.resist=MR）。
-    //    取代原「依學習來源分組 ICON」排版；仍走 data-tip-skill tooltip、manualCast、updateSummonLock。
-    let sDiv = document.getElementById('tab-skill');
-    renderClassicSkillBook(sDiv);
-    // 還原各分頁捲動位置
-    ['tab-items','tab-weapons','tab-armors','tab-equip','tab-skill'].forEach(id => { let el = document.getElementById(id); if(el && _scroll[id] != null) { let sc=el.querySelector('.classic-inventory-viewport,.classic-skill-grid-scroll'); if(sc)sc.scrollTop=_scroll[id]; else el.scrollTop=_scroll[id]; } });   // 🎨 v3.0.40 1.8皮膚：捲動位置還原到內層 viewport（技能頁為 .classic-skill-grid-scroll）
-    updateSummonLock();
-    if (typeof refreshEquipmentWindow === 'function') refreshEquipmentWindow();
+    if (_dirtySkill) {
+        let sDiv = document.getElementById('tab-skill');
+        renderClassicSkillBook(sDiv);
+    }
+    // 還原已重建分頁的捲動位置
+    ['tab-items','tab-weapons','tab-armors','tab-equip','tab-skill'].forEach(id => { if(!_dirtyMap[id]) return; let el = document.getElementById(id); if(el && _scroll[id] != null) { let sc=el.querySelector('.classic-inventory-viewport,.classic-skill-grid-scroll'); if(sc)sc.scrollTop=_scroll[id]; else el.scrollTop=_scroll[id]; } });   // 🎨 v3.0.40 1.8皮膚：捲動位置還原到內層 viewport（技能頁為 .classic-skill-grid-scroll）
+    if (_dirtySkill || _dirtyEquip) updateSummonLock();
+    if ((_dirtyEquip || _dirtyWpn || _dirtyArm || force) && typeof refreshEquipmentWindow === 'function') refreshEquipmentWindow();
 }
 
 // 🎨 v3.0.40 1.8 風格道具欄皮膚（移植自參考版）：把分頁內容搬進「八格框底圖」的可捲動 viewport，

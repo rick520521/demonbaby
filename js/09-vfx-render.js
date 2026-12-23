@@ -254,7 +254,8 @@ const SPELL_FX = {
     '隱身破壞者':     { dir: 'lr_隱身破壞者',   prefix: 'lr', n: 24, fps: 17, blend: 'screen', h: 1.75, ax: 0.411, ay: 0.88 },
     '拘束移動':       { dir: 'lr_拘束移動',     prefix: 'lr', n: 13, fps: 16, blend: 'screen', h: 1.45, ax: 0.288, ay: 0.80 },
 };
-let _spellFxCache = {};    // dir/prefix → [Image]（預載·避免首播閃爍）
+const _SPELL_FX_CACHE_MAX = 40;
+const _spellFxCache = new Map();    // dir/prefix → [Image]（LRU 上限 40 組·避免長期多技能掛機無限成長）
 let _spellFxActive = {};   // fxKey(技能名|目標uid|施法者) → cleanup：同目標同特效同時只保留一個
 // 📱 v4.45 手機／省電模式效能偵測：不改任何戰鬥數值與攻速，僅在手機或省電模式下壓低同屏特效疊加與高耗能濾鏡。
 function _isMobPerfMode() {
@@ -332,13 +333,22 @@ function _vfxPreDecode(im) {
 }
 function _preloadFxFrames(dir, prefix, n) {
     let key = dir + '/' + prefix;
-    if (_spellFxCache[key]) return _spellFxCache[key];
+    let cached = _spellFxCache.get(key);
+    if (cached) {
+        _spellFxCache.delete(key);
+        _spellFxCache.set(key, cached);
+        return cached;
+    }
     let arr = [];
     for (let i = 0; i < n; i++) {
         let url = 'assets/fx/' + encodeURIComponent(dir) + '/' + prefix + '_' + i + '.png';
         arr.push(_vfxGetCachedImg(url));
     }
-    _spellFxCache[key] = arr;
+    if (_spellFxCache.size >= _SPELL_FX_CACHE_MAX) {
+        let oldest = _spellFxCache.keys().next().value;
+        if (oldest !== undefined) _spellFxCache.delete(oldest);
+    }
+    _spellFxCache.set(key, arr);
     return arr;
 }
 // 🎯 方向型投射物選向：天堂 spr 方向索引（順時針·1=N 2=NE 3=E 4=SE 5=S 6=SW 7=W 0=NW）。
@@ -378,7 +388,11 @@ function _preloadDeathFx(name, n) {
 // 🌙 v3.6.03 掛網記憶體：分頁隱藏(document.hidden)也視同靜音——背景分頁 CSS 動畫不推進(animationend 不觸發)、
 //    WAAPI onfinish 暫停、保險 setTimeout 被 Chrome 節流到每分鐘 1 次 → 特效元素「只進不出」越積越多。
 //    隱藏時本來就看不見，跳過生成對特效表現零影響；配合檔尾 visibilitychange→_vfxClearAll() 立即釋放已存在的。
-function _vfxMute() { return !!(window.__vfxOff || (typeof document !== 'undefined' && (document.hidden || (document.body && document.body.classList.contains('mob-ps-dimmed')))) || (typeof state !== 'undefined' && state.ff)); }
+function isAfkDimmed() { return !!(typeof document !== 'undefined' && document.body && document.body.classList.contains('mob-ps-dimmed')); }
+function isRenderSuppressed() { return !!(typeof state !== 'undefined' && state.ff) || (typeof document !== 'undefined' && document.hidden) || isAfkDimmed(); }
+window.isAfkDimmed = isAfkDimmed;
+window.isRenderSuppressed = isRenderSuppressed;
+function _vfxMute() { return !!(window.__vfxOff || (typeof document !== 'undefined' && (document.hidden || isAfkDimmed())) || (typeof state !== 'undefined' && state.ff)); }
 function playSpellFx(skn, mob, caster) {
     let cleanup = null;
     try {
@@ -995,14 +1009,14 @@ function _vfxQueueDmg(m) {
     let d = prev - m.curHp;
     m._vfxHp = m.curHp;
     let big = m._vfxBig; m._vfxBig = false;   // 'crit' | 'heavy' | undefined（只有爆擊/重擊才放大上色，不再用傷害量門檻）
-    if (d > 0 && m.curHp > 0 && !document.hidden) {   // 致命一擊交給 vfxKill 的粒子，這裡只顯示非致命傷害數字；🌙 v3.6.03 分頁隱藏不入佇列（_vfxHp 已於上方消化差值→回前景不會補噴巨量舊傷害）
+    if (d > 0 && m.curHp > 0 && !document.hidden && !isAfkDimmed()) {   // 致命一擊交給 vfxKill 的粒子，這裡只顯示非致命傷害數字；🌙 分頁隱藏／黑屏省電不入佇列（_vfxHp 已於上方消化差值→恢復畫面不會補噴舊傷害）
         let ele = (m.justHit && m.justHit !== true) ? m.justHit : 'normal';
         _vfxPending.push({ uid: m.uid, dmg: d, ele: ele, big: big });
     }
 }
 // innerHTML 重建後呼叫：此時格子已布局，可取螢幕座標生成飄字
 function _vfxFlush() {
-    if (document.hidden) { _vfxPending = []; return; }   // 🌙 v3.6.03 分頁隱藏：丟棄佇列不生成（看不見·且背景中移除管線停擺會堆積）
+    if (document.hidden || isAfkDimmed()) { _vfxPending = []; return; }   // 🌙 分頁隱藏／黑屏省電：丟棄佇列不生成
     if (window.__vfxOff && window.__vfxNumOff) { _vfxPending = []; return; }   // 🔢 v3.0.9 特效關但數字開→仍走 flush 顯示數字（粒子/impact 於下方另由 __vfxOff 個別關）
     if (!_vfxPending.length) return;
     let layer = _vfxLayer();
@@ -1033,7 +1047,7 @@ function _vfxFlush() {
 }
 // 未命中沒有 HP 差值，無法走 _vfxQueueDmg；直接依目標目前的畫面位置顯示淡灰提示。
 function vfxMiss(mob) {
-    if (window.__vfxNumOff || !mob || document.hidden || (typeof state !== 'undefined' && state.ff)) return;   // 🌙 v3.6.03 分頁隱藏不生成
+    if (window.__vfxNumOff || !mob || document.hidden || isAfkDimmed() || (typeof state !== 'undefined' && state.ff)) return;   // 🌙 分頁隱藏／黑屏省電不生成
     let ml = document.getElementById('mob-list');
     let slot = ml && ml.querySelector('.mob-target[data-uid="' + mob.uid + '"]');
     if (!slot) return;
@@ -1739,7 +1753,7 @@ if (typeof castSkill === 'function' && !castSkill._vfxWrapped) {
 }
 
 function _renderMobsImpl() {
-    if(state.ff) return; // 補跑期間不刷新畫面
+    if(state.ff || isAfkDimmed()) return; // 補跑／黑屏省電期間不刷新畫面
     _initMobListGuard();
     if(_mobPointerDown) { _mobRebuildPending = true; return; }   // 🚀 按住怪物卡期間延後重繪→點擊切換目標不被中斷
     let _slotHtmls = [], _slotMeta = [], _rageTransitions = [];   // 🚀 改差異更新：先各格產生 html 字串與局部更新鍵，同隻怪僅掉血／改狀態時就地更新不拆重蓋 DOM；狂暴只記錄「未啟用→啟用」轉場
@@ -1863,7 +1877,11 @@ function _renderMobsImpl() {
             let _statRow = !_showMobStatus ? '' : `${(m.bleeds && m.bleeds.length) ? `<span class="mob-stat-pill text-[11px] font-bold text-rose-200" title="出血層數">🩸×${m.bleeds.length}</span>` : ''}${(m._burstPoison && m._burstPoison.left > 0) ? `<span class="mob-stat-pill text-[11px] font-bold" style="color:#bef264;" title="猛爆劇毒：每秒100固定傷害（5秒）">💥毒</span>` : ''}${(m._bluntShow && state.ticks < m._bluntShow) ? `<span class="mob-stat-pill text-[11px] font-bold text-amber-300" title="鈍擊：攻擊延遲中">🔨鈍</span>` : ''}${(m.hardSkin > 0) ? ((m._hardSkinFloorPct > 0 || m.giltasPhase === 2) ? `<span class="mob-stat-pill text-[11px] font-bold text-slate-100" title="無限硬皮值：物理常駐硬皮減傷（不會被消磨歸零），需透過無視硬皮詞綴突破">🛡</span>` : `<span class="mob-stat-pill text-[11px] font-bold text-slate-100" title="硬皮值：額外物理減傷（魔法不減），可用鈍器/重擊消磨">🛡${m.hardSkin}</span>`) : ''}`;
 
             let _hpPct = Math.max(0, Math.min(100, Math.round((m.curHp / (m.hp || 1)) * 100)));
-            let _hpBar = !_showMobHp ? '' : `<div class="mob-hp-bar flex justify-center mb-1" style="height:6px;"><div style="width:50px;height:5px;background:#475569;border-radius:3px;overflow:hidden;"><div class="mob-hp-fill" style="height:100%;background:#ef4444;width:${_hpPct}%;"></div></div></div>`;
+            let _isHpBarMob = !!(m.boss || m._abyssElite || (Array.isArray(m._affixes) && m._affixes.length));
+            let _showThisHp = _showMobHp && _isHpBarMob;
+            let _hpBar = !_showMobHp ? '' : (_showThisHp
+                ? `<div class="mob-hp-bar flex justify-center mb-1" style="height:6px;"><div style="width:50px;height:5px;background:#475569;border-radius:3px;overflow:hidden;"><div class="mob-hp-fill" style="height:100%;background:#ef4444;width:${_hpPct}%;"></div></div></div>`
+                : `<div class="mob-hp-bar flex justify-center mb-1" style="height:6px;"></div>`);
             let _isBossUnit = BOSS_BIG_MAPS.includes(mapState.current) || m.boss;   // 🎲 頭目不散佈(維持置中大圖)
             let _yLift = (typeof MOB_YLIFT !== 'undefined' && MOB_YLIFT[m.n]) || 0;   // 🐉 v3.3.4 逐怪固定上移(法利昂等 spr 本體在畫布偏下→出現位置太低)
             let _scat = '';
@@ -1936,7 +1954,7 @@ function _renderMobsImpl() {
                      </div>`;
             _slotMeta[_k] = {
                 uid: String(m.uid),
-                shellKey: _shellHead + '\x01' + _shellMid + '\x01' + (_showMobHp ? '1' : '0'),
+                shellKey: _shellHead + '\x01' + _shellMid + '\x01' + (_showMobHp ? (_showThisHp ? '2' : '1') : '0'),
                 hpPct: _hpPct,
                 badgesHtml: _badgeTags,
                 statRowHtml: _statRow
@@ -3313,7 +3331,7 @@ function _allySpritesApply() {   // 8fps ticker 驅動
         }
     });
 }
-setInterval(() => { if (!document.hidden && !(typeof catchupActive === 'function' && catchupActive())) { try { _mobAnimApply(); } catch (e) {} try { _updateFreezeFx(); } catch (e) {} try { _updateMobSkillFx(); } catch (e) {} try { _allySpritesApply(); } catch (e) {} try { _playerMorphApply(); } catch (e) {} } }, Math.floor(1000 / MOB_ANIM_FPS));
+setInterval(() => { if (!document.hidden && !isAfkDimmed() && !(typeof catchupActive === 'function' && catchupActive())) { try { _mobAnimApply(); } catch (e) {} try { _updateFreezeFx(); } catch (e) {} try { _updateMobSkillFx(); } catch (e) {} try { _allySpritesApply(); } catch (e) {} try { _playerMorphApply(); } catch (e) {} } }, Math.floor(1000 / MOB_ANIM_FPS));
 
 // 🌙 v3.6.03 掛網記憶體釋放：切到背景的瞬間清空 #vfx-layer 全部特效元素＋冰凍/怪技能追蹤 dict。
 //    背景分頁的移除管線全數停擺（animationend 不觸發·WAAPI onfinish 暫停·setTimeout 節流至 1/分鐘），

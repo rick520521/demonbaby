@@ -996,7 +996,7 @@ function renderAuditDrops(el, force) {
         <div id="audit-drop-body" class="flex flex-col gap-2.5">${bodyParts.join('')}</div>
     </div>`;
 }
-setInterval(() => { try { renderAuditTab(); } catch(e) {} }, 2000);   // 開著統計分頁時每 2 秒刷新即時數字
+setInterval(() => { if ((typeof document !== 'undefined' && document.hidden) || (typeof isAfkDimmed === 'function' && isAfkDimmed())) return; try { renderAuditTab(); } catch(e) {} }, 2000);   // 開著統計分頁時每 2 秒刷新即時數字（背景／黑屏省電略過）
 // 🔧 架構#2：死亡兩段式清算 ——
 // killMob() 只負責「標記死亡＋發放獎勵/掉落」；原格清空與目標重鎖延後到 settleDeadMobs()（v2.7.47 起不再遞補壓實）。
 // tick 內的擊殺由 gameLoop 在 tick 結束後統一清算；手動操作（點技能/道具）觸發的擊殺立即清算。
@@ -1055,6 +1055,14 @@ function calcHardcoreGradedDropRate(itemId, baseRatePct, mob, rawWorldMult, reli
     let isBoss = !!(mob && mob.boss);
     // 🔒 100% 任務/必定掉落或 <=0.001% 極稀遺物原率不受向下縮放，僅限制過度疊乘上限
     if (pct >= 99.9) return Math.min(1, (pct * (relicX2 || 1)) / 100);
+    // 💎 v4.47 遺物石整體掉落率固定基準（0.5%）：不受向下硬核縮放，維持實際期望值與圖鑑顯示一致
+    let _dItem = (typeof DB !== 'undefined' && DB.items) ? DB.items[itemId] : null;
+    if (_dItem && _dItem.relicStone) {
+        let cfgR = _HARDCORE_DROP_TIER_CFG.hero;
+        let wMaxR = isBoss ? cfgR.bossWorldMax : cfgR.mobWorldMax;
+        let clampedWorldR = Math.min(wMaxR, Math.max(1, Number(rawWorldMult) || 1));
+        return Math.min(1, (pct * clampedWorldR * (relicX2 || 1)) / 100);
+    }
     let tier = getDropBalanceGrade(itemId, mob);
     let cfg = _HARDCORE_DROP_TIER_CFG[tier] || _HARDCORE_DROP_TIER_CFG.common;
     let effBase = (pct <= 0.001)

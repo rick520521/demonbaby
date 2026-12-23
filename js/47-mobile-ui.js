@@ -180,6 +180,14 @@
     if (document.body) document.body.classList.remove('mob-ps-dimmed');
     try { if (window.PwaManager && typeof window.PwaManager.setAfkDimActive === 'function') window.PwaManager.setAfkDimActive(false); } catch (e) {}
     _psTouch();
+    try {
+      if (typeof mapState !== 'undefined' && mapState && Array.isArray(mapState.mobs)) {
+        mapState.mobs.forEach(m => { if (m) m._vfxHp = m.curHp; });
+      }
+      if (typeof renderMobs === 'function') renderMobs();
+      if (typeof updateUI === 'function') updateUI();
+      if (typeof renderTabs === 'function') renderTabs();
+    } catch (e) {}
   }
 
   function _startAfkDimWatcher() {

@@ -398,7 +398,7 @@ function renderGuardPanel(force) {
         if (typeof renderSquadPanel === 'function') renderSquadPanel();
     } catch (e) {}
 }
-setInterval(() => { try { renderGuardPanel(); } catch (e) {} }, 500);
+setInterval(() => { if ((typeof document !== 'undefined' && document.hidden) || (typeof isAfkDimmed === 'function' && isAfkDimmed())) return; try { renderGuardPanel(); } catch (e) {} }, 500);
 
 // ---------- 招募視窗（三城堡 NPC 分派） ----------
 function renderCastleGuard(div, city) {

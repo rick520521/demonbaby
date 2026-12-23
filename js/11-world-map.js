@@ -3166,4 +3166,4 @@ function _townNpcAnimTick() {
         }
     }
 }
-setInterval(_townNpcAnimTick, 125);   // 8fps 站立循環
+setInterval(() => { if ((typeof document !== 'undefined' && document.hidden) || (typeof isAfkDimmed === 'function' && isAfkDimmed())) return; _townNpcAnimTick(); }, 125);   // 8fps 站立循環（背景／黑屏省電略過）

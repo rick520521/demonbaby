@@ -374,6 +374,22 @@ function _rsInferStoneTags(id, op, origDesc, origType) {
   }
 })();
 
+// 💎 v4.47 遺物石整體掉落率統一調整為 0.5%（僅套用於 RELIC_STONE_META 內之遺物石，不影響箭筒／寵物裝／寵物蛋／突破材料）
+const RELIC_STONE_UNIFIED_DROP_PCT = 0.5;
+(function _rsNormalizeRelicStoneDrops() {
+  if (typeof MOB_DROPS === 'undefined' || !MOB_DROPS) return;
+  for (const mobName in MOB_DROPS) {
+    let list = MOB_DROPS[mobName];
+    if (!Array.isArray(list)) continue;
+    for (let i = 0; i < list.length; i++) {
+      let row = list[i];
+      if (Array.isArray(row) && row[0] && RELIC_STONE_META[row[0]]) {
+        row[1] = RELIC_STONE_UNIFIED_DROP_PCT;
+      }
+    }
+  }
+})();
+
 function _rsCloneStoneForSocket(st) {
   if (!st) return null;
   return {

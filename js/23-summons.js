@@ -812,7 +812,7 @@ function renderSummonPanel(force) {
         if (typeof renderSquadPanel === 'function') renderSquadPanel();
     } catch (e) {}
 }
-setInterval(() => { try { renderSummonPanel(); } catch (e) {} }, 500);
+setInterval(() => { if ((typeof document !== 'undefined' && document.hidden) || (typeof isAfkDimmed === 'function' && isAfkDimmed())) return; try { renderSummonPanel(); } catch (e) {} }, 500);
 
 // ---------- 五、召喚選單（有召喚控制戒指才可開）----------
 function openSummonSelect() {
