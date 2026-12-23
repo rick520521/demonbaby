@@ -423,6 +423,41 @@ function getInvItemCategory(id, d) {
         /傳送符|移動卷軸|覺醒藥水|飼料/.test(d.n || '')) return 'consume';
     return 'material';
 }
+const INV_RELIC_TIERS = [
+    { key: 'all', short: '全', title: '全部 T 階', color: '#e2e8f0' },
+    { key: '4',   short: 'T4', title: 'T4 傳說遺物石', color: '#c084fc' },
+    { key: '3',   short: 'T3', title: 'T3 稀有遺物石', color: '#60a5fa' },
+    { key: '2',   short: 'T2', title: 'T2 高級遺物石', color: '#4ade80' },
+    { key: '1',   short: 'T1', title: 'T1 一般遺物石', color: '#cbd5e1' }
+];
+const INV_RELIC_SLOTS = [
+    { key: 'all', short: '全', title: '全部部位', color: '#e2e8f0' },
+    { key: 'wpn', short: '武', title: '武器遺物石', color: '#fca5a5' },
+    { key: 'arm', short: '防', title: '防具遺物石', color: '#93c5fd' },
+    { key: 'acc', short: '飾', title: '飾品遺物石', color: '#fde047' }
+];
+let _invRelicTier = 'all', _invRelicSlot = 'all';
+function setInvRelicTier(t) {
+    if (!INV_RELIC_TIERS.some(x => x.key === t)) t = 'all';
+    if (_invRelicTier === t) return;
+    _invRelicTier = t;
+    renderTabs(true);
+}
+function setInvRelicSlot(s) {
+    if (!INV_RELIC_SLOTS.some(x => x.key === s)) s = 'all';
+    if (_invRelicSlot === s) return;
+    _invRelicSlot = s;
+    renderTabs(true);
+}
+function _matchInvRelicFilter(item, d) {
+    if (_invItemCat !== 'relic') return true;
+    if (_invRelicTier === 'all' && _invRelicSlot === 'all') return true;
+    if (!d || !d.relicStone || typeof RELIC_STONE_META === 'undefined' || !RELIC_STONE_META[item.id]) return false;
+    let meta = RELIC_STONE_META[item.id];
+    if (_invRelicTier !== 'all' && String(meta.tier || 1) !== _invRelicTier) return false;
+    if (_invRelicSlot !== 'all' && (meta.origType || '') !== _invRelicSlot) return false;
+    return true;
+}
 function setInvItemCategory(cat) {
     if (!INV_ITEM_CATEGORIES.some(c => c.key === cat)) cat = 'all';
     if (_invItemCat === cat) return;
@@ -610,7 +645,7 @@ function renderTabs(force) {
         equip: `${_eqSig}#${player.cls}#${player.lv}#${player.classicMode?1:0}#${(player.skills||[]).includes('sk_warrior_dualaxe')?1:0}#${_dd.weightPct||0}.${_dd.loadTier||0}`,
         wpn:   `${_wpnParts.join(';')}#${player.cls}#${player.lv}#${_skSig}#${_statSum}#${_invWpnCat}.${_invWpnQual}#${_invSearchTerm}#${_qeWpnSig}#${_qjWpnSig}`,
         arm:   `${_armParts.join(';')}#${player.cls}#${player.lv}#${_skSig}#${_statSum}#${_invArmCat}.${_invArmQual}#${_invSearchTerm}#${_qeArmSig}#${_qjArmSig}`,
-        item:  `${_itemParts.join(';')}#${player.cls}#${player.lv}#${_skSig}#${_invItemCat}#${_invSearchTerm}#${_qjItmSig}`,
+        item:  `${_itemParts.join(';')}#${player.cls}#${player.lv}#${_skSig}#${_invItemCat}.${_invRelicTier}.${_invRelicSlot}#${_invSearchTerm}#${_qjItmSig}`,
         skill: `${_skSig}#${(player.grantedSkills||[]).join(',')}#${player.cls}#${player.lv}#${player.elfEle||''}#${player.mastery||''}#${Math.round(_dd.magicDmg||0)}.${Math.round(_dd.mr||0)}`
     };
     let _prevSub = renderTabs._subSig;
@@ -836,8 +871,11 @@ if (_dirtyWpn || _dirtyArm || _dirtyItem) player.inv.forEach(i => {
         statusTag += (statusTag ? ' ' : '') + `<span class="text-[10px] tracking-tighter">${_dots}</span>`;
     }
     
+    let _invRelicStack = (d.relicStone && (i.cnt || 1) > 1)
+        ? `<span style="position:absolute;top:1px;right:2px;font-size:10px;line-height:1;font-weight:700;color:#fef08a;text-shadow:0 1px 2px #000,0 0 2px #000;pointer-events:none;z-index:3;">×${i.cnt > 999 ? '999+' : i.cnt}</span>`
+        : '';
     // 內容組合 (加入了 statusTag)
-    let _rowInner = `<div class="classic-item-main"><div class="classic-icon-box">${imgHtml}${_invCornerTier}${_invTopSlot}${_invCornerValue}</div><div class="classic-name-box"><span class="${getItemColor(i)} font-bold">${getItemFullName(i)}</span><span class="classic-item-flags">${statusTag}</span></div>${i.lock ? '<span class="classic-item-lock-badge" aria-hidden="true">🔒</span>' : ''}${(i.junk && !i.lock) ? '<span class="classic-item-junk-label">廢品</span>' : ''}</div>`;   // 方格狀態：上鎖右上角；廢品灰階＋底部紅字
+    let _rowInner = `<div class="classic-item-main"><div class="classic-icon-box">${imgHtml}${_invCornerTier}${_invTopSlot}${_invRelicStack}${_invCornerValue}</div><div class="classic-name-box"><span class="${getItemColor(i)} font-bold">${getItemFullName(i)}</span><span class="classic-item-flags">${statusTag}</span></div>${i.lock ? '<span class="classic-item-lock-badge" aria-hidden="true">🔒</span>' : ''}${(i.junk && !i.lock) ? '<span class="classic-item-junk-label">廢品</span>' : ''}</div>`;   // 方格狀態：上鎖右上角；廢品灰階＋底部紅字
 
     // ⚡ 快速強化模式：對應分頁啟用且為可強化裝備（未鎖定）時，右側顯示勾選欄，點整列切換勾選
     let _qeType = (d.type === 'wpn' && !d.isArrow) ? 'wpn' : ((d.type === 'arm' || d.type === 'acc') ? 'arm' : null);
@@ -897,7 +935,7 @@ if (_dirtyWpn || _dirtyArm || _dirtyItem) player.inv.forEach(i => {
         let _cat = getInvItemCategory(i.id, d);
         _invCatCounts.all++;
         _invCatCounts[_cat] = (_invCatCounts[_cat] || 0) + 1;
-        if ((_invItemCat === 'all' || _cat === _invItemCat) && _invMatchSearch(i, d)) iDiv.appendChild(el);
+        if ((_invItemCat === 'all' || _cat === _invItemCat) && _matchInvRelicFilter(i, d) && _invMatchSearch(i, d)) iDiv.appendChild(el);
     }
 });
     // 🎨 v3.0.40 1.8 物品介面：僅對有重建的分頁搬入八格皮膚的可捲動區。
@@ -2802,6 +2840,18 @@ function _qjEligibleItems(type) {
     return player.inv.filter(i => _qjCanSelect(DB.items[i.id], i, type));
 }
 function _buildEquipQualBarHTML(type) {
+    if (type === 'item') {
+        if (_invItemCat !== 'relic') return '';
+        let tPills = INV_RELIC_TIERS.map(t => {
+            let isAct = _invRelicTier === t.key;
+            return `<button type="button" onclick="setInvRelicTier('${t.key}')" title="${t.title}" style="color:${isAct ? '#fffbeb' : t.color};${isAct ? 'border-color:' + t.color + ';background:rgba(120,83,24,0.65);' : ''}" class="classic-qual-btn${isAct ? ' active' : ''}">${t.short}</button>`;
+        }).join('');
+        let sPills = INV_RELIC_SLOTS.map(s => {
+            let isAct = _invRelicSlot === s.key;
+            return `<button type="button" onclick="setInvRelicSlot('${s.key}')" title="${s.title}" style="color:${isAct ? '#fffbeb' : s.color};${isAct ? 'border-color:' + s.color + ';background:rgba(30,64,175,0.6);' : ''}" class="classic-qual-btn${isAct ? ' active' : ''}">${s.short}</button>`;
+        }).join('');
+        return `<div class="classic-qual-bar" style="flex-wrap:wrap;gap:2px;">${tPills}<span style="opacity:0.35;padding:0 2px;">|</span>${sPills}</div>`;
+    }
     if (type !== 'wpn' && type !== 'arm') return '';
     let activeQ = type === 'wpn' ? _invWpnQual : _invArmQual;
     let qCounts = type === 'wpn' ? _invWpnQualCounts : _invArmQualCounts;

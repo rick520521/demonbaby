@@ -634,7 +634,7 @@ function rsLoadPreset(slotIdx) {
       if (!chk.ok) { blocked++; continue; }
       if (!Array.isArray(host.relicStones)) host.relicStones = [];
       host.relicStones.push(_rsCloneStoneForSocket(stObj));
-      player.inv.splice(stIdx, 1);
+      rsConsumeOneStoneAt(stIdx);
       applied++;
     }
   }
@@ -657,14 +657,14 @@ function isRelicStoneItem(it) {
 }
 
 function rsRollDropPowerPct(hqBoostPct) {
-  // 階梯加權分佈：10-24% (55%) / 25-34% (28%) / 35-42% (12%) / 43-47% (4%) / 48-50% (1%)
-  // 🤝 多角色組隊高品質加成：+(P-1)*7%（最高 +49%），將部分低段位權重平順轉移至中高段位
-  let boost = Math.min(49, Math.max(0, Number(hqBoostPct) || 0));
-  let shift = boost > 0 ? (0.55 * (boost / 100)) : 0;
-  let w1 = 0.55 - shift;
-  let w2 = w1 + 0.28 + shift * 0.45;
-  let w3 = w2 + 0.12 + shift * 0.35;
-  let w4 = w3 + 0.04 + shift * 0.15;
+  // ⚖️ v4.51 硬核 +50% 階梯加權分佈：10-24% (50%) / 25-34% (30%) / 35-42% (13%) / 43-47% (5.5%) / 48-50% (1.5%)
+  // 高難／席琳組隊高品質加成（上限 55%）：將部分低段位權重平順轉移至中高段位
+  let boost = Math.min(55, Math.max(0, Number(hqBoostPct) || 0));
+  let shift = boost > 0 ? (0.50 * (boost / 100)) : 0;
+  let w1 = 0.50 - shift;
+  let w2 = w1 + 0.30 + shift * 0.45;
+  let w3 = w2 + 0.13 + shift * 0.35;
+  let w4 = w3 + 0.055 + shift * 0.16;
   let r = Math.random();
   if (r < w1) return 10 + Math.floor(Math.random() * 15);
   if (r < w2) return 25 + Math.floor(Math.random() * 10);
@@ -1999,12 +1999,18 @@ function rsOnBasicHit(ent, target, dmg, isRanged, ctx) {
 function rsShardYieldForStone(stoneInst) {
   if (!stoneInst || !RELIC_STONE_META[stoneInst.id]) return 1;
   let meta = RELIC_STONE_META[stoneInst.id];
-  const baseByTier = [0, 8, 20, 40, 75];
-  let base = baseByTier[meta.tier] || 10;
+  // ⚖️ v4.51 硬核 +50% 分解碎片表（修復 T1 除 10 永遠給 1 片問題）：[普通<35%, 稀有35-44%, 完美≥45%]
+  const yieldByTier = {
+    1: [2, 3, 4],
+    2: [4, 6, 9],
+    3: [8, 12, 17],
+    4: [15, 22, 30]
+  };
+  let row = yieldByTier[meta.tier] || yieldByTier[1];
   let pct = rsEffectivePowerPct(stoneInst);
-  let mult = pct >= 45 ? 1.6 : (pct >= 35 ? 1.3 : 1.0);
-  if (meta.exclusiveTargets) mult *= 1.25;
-  return Math.max(1, Math.round((base * mult) / 10));
+  let val = pct >= 45 ? row[2] : (pct >= 35 ? row[1] : row[0]);
+  if (meta.exclusiveTargets) val = Math.round(val * 1.25);
+  return Math.max(1, val);
 }
 
 function rsRefineCostForStone(stoneInst, mode = 'reroll') {
@@ -2052,20 +2058,103 @@ function rsRecordDexBest(id, pct) {
   if ((player.relicDexBest[id] || 0) < pct) player.relicDexBest[id] = pct;
 }
 
-// 由 gainItem 攔截：生成帶 10%~50% 效能之遺物石（含掛機自動分解）
+// 💎 v4.51 同品階同名遺物石自動堆疊輔助（同名＋同%＋同星＋同鎖＋未洗練才合併，確保單顆洗練互不污染）
+function rsStoneStackKey(st) {
+  if (!st || !isRelicStoneItem(st)) return null;
+  if ((st.relicRefines || 0) > 0 || st._pendingRefinePct != null || st.relicMod || st.relicCorrupted) return null;
+  let pct = Math.max(10, Math.min(50, Math.round(Number(st.relicPowerPct) || 10)));
+  let star = Math.max(0, Math.floor(Number(st.relicStar) || 0));
+  return `${st.id}|${pct}|${star}|${st.lock ? 1 : 0}`;
+}
+function rsPushOrStackStone(stObj) {
+  if (!stObj || typeof player === 'undefined' || !player || !Array.isArray(player.inv)) return stObj;
+  let addCnt = Math.max(1, Math.floor(Number(stObj.cnt) || 1));
+  stObj.cnt = addCnt;
+  let key = rsStoneStackKey(stObj);
+  if (key) {
+    let existing = player.inv.find(it => rsStoneStackKey(it) === key);
+    if (existing) {
+      existing.cnt = (Math.max(1, Math.floor(Number(existing.cnt) || 1))) + addCnt;
+      return existing;
+    }
+  }
+  player.inv.push(stObj);
+  return stObj;
+}
+function rsConsumeOneStoneAt(invIdx) {
+  if (typeof player === 'undefined' || !player || !Array.isArray(player.inv)) return;
+  let it = player.inv[invIdx];
+  if (!it) return;
+  if ((it.cnt || 1) > 1) {
+    it.cnt = (it.cnt || 1) - 1;
+  } else {
+    player.inv.splice(invIdx, 1);
+  }
+}
+function rsDetachOneStoneFromStack(invIdx) {
+  if (typeof player === 'undefined' || !player || !Array.isArray(player.inv)) return null;
+  let it = player.inv[invIdx];
+  if (!it) return null;
+  if ((it.cnt || 1) <= 1) return it;
+  it.cnt = (it.cnt || 1) - 1;
+  let single = {
+    ...it,
+    uid: (typeof uid === 'function' ? uid() : ('rs_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7))),
+    cnt: 1
+  };
+  player.inv.push(single);
+  return single;
+}
+function rsCompactRelicStoneStacks(arr) {
+  if (!Array.isArray(arr) || arr.length < 2) return 0;
+  let seen = new Map();
+  let merged = 0;
+  for (let i = 0; i < arr.length; i++) {
+    let it = arr[i];
+    let key = rsStoneStackKey(it);
+    if (!key) continue;
+    let first = seen.get(key);
+    if (first) {
+      first.cnt = Math.max(1, Math.floor(Number(first.cnt) || 1)) + Math.max(1, Math.floor(Number(it.cnt) || 1));
+      arr.splice(i, 1);
+      i--;
+      merged++;
+    } else {
+      it.cnt = Math.max(1, Math.floor(Number(it.cnt) || 1));
+      seen.set(key, it);
+    }
+  }
+  return merged;
+}
+
+// 由 gainItem 攔截：生成帶 10%~50% 效能之遺物石（含掛機自動分解與防呆保護）
+function rsGetAutoKeepTier() {
+  if (typeof player === 'undefined' || !player) return 4;
+  if (player.rsAutoKeepTier === undefined || player.rsAutoKeepTier === null) return 4; // 預設保護 T4 傳說石
+  return Math.max(0, Math.min(4, Math.floor(Number(player.rsAutoKeepTier) || 0)));
+}
+function rsGetAutoKeepFirst() {
+  if (typeof player === 'undefined' || !player) return true;
+  return player.rsAutoKeepFirst === undefined ? true : !!player.rsAutoKeepFirst; // 預設保護圖鑑首顆
+}
 function rsHandleGainRelicStone(id, cnt, silent, forceNormal) {
   let meta = RELIC_STONE_META[id];
   if (!meta) return false;
   let totalCnt = Math.max(1, Math.floor(Number(cnt) || 1));
   let autoThresh = Math.max(0, Math.min(49, Math.floor(Number(player.rsAutoDismantleBelow) || 0)));
+  let keepTier = rsGetAutoKeepTier();
+  let keepFirst = rsGetAutoKeepFirst();
   let hqBoost = (!forceNormal && typeof _lootMobInfo !== 'undefined' && _lootMobInfo && _lootMobInfo.squadQualityBoostPct > 0)
     ? _lootMobInfo.squadQualityBoostPct : 0;
   let lastPush = null;
 
   for (let n = 0; n < totalCnt; n++) {
     let pct = (typeof window !== 'undefined' && window._egStonePowerOverride >= 10) ? Math.min(50, Math.round(window._egStonePowerOverride)) : rsRollDropPowerPct(hqBoost);
+    let isNewDex = !(player.relicDexBest && player.relicDexBest[id] > 0);
     rsRecordDexBest(id, pct);
-    if (!forceNormal && autoThresh > 0 && pct < autoThresh) {
+    let protectedByTier = (keepTier > 0 && (meta.tier || 1) >= keepTier);
+    let protectedByFirst = (keepFirst && isNewDex);
+    if (!forceNormal && autoThresh > 0 && pct < autoThresh && !protectedByTier && !protectedByFirst) {
       let sh = rsShardYieldForStone({ id, relicPowerPct: pct });
       gainItem(RELIC_SHARD_ID, sh, true, true);
       if (!silent && typeof logSys === 'function') {
@@ -2078,8 +2167,7 @@ function rsHandleGainRelicStone(id, cnt, silent, forceNormal) {
       cnt: 1, en: 0, bless: false, anc: false, attr: false, seteff: false, lock: false, junk: false,
       relicPowerPct: pct, relicRefines: 0, relicStar: 0
     };
-    player.inv.push(stObj);
-    lastPush = stObj;
+    lastPush = rsPushOrStackStone(stObj);
     if (!silent && pct >= 48 && typeof logSys === 'function') {
       logSys(`<span class="text-yellow-300 font-bold">💎✨ 完美掉落！【${meta.stoneName}】效能高達 <b>${pct}%</b>！</span>`);
     }
@@ -2163,7 +2251,7 @@ function rsSocketStone(hostUid, stoneUid, replaceIdx = -1) {
   } else {
     h.item.relicStones.push(stoneObj);
   }
-  player.inv.splice(s.invIdx, 1);
+  rsConsumeOneStoneAt(s.invIdx);
 
   if (typeof calcStats === 'function') calcStats();
   if (typeof renderTabs === 'function') renderTabs(true);
@@ -2192,7 +2280,7 @@ function rsSafeUnsocketStone(hostUid, slotIdx) {
   player.gold -= cost.gold;
 
   h.item.relicStones.splice(slotIdx, 1);
-  player.inv.push({ ...st, cnt: 1, en: 0, bless: false, anc: false, attr: false, seteff: false, junk: false });
+  rsPushOrStackStone({ ...st, cnt: 1, en: 0, bless: false, anc: false, attr: false, seteff: false, junk: false });
 
   if (typeof calcStats === 'function') calcStats();
   if (typeof renderTabs === 'function') renderTabs(true);
@@ -2212,7 +2300,7 @@ function rsDismantleStone(stoneUid) {
   let yieldAmt = rsShardYieldForStone(s.stone);
   let name = RELIC_STONE_META[s.stone.id].stoneName;
   let pct = rsEffectivePowerPct(s.stone);
-  player.inv.splice(s.invIdx, 1);
+  rsConsumeOneStoneAt(s.invIdx);
   gainItem(RELIC_SHARD_ID, yieldAmt, true, true);
   if (typeof renderTabs === 'function') renderTabs(true);
   if (typeof updateUI === 'function') updateUI();
@@ -2231,9 +2319,10 @@ function rsBatchDismantleBelow(maxPct) {
     let it = player.inv[i];
     if (!it || !isRelicStoneItem(it) || it.lock) continue;
     if ((it.relicPowerPct || 10) < lim && !(it.relicStar > 0)) {
-      totalShards += rsShardYieldForStone(it);
+      let stackCnt = Math.max(1, Math.floor(Number(it.cnt) || 1));
+      totalShards += rsShardYieldForStone(it) * stackCnt;
       player.inv.splice(i, 1);
-      count++;
+      count += stackCnt;
     }
   }
   if (count > 0) {
@@ -2259,6 +2348,11 @@ function rsRollRefineStone(stoneUid) {
   if ((player.gold || 0) < cost.gold) return { ok: false, reason: `金幣不足（需 ${cost.gold.toLocaleString()}）` };
   rsConsumeShards(cost.shards);
   player.gold -= cost.gold;
+
+  if (s.where === 'inv' && (st.cnt || 1) > 1) {
+    st = rsDetachOneStoneFromStack(s.invIdx) || st;
+    if (typeof _rsSelForgeStoneUid !== 'undefined' && _rsSelForgeStoneUid === stoneUid) _rsSelForgeStoneUid = st.uid;
+  }
 
   st.relicRefines = (st.relicRefines || 0) + 1;
   let newPct = rsRollDropPowerPct();
@@ -2311,6 +2405,11 @@ function rsDirectedForgeStone(stoneUid) {
   rsConsumeShards(cost.shards);
   player.gold -= cost.gold;
 
+  if (s.where === 'inv' && (st.cnt || 1) > 1) {
+    st = rsDetachOneStoneFromStack(s.invIdx) || st;
+    if (typeof _rsSelForgeStoneUid !== 'undefined' && _rsSelForgeStoneUid === stoneUid) _rsSelForgeStoneUid = st.uid;
+  }
+
   let gain = 2 + Math.floor(Math.random() * 4); // +2% ~ +5%
   let newPct = Math.min(50, oldPct + gain);
   st.relicPowerPct = newPct;
@@ -2354,19 +2453,21 @@ function rsMigrateLegacyRelics(optWarehouse) {
       }
     }
   }
-  // 2. 背包內既有舊遺物裝備（缺少 relicPowerPct 或堆疊 cnt > 1）→ 補齊／拆分為單顆遺物石
+  // 2. 背包內既有舊遺物裝備（缺少 relicPowerPct）→ 補齊遺物石屬性並合併同品階堆疊
   if (Array.isArray(player.inv)) {
     for (let i = 0; i < player.inv.length; i++) {
       let it = player.inv[i];
       if (it && isRelicStoneItem(it)) {
         let cnt = Math.max(1, Math.floor(Number(it.cnt) || 1));
-        if (it.relicPowerPct == null || cnt > 1) {
-          player.inv[i] = _toStone(it);
-          for (let k = 1; k < cnt; k++) player.inv.push(_toStone({ ...it, uid: null }));
+        if (it.relicPowerPct == null) {
+          let conv = _toStone(it);
+          conv.cnt = cnt;
+          player.inv[i] = conv;
           migrated += cnt;
         }
       }
     }
+    rsCompactRelicStoneStacks(player.inv);
   }
   // 3. 傭兵身上若穿著舊遺物裝備 → 轉為遺物石退回玩家背包
   if (Array.isArray(player.allies)) {
@@ -3485,7 +3586,7 @@ function _rsRenderArtisanShardsWorkspace(qLower, autoTh) {
     return `<div class="flex flex-wrap items-center justify-between gap-2 p-2 rounded bg-slate-800 border border-slate-700 text-xs">
       <div class="flex items-center gap-1.5 min-w-0">
         ${ico ? `<span class="rs-stone-ico-wrap"><img src="${ico}" class="${rsGetStoneFrameClass(st)}" style="width:20px;height:20px;object-fit:contain;flex-shrink:0;" alt="">${rsSlotBadgeHtml(st, 'is-mini')}</span>` : ''}
-        <span style="color:${qm.color};font-weight:bold;">${_rsTierBadgeHtml(meta.tier, false)} 💎 ${meta.stoneName} (${rsEffectivePowerPct(st)}%・${qm.label})${meta.exclusiveTargets ? ' [專屬]' : ''}${st.lock ? ' 🔒上鎖中' : ''}</span>
+        <span style="color:${qm.color};font-weight:bold;">${_rsTierBadgeHtml(meta.tier, false)} 💎 ${meta.stoneName} (${rsEffectivePowerPct(st)}%・${qm.label})${(st.cnt || 1) > 1 ? ` ×${st.cnt}` : ''}${meta.exclusiveTargets ? ' [專屬]' : ''}${st.lock ? ' 🔒上鎖中' : ''}</span>
       </div>
       <div class="flex gap-1.5 shrink-0">
         <button onclick="window._rsToggleStoneLock('${st.uid}')" class="btn px-2 py-0.5 text-[11px] bg-slate-700 hover:bg-slate-600 text-slate-200">${st.lock ? '🔓 解鎖' : '🔒 上鎖'}</button>
@@ -3494,15 +3595,29 @@ function _rsRenderArtisanShardsWorkspace(qLower, autoTh) {
     </div>`;
   }).join('') || `<div class="text-xs text-slate-500 p-2">背包目前沒有符合條件之未鑲嵌遺物石。</div>`;
 
+  let keepTier = rsGetAutoKeepTier();
+  let keepFirst = rsGetAutoKeepFirst();
+  let keepTierOpts = [
+    [4, '🛡️ 保護 T4 傳說'],
+    [3, '🛡️ 保護 T3+ 稀有/傳說'],
+    [0, '不依 T 階保護']
+  ].map(([v, lb]) => `<option value="${v}" ${keepTier === v ? 'selected' : ''}>${lb}</option>`).join('');
+
   return `${subSwitcher}
     ${_rsRenderFilterToolbar({ showTags: true, hideSlotBtns: false })}
-    <div class="p-3 rounded bg-slate-900 border border-slate-700 flex flex-wrap items-center justify-between gap-2 text-xs">
-      <div>⚙️ 掛機自動分解門檻（掉落會先登錄圖鑑，絕不漏圖鑑）：<select onchange="window._rsSetAutoDismantle(this.value)" class="bg-slate-800 text-cyan-200 border border-slate-600 rounded px-2 py-1 ml-1">${autoOpts}</select></div>
-      <div class="flex flex-wrap gap-1.5">
-        ${batchBtn(25, 'bg-red-900 hover:bg-red-800')}
-        ${batchBtn(35, 'bg-red-800 hover:bg-red-700')}
-        ${batchBtn(40, 'bg-red-700 hover:bg-red-600')}
-        ${customBatchBtn}
+    <div class="p-3 rounded bg-slate-900 border border-slate-700 flex flex-col gap-2 text-xs">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <span>⚙️ 掛機自動分解門檻：<select onchange="window._rsSetAutoDismantle(this.value)" class="bg-slate-800 text-cyan-200 border border-slate-600 rounded px-2 py-1 ml-1">${autoOpts}</select></span>
+          <select onchange="window._rsSetAutoKeepTier(this.value)" class="bg-slate-800 text-purple-200 border border-slate-600 rounded px-2 py-1">${keepTierOpts}</select>
+          <label class="inline-flex items-center gap-1 cursor-pointer text-emerald-300 select-none"><input type="checkbox" ${keepFirst ? 'checked' : ''} onchange="window._rsToggleAutoKeepFirst(this.checked)"> 📖 保留未收錄圖鑑首顆</label>
+        </div>
+        <div class="flex flex-wrap gap-1.5">
+          ${batchBtn(25, 'bg-red-900 hover:bg-red-800')}
+          ${batchBtn(35, 'bg-red-800 hover:bg-red-700')}
+          ${batchBtn(40, 'bg-red-700 hover:bg-red-600')}
+          ${customBatchBtn}
+        </div>
       </div>
     </div>
     <div class="text-[11px] text-slate-400">未鑲嵌背包遺物石（由低 % 優先列出：${filteredDism.length} 顆${filteredDism.length > 120 ? '，顯示前 120 顆' : ''}｜可在此上鎖保護或解鎖分解）：</div>
@@ -3783,6 +3898,19 @@ window._rsBatchDismantle = lim => {
 window._rsSetAutoDismantle = val => {
   player.rsAutoDismantleBelow = Math.max(0, Math.min(49, parseInt(val, 10) || 0));
   _rsArtBanner = { tone: 'ok', title: player.rsAutoDismantleBelow > 0 ? `⚙️ 已設定：低於 ${player.rsAutoDismantleBelow}% 掉落自動分解為碎片（仍會登錄圖鑑）` : '⚙️ 已關閉掛機自動分解' };
+  if (typeof saveGame === 'function') saveGame();
+  renderRelicArtisanUI();
+};
+window._rsSetAutoKeepTier = val => {
+  let n = Math.max(0, Math.min(4, parseInt(val, 10) || 0));
+  player.rsAutoKeepTier = n;
+  _rsArtBanner = { tone: 'ok', title: n === 4 ? '🛡️ 已設定：自動分解時保留 T4 傳說石' : (n === 3 ? '🛡️ 已設定：自動分解時保留 T3 以上（稀有／傳說）' : '⚙️ 已關閉高階石自動分解保護') };
+  if (typeof saveGame === 'function') saveGame();
+  renderRelicArtisanUI();
+};
+window._rsToggleAutoKeepFirst = checked => {
+  player.rsAutoKeepFirst = !!checked;
+  _rsArtBanner = { tone: 'ok', title: player.rsAutoKeepFirst ? '📖 已開啟：未收錄圖鑑首顆不自動分解' : '⚙️ 已關閉：未收錄圖鑑首顆保護' };
   if (typeof saveGame === 'function') saveGame();
   renderRelicArtisanUI();
 };
