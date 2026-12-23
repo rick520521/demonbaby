@@ -85,10 +85,43 @@ function whCategory(id){
     if(d.type === 'arm' || d.type === 'acc') return 'armor';    // 防具（含飾品）
     return 'item';                                              // 其餘皆道具
 }
-function whSetFilter(v){ _whFilter = v; _whSubFilter = ''; renderWarehouseNPC(document.getElementById('interaction-content')); }   // 切主分類→重置子分類為「全部」
-// 🗄️ 倉庫「子分類」：武器/防具沿用裝備收集冊的圖鑑類型(equipCatKey/EQUIP_CATEGORIES)細分；道具分 卡片/技能/製作/任務/卷軸/其他。空字串 ''＝全部。
+function whSetFilter(v){ _whFilter = v; _whSubFilter = ''; _whRelicTier = 'all'; _whRelicSlot = 'all'; renderWarehouseNPC(document.getElementById('interaction-content')); }   // 切主分類→重置子分類與遺物石篩選
+// 🗄️ 倉庫「子分類」：武器/防具沿用裝備收集冊的圖鑑類型(equipCatKey/EQUIP_CATEGORIES)細分；道具分 遺物石/卡片/技能/製作/任務/卷軸/其他。空字串 ''＝全部。
 let _whSubFilter = '';
-function whSetSubFilter(v){ _whSubFilter = v || ''; renderWarehouseNPC(document.getElementById('interaction-content')); }
+let _whRelicTier = 'all';
+let _whRelicSlot = 'all';
+function whSetSubFilter(v){
+    _whSubFilter = v || '';
+    if (_whSubFilter !== 'relicstone') { _whRelicTier = 'all'; _whRelicSlot = 'all'; }
+    renderWarehouseNPC(document.getElementById('interaction-content'));
+}
+function whSetRelicTier(t){ _whRelicTier = t || 'all'; renderWarehouseNPC(document.getElementById('interaction-content')); }
+function whSetRelicSlot(s){ _whRelicSlot = s || 'all'; renderWarehouseNPC(document.getElementById('interaction-content')); }
+function _whRelicFilterBarHtml(){
+    if (_whFilter !== 'item' || _whSubFilter !== 'relicstone') return '';
+    let tiers = (typeof INV_RELIC_TIERS !== 'undefined') ? INV_RELIC_TIERS : [
+        { key: 'all', short: '全', title: '全部階級', color: '#cbd5e1' },
+        { key: '4', short: 'T4', title: 'T4 遺物石', color: '#f472b6' },
+        { key: '3', short: 'T3', title: 'T3 遺物石', color: '#facc15' },
+        { key: '2', short: 'T2', title: 'T2 遺物石', color: '#60a5fa' },
+        { key: '1', short: 'T1', title: 'T1 遺物石', color: '#94a3b8' }
+    ];
+    let slots = (typeof INV_RELIC_SLOTS !== 'undefined') ? INV_RELIC_SLOTS : [
+        { key: 'all', short: '全', title: '全部部位', color: '#cbd5e1' },
+        { key: 'wpn', short: '武', title: '武器遺物石', color: '#f87171' },
+        { key: 'arm', short: '防', title: '防具遺物石', color: '#38bdf8' },
+        { key: 'acc', short: '飾', title: '飾品遺物石', color: '#c084fc' }
+    ];
+    let tPills = tiers.map(t => {
+        let isAct = _whRelicTier === t.key;
+        return `<button type="button" onclick="whSetRelicTier('${t.key}')" title="${t.title}" style="color:${isAct ? '#fffbeb' : t.color};${isAct ? 'border-color:' + t.color + ';background:rgba(120,83,24,0.65);' : ''}" class="classic-qual-btn${isAct ? ' active' : ''}">${t.short}</button>`;
+    }).join('');
+    let sPills = slots.map(s => {
+        let isAct = _whRelicSlot === s.key;
+        return `<button type="button" onclick="whSetRelicSlot('${s.key}')" title="${s.title}" style="color:${isAct ? '#fffbeb' : s.color};${isAct ? 'border-color:' + s.color + ';background:rgba(30,64,175,0.6);' : ''}" class="classic-qual-btn${isAct ? ' active' : ''}">${s.short}</button>`;
+    }).join('');
+    return `<div id="wh-relic-filter-bar" class="classic-qual-bar" style="flex-wrap:wrap;gap:3px;padding:3px 6px;background:rgba(15,23,42,0.55);border:1px solid rgba(71,85,105,0.5);border-radius:6px;"><span class="text-xs text-slate-400 mr-1">💎遺物篩選：</span>${tPills}<span style="opacity:0.35;padding:0 3px;">|</span>${sPills}</div>`;
+}
 // 製作材料 id 集合（掃所有配方的 req/mats·排除金幣）：用來把倉庫道具歸入「製作」子分類。延後到首次呼叫才建（確保 js/14 配方已載入）。
 let _whCraftMatIds = null;
 function _whBuildCraftMatIds(){
@@ -122,11 +155,20 @@ function whSubCatOptions(){
     if(_whFilter === 'armor' && !options.some(c => c.key === 'tshirt')) options.splice(2, 0, { key:'tshirt', name:'內衣' });   // 🔧 v2.6.77 倉庫防具子分類補「內衣」（EQUIP_CATEGORIES 無此鍵→手動插入·參考用戶 2667 修正版）
     return options;
 }
-// 倉庫物品是否符合「主分類＋子分類」：子分類空＝只看主分類
+// 倉庫物品是否符合「主分類＋子分類＋遺物石二級篩選」：子分類空＝只看主分類
 function whMatchFilter(id){
     if(whCategory(id) !== _whFilter) return false;
     if(!_whSubFilter) return true;
-    if(_whFilter === 'item') return whItemSubCat(id) === _whSubFilter;
+    if(_whFilter === 'item') {
+        if (whItemSubCat(id) !== _whSubFilter) return false;
+        if (_whSubFilter === 'relicstone' && (_whRelicTier !== 'all' || _whRelicSlot !== 'all')) {
+            let meta = (typeof RELIC_STONE_META !== 'undefined' && RELIC_STONE_META[id]) ? RELIC_STONE_META[id] : null;
+            if (!meta) return false;
+            if (_whRelicTier !== 'all' && String(meta.tier || 1) !== _whRelicTier) return false;
+            if (_whRelicSlot !== 'all' && (meta.origType || '') !== _whRelicSlot) return false;
+        }
+        return true;
+    }
     if(_whFilter === 'armor' && _whSubFilter === 'tshirt') { let d = DB.items[id]; return !!(d && d.type === 'arm' && d.slot === 'tshirt'); }   // 🔧 v2.6.77 內衣子分類：依 slot 直接比對
     return (typeof equipCatKey === 'function') ? (equipCatKey(id, DB.items[id]) === _whSubFilter) : true;
 }
@@ -148,6 +190,8 @@ function normalizeWarehouseData(w) {
             throw new Error('Invalid warehouse item');
         return { ...it, cnt: _warehouseNumber(it.cnt, 1, true) };
     });
+    // 💎 v4.54 倉庫遺物石參數校正：與背包同口徑合併同名同品階未洗練遺物石
+    if (typeof rsCompactRelicStoneStacks === 'function') rsCompactRelicStoneStacks(items);
     return { ...w, items: items, gold: _warehouseNumber(w.gold, 0, false) };
 }
 
@@ -400,7 +444,22 @@ if (typeof window !== 'undefined' && window.addEventListener) window.addEventLis
 //    同簽章永遠只有一格，任一方鎖定→合併後整疊鎖定（旗標傳遞統一走 _whStackAbsorb）。
 // ⚠️ 巨靈願望戒指(gw)每只的三個願望各自獨立，而 itemSig 不含 gw → 必須顯式排除，
 //    否則存入/取出會把兩只不同願望的戒指併成一疊、其中一份願望資料就此消失。
-function _whStackFind(arr, it){ return (!it.gw) ? arr.find(x => !x.gw && sameItemSig(x, it)) : null; }
+function _whRelicStackKeyNoLock(it){
+    if (!it || typeof isRelicStoneItem !== 'function' || !isRelicStoneItem(it)) return null;
+    if ((it.relicRefines || 0) > 0 || it._pendingRefinePct != null || it.relicMod || it.relicCorrupted) return null;
+    let pct = Math.max(10, Math.min(50, Math.round(Number(it.relicPowerPct) || 10)));
+    let star = Math.max(0, Math.floor(Number(it.relicStar) || 0));
+    return `RS|${it.id}|${pct}|${star}`;
+}
+function _whStackFind(arr, it){
+    if (!it || it.gw) return null;
+    if (typeof isRelicStoneItem === 'function' && isRelicStoneItem(it)) {
+        let rk = _whRelicStackKeyNoLock(it);
+        if (!rk) return null;
+        return arr.find(x => _whRelicStackKeyNoLock(x) === rk) || null;
+    }
+    return arr.find(x => !x.gw && sameItemSig(x, it));
+}
 function _whStackAbsorb(stack, src, n){
     let amount = _warehouseNumber(n === undefined && src ? src.cnt : n, 1, true);
     let total = _warehouseNumber(stack.cnt, 1, true) + amount;
@@ -412,8 +471,12 @@ function _whStackAbsorb(stack, src, n){
 //    帶著早已過期 junkSince 的物品一回到背包就會被下一次 10 秒掃描直接賣掉＝零寬限期。
 //    取出時一併清，可順便治好既有存檔中已經帶著舊旗標躺在倉庫裡的物品。
 function _whClearJunkState(it){ if(it){ delete it.junk; delete it.junkSince; delete it._autoSellQty; delete it._ruleJunk; } return it; }
-// 物品完整簽章：名字(id)+強化值(en)+詞綴(祝福/遠古/屬性)；一鍵存入用來比對「完全相同」
-function whSig(it){ return itemSig(it); }   // 🔧 架構#3：委派給單一事實來源 itemSig
+// 物品完整簽章：名字(id)+強化值(en)+詞綴(祝福/遠古/屬性)；遺物石對齊未洗練堆疊鍵；一鍵存入用來比對「完全相同」
+function whSig(it){
+    let rk = _whRelicStackKeyNoLock(it);
+    if (rk) return rk;
+    return itemSig(it);
+}   // 🔧 架構#3：委派給單一事實來源 itemSig / 遺物石堆疊鍵
 // 倉庫與角色是兩個獨立儲存桶。每次轉移先保存角色，再保存倉庫；任一步失敗就還原記憶體中的背包/金幣，
 // 避免角色存檔失敗但倉庫成功寫入後，重新整理造成物品複製。
 function whTxnSnapshot(){ return { inv: JSON.parse(JSON.stringify(player.inv || [])), gold: player.gold || 0 }; }
@@ -680,10 +743,10 @@ function renderWarehouseNPC(div){
     if (!div) return;
     _activePanel = null;   // 倉庫不需自動刷新
     let w = loadWarehouse();
-    let _whLabel = it => {
+    let _whLabel = (it, noInlineIcon) => {
         let base = getItemFullName(it);
         let d = DB.items && DB.items[it.id];
-        if (d && d.type === 'skillbk' && typeof getSkillBookFrameClass === 'function' && typeof getIconUrl === 'function') {
+        if (!noInlineIcon && d && d.type === 'skillbk' && typeof getSkillBookFrameClass === 'function' && typeof getIconUrl === 'function') {
             let _f = getSkillBookFrameClass(d);
             let _u = getIconUrl(d);
             if (_u) base = `<img src="${_u}" onerror="this.style.display='none'" class="w-4 h-4 object-contain inline-block align-middle mr-1 ${_f} skillbk-frame-inline">` + base;
@@ -693,12 +756,15 @@ function renderWarehouseNPC(div){
             let qm = (typeof rsQualityMeta === 'function') ? rsQualityMeta(it.relicPowerPct || 10, it.relicStar || 0) : { color: '#38bdf8', label: '' };
             let meta = (typeof RELIC_STONE_META !== 'undefined' && RELIC_STONE_META[it.id]) ? RELIC_STONE_META[it.id] : null;
             let tm = (meta && typeof rsTierMeta === 'function') ? rsTierMeta(meta.tier) : { tag: 'T1', color: '#cbd5e1' };
-            let rf = (typeof rsGetStoneFrameClass === 'function') ? rsGetStoneFrameClass(it) : '';
-            let u = (typeof getIconUrl === 'function') ? getIconUrl(d) : '';
-            if (u && rf) base = `<img src="${u}" onerror="this.style.display='none'" class="w-4 h-4 object-contain inline-block align-middle mr-1 ${rf} rs-stone-frame-inline">` + base;
+            if (!noInlineIcon) {
+                let rf = (typeof rsGetStoneFrameClass === 'function') ? rsGetStoneFrameClass(it) : '';
+                let u = (typeof getIconUrl === 'function') ? getIconUrl(d) : '';
+                if (u && rf) base = `<img src="${u}" onerror="this.style.display='none'" class="w-4 h-4 object-contain inline-block align-middle mr-1 ${rf} rs-stone-frame-inline">` + base;
+            }
             let ex = (meta && meta.exclusiveTargets) ? ' 專屬' : '';
             let slotTag = (meta && meta.slotLabel) ? ` <span style="color:${meta.exclusiveTargets ? '#fde047' : '#93c5fd'};font-size:11px;font-weight:bold;">[${meta.slotLabel}]</span>` : '';
-            base += ` <span style="color:${tm.color};font-size:11px;font-weight:bold;">[${tm.tag}]</span>${slotTag} <span style="color:${qm.color};font-size:11px;font-weight:bold;">[${qm.label ? qm.label + ' ' : ''}${pct}%${ex}]</span>`;
+            let cntBadge = (it.cnt || 1) > 1 ? ` <span style="color:#fde047;font-size:12px;font-weight:800;">×${it.cnt}</span>` : '';
+            base += ` <span style="color:${tm.color};font-size:11px;font-weight:bold;">[${tm.tag}]</span>${slotTag} <span style="color:${qm.color};font-size:11px;font-weight:bold;">[${qm.label ? qm.label + ' ' : ''}${pct}%${ex}]</span>${cntBadge}`;
         } else if (typeof rsGetMaxSockets === 'function' && rsGetMaxSockets(it) > 0 && Array.isArray(it.relicStones) && it.relicStones.length > 0) {
             base += ` <span class="text-cyan-300 text-xs font-bold">[💎${it.relicStones.length}/${rsGetMaxSockets(it)}]</span>`;
         }
@@ -736,19 +802,25 @@ function renderWarehouseNPC(div){
             let icoUrl = (d && typeof getIconUrl === 'function') ? getIconUrl(d) : '';
             let glow = (d && typeof getGlowClass === 'function') ? getGlowClass(it, d) : '';
             let nameColor = (typeof getItemColor === 'function') ? getItemColor(it) : 'text-slate-100';
-            let lbl = _whLabel(it);
+            let lbl = _whLabel(it, true);
+            let mobIcoFrame = '';
+            if (d && d.relicStone && typeof rsGetStoneFrameClass === 'function') mobIcoFrame = rsGetStoneFrameClass(it);
+            else if (d && d.type === 'skillbk' && typeof getSkillBookFrameClass === 'function') mobIcoFrame = getSkillBookFrameClass(d);
+            let mobIcoCls = 'mob-wh-ico' + (mobIcoFrame ? (' ' + mobIcoFrame) : '');
+            let mobIcoSty = (it.cnt || 1) > 1 ? ' style="position:relative;"' : '';
             let rsTopBadge = (d && d.relicStone && typeof rsSlotBadgeHtml === 'function') ? rsSlotBadgeHtml(it) : '';
+            let mobCntBadge = (it.cnt || 1) > 1 ? `<span style="position:absolute;top:1px;right:1px;padding:0 3px;font-size:10px;line-height:1.2;font-weight:800;color:#fef08a;background:rgba(15,23,42,0.88);border:1px solid rgba(250,204,21,0.55);border-radius:3px;pointer-events:none;z-index:2;">×${it.cnt}</span>` : '';
             if (disabled) {
-                return `<div class="mob-wh-item is-disabled"><div class="mob-wh-ico">${icoUrl ? `<img src="${icoUrl}" onerror="this.style.display='none'" alt="">` : '📦'}${rsTopBadge}</div><div class="mob-wh-info"><span class="${nameColor} font-bold">${lbl}</span> <span class="text-xs text-red-400">（不可存）</span></div></div>`;
+                return `<div class="mob-wh-item is-disabled"><div class="${mobIcoCls}"${mobIcoSty}>${icoUrl ? `<img src="${icoUrl}" onerror="this.style.display='none'" alt="">` : '📦'}${rsTopBadge}${mobCntBadge}</div><div class="mob-wh-info"><span class="${nameColor} font-bold">${lbl}</span> <span class="text-xs text-red-400">（不可存）</span></div></div>`;
             }
             if (_whBatchMode) {
                 let side = (act === 'whWithdraw') ? 'wh' : 'inv';
                 let checked = (side === 'wh') ? _whSelWh.has(it.uid) : _whSelInv.has(it.uid);
                 let pill = checked ? '<span class="mob-wh-pill is-in" style="background:rgba(6,182,212,0.35);border-color:#22d3ee;color:#cffafe;">☑ 已選</span>' : '<span class="mob-wh-pill" style="background:rgba(30,41,59,0.8);border-color:#475569;color:#94a3b8;">☐ 選擇</span>';
-                return `<button type="button" onclick="whToggleSelect('${side}','${it.uid}')" data-tip-uid="${it.uid}" data-tip-src="${side}" class="tip-host mob-wh-item" style="${checked ? 'border-color:#22d3ee;background:rgba(8,51,68,0.55);' : ''}"><div class="mob-wh-ico">${icoUrl ? `<img src="${icoUrl}" class="${glow}" onerror="this.style.display='none'" alt="">` : '📦'}${rsTopBadge}</div><div class="mob-wh-info"><span class="${nameColor} font-bold">${lbl}</span></div>${pill}</button>`;
+                return `<button type="button" onclick="whToggleSelect('${side}','${it.uid}')" data-tip-uid="${it.uid}" data-tip-src="${side}" class="tip-host mob-wh-item" style="${checked ? 'border-color:#22d3ee;background:rgba(8,51,68,0.55);' : ''}"><div class="${mobIcoCls}"${mobIcoSty}>${icoUrl ? `<img src="${icoUrl}" class="${glow}" onerror="this.style.display='none'" alt="">` : '📦'}${rsTopBadge}${mobCntBadge}</div><div class="mob-wh-info"><span class="${nameColor} font-bold">${lbl}</span></div>${pill}</button>`;
             }
             let pill = (act === 'whDeposit') ? '<span class="mob-wh-pill is-in">存入 ▶</span>' : '<span class="mob-wh-pill is-out">◀ 取出</span>';
-            return `<button type="button" onclick="${act}('${it.uid}')" data-tip-uid="${it.uid}" data-tip-src="${act === 'whWithdraw' ? 'wh' : 'inv'}" class="tip-host mob-wh-item"><div class="mob-wh-ico">${icoUrl ? `<img src="${icoUrl}" class="${glow}" onerror="this.style.display='none'" alt="">` : '📦'}${rsTopBadge}</div><div class="mob-wh-info"><span class="${nameColor} font-bold">${lbl}</span></div>${pill}</button>`;
+            return `<button type="button" onclick="${act}('${it.uid}')" data-tip-uid="${it.uid}" data-tip-src="${act === 'whWithdraw' ? 'wh' : 'inv'}" class="tip-host mob-wh-item"><div class="${mobIcoCls}"${mobIcoSty}>${icoUrl ? `<img src="${icoUrl}" class="${glow}" onerror="this.style.display='none'" alt="">` : '📦'}${rsTopBadge}${mobCntBadge}</div><div class="mob-wh-info"><span class="${nameColor} font-bold">${lbl}</span></div>${pill}</button>`;
         };
         let activeIsInv = (_whMobTab !== 'wh');
         let activeListHtml = activeIsInv
@@ -785,6 +857,7 @@ function renderWarehouseNPC(div){
                         ${subOptsHtml}
                     </select>
                 </div>
+                ${_whRelicFilterBarHtml()}
                 <div class="mob-wh-row">
                     <input id="wh-search-input" type="search" placeholder="🔍 搜尋(2字+)" value="${_whEscAttr(_whSearchInput)}" oninput="whSetSearch(this.value, this.selectionStart, event)" class="mob-wh-search">
                     ${_whSearchInput ? '<button type="button" onclick="whClearSearch()" class="mob-wh-actbtn bg-slate-700 border border-slate-500 text-slate-200">清</button>' : ''}
@@ -838,6 +911,7 @@ function renderWarehouseNPC(div){
             <button onclick="whOneClickDeposit()" class="btn px-4 text-sm font-bold h-8 inline-flex items-center justify-center whitespace-nowrap shrink-0" style="background: linear-gradient(135deg, #0c4a5e 0%, #0e7490 28%, #0a3d4d 52%, #11657e 76%, #093440 100%); color: #a5f3fc; border-color: #0891b2; white-space: nowrap;" title="把背包中與倉庫現有物品（詞綴+名字+強化值完全相同）的物品自動存入；鎖定物品不動">一鍵存入</button>
             <button onclick="sortWarehouse()" class="btn px-4 text-sm font-bold h-8 inline-flex items-center justify-center whitespace-nowrap shrink-0" style="background: linear-gradient(135deg, #1e3a5f 0%, #2563eb 28%, #16294a 52%, #1d4ed8 76%, #101f38 100%); color: #bfdbfe; border-color: #3b82f6; white-space: nowrap;" title="依背包一鍵排列的相同規則整理倉庫物品">一鍵排列</button>
         </div>
+        ${_whRelicFilterBarHtml()}
         ${_whBatchMode ? `<div id="wh-batch-bar" class="grid grid-cols-2 gap-3 text-xs">
             <div class="flex items-center gap-1.5 bg-cyan-950/40 border border-cyan-700/60 rounded px-2 py-1.5">
                 <button type="button" onclick="whSelectAllVisible('inv')" class="btn px-2 py-1 text-xs bg-slate-800 border-slate-600 text-slate-200">全選背包</button>
