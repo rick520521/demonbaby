@@ -2965,8 +2965,24 @@ function renderTownNPCMap(townId) {
             let cacheKey = '_storyTros_' + animDir;
             if (!_npcFrameCache[cacheKey]) {
                 let bArr = [], sArr = [];
-                for (let k = 0; k < fCnt; k++) { let im = new Image(); im.src = animDir + '/idle_' + k + '.png'; bArr.push(im); }
-                for (let k = 0; k < sCnt; k++) { let im = new Image(); im.src = animDir + '/idle_s_' + k + '.png'; sArr.push(im); }
+                if (typeof _probeFramesWin === 'function') {
+                    let blankPx = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+                    for (let k = 0; k < fCnt; k++) { let im = new Image(); im.src = (k === 0) ? (animDir + '/idle_0.png') : blankPx; bArr.push(im); }
+                    for (let k = 0; k < sCnt; k++) { let im = new Image(); im.src = (k === 0) ? (animDir + '/idle_s_0.png') : blankPx; sArr.push(im); }
+                    _probeFramesWin(k => animDir + '/idle_' + k + '.png', fCnt, 1, (fr) => {
+                        if (!fr) return;
+                        for (let k = 0; k < fr.length && k < bArr.length; k++) if (fr[k]) bArr[k] = fr[k];
+                    }, 1);
+                    if (sCnt > 0) {
+                        _probeFramesWin(k => animDir + '/idle_s_' + k + '.png', sCnt, 1, (fr) => {
+                            if (!fr) return;
+                            for (let k = 0; k < fr.length && k < sArr.length; k++) if (fr[k]) sArr[k] = fr[k];
+                        }, 0);
+                    }
+                } else {
+                    for (let k = 0; k < fCnt; k++) { let im = new Image(); im.src = animDir + '/idle_' + k + '.png'; bArr.push(im); }
+                    for (let k = 0; k < sCnt; k++) { let im = new Image(); im.src = animDir + '/idle_s_' + k + '.png'; sArr.push(im); }
+                }
                 _npcFrameCache[cacheKey] = { frames: bArr, shadows: sArr };
             }
             let cached = _npcFrameCache[cacheKey];
@@ -2977,7 +2993,7 @@ function renderTownNPCMap(townId) {
             el.style.left = p.x + '%'; el.style.top = p.y + '%'; el.style.zIndex = Math.round(p.y * 10) + 5;
             el.innerHTML =
                 '<div class="tn-label"><span class="story-tros-crown-tag">👑 主線</span><span class="tn-name">' + npc.n + '</span><span class="tn-title">[' + npc.title + ']</span></div>' +
-                (shadow0 ? '<img class="tn-shadow" src="' + shadow0 + '" alt="" onload="this.parentElement.classList.add(\'has-tn-shadow\')" onerror="this.remove()">' : '') +
+                (shadow0 ? '<img class="tn-shadow" src="' + shadow0 + '" alt="" onload="this.parentElement&&this.parentElement.classList.add(\'has-tn-shadow\')" onerror="this.remove()">' : '') +
                 '<img class="tn-body" src="' + body0 + '" alt="">';
             el.onclick = () => { if (typeof storyOpenTrosPanel === 'function') storyOpenTrosPanel('quest'); };
             map.appendChild(el);
@@ -3010,7 +3026,7 @@ function renderTownNPCMap(townId) {
             el.innerHTML =
                 '<div class="tn-label">' + nameHtml + '<span class="tn-title">[' + (npc.title || '玩家收購') + ']</span></div>' +
                 crownHtml +
-                '<img class="tn-shadow" src="' + shadow0 + '" alt="" onload="this.parentElement.classList.add(\'has-tn-shadow\')" onerror="this.remove()">' +
+                '<img class="tn-shadow" src="' + shadow0 + '" alt="" onload="this.parentElement&&this.parentElement.classList.add(\'has-tn-shadow\')" onerror="this.remove()">' +
                 '<img class="tn-body" src="' + body0 + '" alt="">';
             el.onclick = () => openWanderingBuyerDialog(npc.id);
             map.appendChild(el);

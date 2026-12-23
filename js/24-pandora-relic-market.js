@@ -1001,13 +1001,29 @@
             let manifest = (typeof ANIM_MANIFEST !== 'undefined' && ANIM_MANIFEST) ? ANIM_MANIFEST[base] : null;
             let count = Math.max(1, Math.floor(Number(manifest && manifest.unarmed_idle_) || 8));
             let frames = [], shadows = [];
-            for (let i = 0; i < count; i++) {
-                let body = new Image();
-                body.src = base + '/unarmed_idle_' + i + '.png';
-                frames.push(body);
-                let shadow = new Image();
-                shadow.src = base + '/unarmed_idle_s_' + i + '.png';
-                shadows.push(shadow);
+            if (typeof _probeFramesWin === 'function') {
+                let blankPx = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+                for (let i = 0; i < count; i++) {
+                    let body = new Image(); body.src = blankPx; frames.push(body);
+                    let shadow = new Image(); shadow.src = blankPx; shadows.push(shadow);
+                }
+                _probeFramesWin(i => base + '/unarmed_idle_' + i + '.png', count, 1, (fr) => {
+                    if (!fr) return;
+                    for (let i = 0; i < fr.length && i < frames.length; i++) if (fr[i]) frames[i] = fr[i];
+                }, 0);
+                _probeFramesWin(i => base + '/unarmed_idle_s_' + i + '.png', count, 1, (fr) => {
+                    if (!fr) return;
+                    for (let i = 0; i < fr.length && i < shadows.length; i++) if (fr[i]) shadows[i] = fr[i];
+                }, 0);
+            } else {
+                for (let i = 0; i < count; i++) {
+                    let body = new Image();
+                    body.src = base + '/unarmed_idle_' + i + '.png';
+                    frames.push(body);
+                    let shadow = new Image();
+                    shadow.src = base + '/unarmed_idle_s_' + i + '.png';
+                    shadows.push(shadow);
+                }
             }
             _classFrameCache[key] = { folder: folder, frames: frames, shadows: shadows };
         }

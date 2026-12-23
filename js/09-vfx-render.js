@@ -342,6 +342,7 @@ window.vfxPreloadMapSprites = vfxPreloadMapSprites;
 function _vfxPreDecode(im) {
     try { if (im && typeof im.decode === 'function') im.decode().catch(() => {}); } catch (e) {}
 }
+const _FX_BLANK_PX = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 function _preloadFxFrames(dir, prefix, n) {
     let key = dir + '/' + prefix;
     let cached = _spellFxCache.get(key);
@@ -350,14 +351,45 @@ function _preloadFxFrames(dir, prefix, n) {
         _spellFxCache.set(key, cached);
         return cached;
     }
+    let url0 = 'assets/fx/' + encodeURIComponent(dir) + '/' + prefix + '_0.png';
+    let atlasHit = (typeof _atlasLookup === 'function') ? _atlasLookup(url0) : null;
     let arr = [];
-    for (let i = 0; i < n; i++) {
-        let url = 'assets/fx/' + encodeURIComponent(dir) + '/' + prefix + '_' + i + '.png';
-        arr.push(_vfxGetCachedImg(url));
+    if (atlasHit && !atlasHit.empty && typeof _loadAtlasSequence === 'function') {
+        for (let i = 0; i < n; i++) {
+            let ph = new Image();
+            ph.src = _FX_BLANK_PX;
+            arr.push(ph);
+        }
+        _loadAtlasSequence(
+            atlasHit,
+            1,
+            1,
+            (frames) => {
+                if (!frames) return;
+                for (let i = 0; i < n && i < frames.length; i++) {
+                    if (frames[i]) arr[i] = frames[i];
+                }
+            },
+            () => {
+                for (let i = 0; i < n; i++) {
+                    let url = 'assets/fx/' + encodeURIComponent(dir) + '/' + prefix + '_' + i + '.png';
+                    arr[i] = _vfxGetCachedImg(url);
+                }
+            }
+        );
+    } else {
+        for (let i = 0; i < n; i++) {
+            let url = 'assets/fx/' + encodeURIComponent(dir) + '/' + prefix + '_' + i + '.png';
+            arr.push(_vfxGetCachedImg(url));
+        }
     }
     if (_spellFxCache.size >= _SPELL_FX_CACHE_MAX) {
         let oldest = _spellFxCache.keys().next().value;
-        if (oldest !== undefined) _spellFxCache.delete(oldest);
+        if (oldest !== undefined) {
+            let oldArr = _spellFxCache.get(oldest);
+            if (typeof _revokeAnimEntryBlobs === 'function') _revokeAnimEntryBlobs(oldArr);
+            _spellFxCache.delete(oldest);
+        }
     }
     _spellFxCache.set(key, arr);
     return arr;
@@ -2125,7 +2157,8 @@ function _renderMobsImpl() {
             if (m.giltasPhase === 2) _innerAnimCls += ' mob-giltas-p2';     // 👑 v4.2 吉爾塔斯・滅世真身紫黑深淵霸體光環
             if (m.antQueenAwaken) _innerAnimCls += ' mob-antqueen-awaken';  // 👑 v4.3 覺醒黃金巨蟻女皇純金耀眼霸體光環
             if (m.wyvernKingBoss) _innerAnimCls += ' mob-wyvern-king';      // 🐉 v4.3 巨大飛龍王超巨型緋金烈焰霸主光環
-            let _shadowLayer = _spriteShadow ? `<img class="mob-anim-shadow w-24 h-24 p-1 object-contain pointer-events-none" src="assets/anim/${_animDir(_mAnimKey)}/idle_s_0.png" alt="" aria-hidden="true" onload="this.style.display='';this.style.visibility=''" onerror="this.style.visibility='hidden'">` : '';
+            let _sSub = (typeof MOB_ANIM_8DIR !== 'undefined' && MOB_ANIM_8DIR.has(_mAnimKey)) ? 'd6/' : '';
+            let _shadowLayer = _spriteShadow ? `<img class="mob-anim-shadow w-24 h-24 p-1 object-contain pointer-events-none" src="assets/anim/${_animDir(_mAnimKey)}/${_sSub}idle_s_0.png" alt="" aria-hidden="true" onload="this.style.display='';this.style.visibility=''" onerror="this.style.visibility='hidden'">` : '';
             // ⚔️ v2.7.22 武器揮動特效層(疊本體「前」·screen)：同影子機制·排在本體 img 之後
             let _weaponFx = MOB_ANIM_NAMES.has(_mAnimKey) && (typeof MOB_ANIM_WEAPON_FX !== 'undefined') && MOB_ANIM_WEAPON_FX.has(_mAnimKey);
             let _weaponLayer = _weaponFx ? `<img class="mob-anim-weapon w-24 h-24 p-1 object-contain pointer-events-none" src="assets/anim/${_animDir(_mAnimKey)}/idle_w_0.png" alt="" aria-hidden="true" onload="this.style.display='';this.style.visibility=''" onerror="this.style.visibility='hidden'">` : '';
@@ -2278,6 +2311,23 @@ const SIEGE_BUILD_POS = {
 };
 let _mobAnimCache = {};            // 怪名 → {idle,spawn,attack,skill,death:各[Image]|null} ｜ 'probing' ｜ null（全無）
 let _mobAnimTrimAt = 0;
+function _revokeAnimEntryBlobs(entry) {
+    if (!entry || typeof entry !== 'object' || typeof URL === 'undefined' || !URL.revokeObjectURL) return;
+    if (Array.isArray(entry)) {
+        for (let i = 0; i < entry.length; i++) {
+            let im = entry[i];
+            if (im && im._blobUrl) {
+                try { URL.revokeObjectURL(im._blobUrl); } catch (e) {}
+                im._blobUrl = null;
+            }
+        }
+        return;
+    }
+    for (let k in entry) {
+        if (k === '_probing') continue;
+        _revokeAnimEntryBlobs(entry[k]);
+    }
+}
 function _trimMobAnimCaches(now) {
     if (now < _mobAnimTrimAt) return;
     _mobAnimTrimAt = now + 10000;
@@ -2287,7 +2337,8 @@ function _trimMobAnimCaches(now) {
         let remaining = keys.length;
         for (let key of keys) {
             if (remaining <= limit) break;
-            if (cache[key] === 'probing' || keep.has(nameOf(key))) continue;
+            if (cache[key] === 'probing' || (cache[key] && cache[key]._probing) || keep.has(nameOf(key))) continue;
+            _revokeAnimEntryBlobs(cache[key]);
             delete cache[key]; remaining--;
         }
     };
@@ -2647,57 +2698,255 @@ function _enqueueFrameImg(url, priority, onLoad, onError) {
     }
 }
 
-function _probeFramesWin(urlFor, maxF, minF, done, priority) {
-    // 🚀 v3.4.40 快路徑 + v4.52 全域併發限流：幀數已知→透過併發池（上限 16 張）依優先權載入精確張數（零 404）。
-    //    仍逐幀檢查載入結果並只取「從 0 起的連續段」→ manifest 過期(少載/多載)也不會壞，語意與探測完全一致。
-    let url0 = urlFor(0);
-    let prio = (typeof priority === 'number') ? priority : _inferFramePriority(url0);
-    let known = _manifestCount(url0);
-    if (known !== null) {
-        if (known === 0) { done(null, 0); return; }                           // 確定沒有此序列→零請求
-        let got = [], left = known;
+// 🎞️ v4.53 雪碧圖快速載入＋背景切片還原層（搭配 tools/pack-sprite-atlas.py 與 js/atlas-manifest.js）
+//    命中 ATLAS_MANIFEST 時：整個資料夾／武器組僅發 1 條無損 WebP 請求（同頁多序列共用 LRU 快取），
+//    載入後將所需單格切回標準 Image（blob: PNG，每幀 2~4KB，DOM/CSS/blend-mode 100% 零改動）；
+//    未命中或載入失敗時自動無縫退回原逐幀 PNG。回滾開關：window.__atlasOff = true。
+const _ATLAS_SHEET_LRU_MAX = 48;
+const _atlasSheetCache = new Map();     // atlasUrl -> Image
+const _atlasSheetInflight = new Map();  // atlasUrl -> [{ onLoad, onError }]
+const _atlasStats = {
+    sheetRequests: 0,
+    sheetCacheHits: 0,
+    seqServed: 0,
+    framesSliced: 0,
+    fallbacks: 0
+};
+if (typeof window !== 'undefined') window._atlasStats = _atlasStats;
+
+function _atlasLookup(url0) {
+    if (typeof ATLAS_MANIFEST === 'undefined' || !ATLAS_MANIFEST) return null;
+    if (typeof window !== 'undefined' && window.__atlasOff) return null;
+    if (!url0) return null;
+    let p;
+    try { p = decodeURIComponent(url0); } catch (e) { return null; }
+    if (p.slice(-5) !== '0.png') return null;
+    let body = p.slice(0, -5);
+    let slash = body.lastIndexOf('/');
+    if (slash <= 0) return null;
+    let dirKey = body.slice(0, slash);
+    let prefix = body.slice(slash + 1);
+    let ent = ATLAS_MANIFEST[dirKey];
+    if (!ent || !ent.p || !ent.s) return null;
+    let spec = ent.s[prefix];
+    if (!spec) return { empty: true };
+    return { dirKey, ent, spec };
+}
+
+function _encodeRelPath(rel) {
+    return rel.split('/').map(encodeURIComponent).join('/');
+}
+
+function _loadAtlasSheet(atlasUrl, prio, onLoad, onError) {
+    let cached = _atlasSheetCache.get(atlasUrl);
+    if (cached) {
+        _atlasSheetCache.delete(atlasUrl);
+        _atlasSheetCache.set(atlasUrl, cached);
+        _atlasStats.sheetCacheHits++;
+        onLoad(cached);
+        return;
+    }
+    let waiters = _atlasSheetInflight.get(atlasUrl);
+    if (waiters) {
+        _atlasStats.sheetCacheHits++;
+        waiters.push({ onLoad, onError });
+        return;
+    }
+    waiters = [{ onLoad, onError }];
+    _atlasSheetInflight.set(atlasUrl, waiters);
+    _atlasStats.sheetRequests++;
+    _enqueueFrameImg(
+        atlasUrl,
+        prio,
+        (im) => {
+            _atlasSheetInflight.delete(atlasUrl);
+            if (_atlasSheetCache.size >= _ATLAS_SHEET_LRU_MAX) {
+                let oldest = _atlasSheetCache.keys().next().value;
+                if (oldest !== undefined) _atlasSheetCache.delete(oldest);
+            }
+            _atlasSheetCache.set(atlasUrl, im);
+            for (let i = 0; i < waiters.length; i++) {
+                try { waiters[i].onLoad(im); } catch (e) {}
+            }
+        },
+        () => {
+            _atlasSheetInflight.delete(atlasUrl);
+            for (let i = 0; i < waiters.length; i++) {
+                try { waiters[i].onError(); } catch (e) {}
+            }
+        }
+    );
+}
+
+function _sliceAtlasCell(sheetImg, sx, sy, fw, fh, cb) {
+    try {
+        if (typeof document === 'undefined' || !document.createElement) { cb(null); return; }
+        let cv = document.createElement('canvas');
+        cv.width = fw;
+        cv.height = fh;
+        let ctx = cv.getContext('2d');
+        if (!ctx) { cb(null); return; }
+        ctx.drawImage(sheetImg, sx, sy, fw, fh, 0, 0, fw, fh);
+        let makeImg = (url, blobUrl) => {
+            let im = new Image();
+            im.decoding = 'async';
+            if (blobUrl) im._blobUrl = blobUrl;
+            im.onload = () => { _vfxPreDecode(im); _atlasStats.framesSliced++; cb(im); };
+            im.onerror = () => {
+                if (blobUrl && typeof URL !== 'undefined' && URL.revokeObjectURL) {
+                    try { URL.revokeObjectURL(blobUrl); } catch (e) {}
+                }
+                cb(null);
+            };
+            im.src = url;
+        };
+        if (typeof cv.toBlob === 'function' && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+            cv.toBlob((blob) => {
+                if (!blob) { cb(null); return; }
+                let bu = URL.createObjectURL(blob);
+                makeImg(bu, bu);
+            }, 'image/png');
+        } else {
+            makeImg(cv.toDataURL('image/png'), null);
+        }
+    } catch (e) {
+        cb(null);
+    }
+}
+
+function _loadAtlasSequence(hit, prio, minF, done, onFallback) {
+    let segs = Array.isArray(hit.spec[0]) ? hit.spec : [hit.spec];
+    let total = 0;
+    for (let i = 0; i < segs.length; i++) total += segs[i][2];
+    if (total <= 0) { done(null, 0); return; }
+    let needPages = [];
+    let pageSet = new Set();
+    for (let i = 0; i < segs.length; i++) {
+        let pidx = segs[i][0];
+        if (!pageSet.has(pidx)) { pageSet.add(pidx); needPages.push(pidx); }
+    }
+    let sheets = {};
+    let pagesLeft = needPages.length;
+    let failed = false;
+    let encodedDir = _encodeRelPath(hit.dirKey);
+
+    let startSlicing = () => {
+        let got = new Array(total);
+        let left = total;
+        let outIdx = 0;
         let step = () => {
             if (--left > 0) return;
             let n = 0;
-            while (n < known && got[n]) n++;                                  // 連續段（與探測同語意）
+            while (n < total && got[n]) n++;
+            if (n === 0 && total > 0) {
+                _atlasStats.fallbacks++;
+                onFallback();
+                return;
+            }
+            _atlasStats.seqServed++;
             done(n >= (minF || 2) ? got.slice(0, n) : null, n);
         };
-        for (let i = 0; i < known; i++) {
-            let idx = i;
-            _enqueueFrameImg(
-                urlFor(idx),
-                prio,
-                (im) => { got[idx] = im; step(); },
-                () => { got[idx] = false; step(); }                           // manifest 過期→該幀當缺號·截斷至連續段
-            );
+        for (let si = 0; si < segs.length; si++) {
+            let [pidx, startCell, cnt] = segs[si];
+            let pmeta = hit.ent.p[pidx];
+            let cols = pmeta[1], fw = pmeta[2], fh = pmeta[3];
+            let sheetImg = sheets[pidx];
+            for (let k = 0; k < cnt; k++) {
+                let targetIdx = outIdx++;
+                let cell = startCell + k;
+                let sx = (cell % cols) * fw;
+                let sy = Math.floor(cell / cols) * fh;
+                _sliceAtlasCell(sheetImg, sx, sy, fw, fh, (im) => {
+                    got[targetIdx] = im || false;
+                    step();
+                });
+            }
         }
-        return;
+    };
+
+    for (let i = 0; i < needPages.length; i++) {
+        let pidx = needPages[i];
+        let pmeta = hit.ent.p[pidx];
+        if (!pmeta) { failed = true; _atlasStats.fallbacks++; onFallback(); return; }
+        let atlasUrl = encodedDir + '/' + encodeURIComponent(pmeta[0]);
+        _loadAtlasSheet(
+            atlasUrl,
+            prio,
+            (im) => {
+                if (failed) return;
+                sheets[pidx] = im;
+                if (--pagesLeft === 0) startSlicing();
+            },
+            () => {
+                if (failed) return;
+                failed = true;
+                _atlasStats.fallbacks++;
+                onFallback();
+            }
+        );
     }
-    const WIN = 6;
-    let results = [], next = 0, inFlight = 0, stopAt = maxF, finished = false;
-    function settle() {
-        if (finished) return;
-        let n = 0;
-        while (n < stopAt && results[n]) n++;                      // 從 0 起算的連續已載幀數
-        if (n >= stopAt || results[n] === false) {                 // 連續段已確定（其後在途的載完也不影響結果）
-            finished = true;
-            done(n >= minF ? results.slice(0, n) : null, n);
+}
+
+function _probeFramesWin(urlFor, maxF, minF, done, priority) {
+    // 🚀 v3.4.40 快路徑 + v4.52 全域併發限流 + v4.53 無損 WebP 雪碧圖優先通道：
+    //    先查 ATLAS_MANIFEST（命中時 1 條 WebP 請求供同頁全序列共用）；未命中或失敗則無縫退回原 PNG 路徑。
+    let url0 = urlFor(0);
+    let prio = (typeof priority === 'number') ? priority : _inferFramePriority(url0);
+    let runPngFallback = () => {
+        let known = _manifestCount(url0);
+        if (known !== null) {
+            if (known === 0) { done(null, 0); return; }                           // 確定沒有此序列→零請求
+            let got = [], left = known;
+            let step = () => {
+                if (--left > 0) return;
+                let n = 0;
+                while (n < known && got[n]) n++;                                  // 連續段（與探測同語意）
+                done(n >= (minF || 2) ? got.slice(0, n) : null, n);
+            };
+            for (let i = 0; i < known; i++) {
+                let idx = i;
+                _enqueueFrameImg(
+                    urlFor(idx),
+                    prio,
+                    (im) => { got[idx] = im; step(); },
+                    () => { got[idx] = false; step(); }                           // manifest 過期→該幀當缺號·截斷至連續段
+                );
+            }
             return;
         }
-        pump();
-    }
-    function pump() {
-        while (!finished && inFlight < WIN && next < stopAt) {
-            let i = next++; inFlight++;
-            _enqueueFrameImg(
-                urlFor(i),
-                prio,
-                (im) => { inFlight--; results[i] = im; settle(); },
-                () => { inFlight--; results[i] = false; if (i < stopAt) stopAt = i; settle(); }
-            );
+        const WIN = 6;
+        let results = [], next = 0, inFlight = 0, stopAt = maxF, finished = false;
+        function settle() {
+            if (finished) return;
+            let n = 0;
+            while (n < stopAt && results[n]) n++;                      // 從 0 起算的連續已載幀數
+            if (n >= stopAt || results[n] === false) {                 // 連續段已確定（其後在途的載完也不影響結果）
+                finished = true;
+                done(n >= minF ? results.slice(0, n) : null, n);
+                return;
+            }
+            pump();
         }
+        function pump() {
+            while (!finished && inFlight < WIN && next < stopAt) {
+                let i = next++; inFlight++;
+                _enqueueFrameImg(
+                    urlFor(i),
+                    prio,
+                    (im) => { inFlight--; results[i] = im; settle(); },
+                    () => { inFlight--; results[i] = false; if (i < stopAt) stopAt = i; settle(); }
+                );
+            }
+        }
+        pump();
+    };
+    let atlasHit = _atlasLookup(url0);
+    if (atlasHit) {
+        if (atlasHit.empty) { done(null, 0); return; }
+        _loadAtlasSequence(atlasHit, prio, minF, done, runPngFallback);
+        return;
     }
-    pump();
+    runPngFallback();
 }
 function _mobAnimProbe(name) {
     if (_mobAnimCache[name] !== undefined) return;
