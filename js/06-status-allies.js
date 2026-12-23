@@ -932,6 +932,7 @@ function allyQiguAttack(ally, t, wpn) {
     let _ocAQ = (typeof allyAspdOverclock === 'function') ? allyAspdOverclock(ally, false) : null;
     dmg = Math.max(1, Math.floor(dmg * royalAllyMult()));   // 👑 王族魅力加成：傭兵造成傷害 ×(1+魅力/200)
     if (_ocAQ && _ocAQ.dmgMult > 1) dmg = Math.max(1, Math.floor(dmg * _ocAQ.dmgMult));   // ⚡ v4.5 傭兵奇古獸超頻第二段最終傷害
+    if (typeof egSquadApplyIncomingDmg === 'function') dmg = egSquadApplyIncomingDmg(t, dmg, ele, true);   // 👥 v4.50 傭兵奇古獸同套組隊四屬抗＋獨立魔傷減免
     t.curHp -= dmg; t.justHit = (ele !== 'none') ? ele : 'magic';
     if (t.st && t.st.mrhalf > 0) t.st.mrhalf = 0;
     mobWake(t);
@@ -973,6 +974,7 @@ function allyQiguAttack(ally, t, wpn) {
             qDmg = Math.max(1, Math.floor(qDmg * fragileMult(qt) * illuLvMult(ally)));
             qDmg = Math.max(1, Math.floor(qDmg * elementCounterMult(ele, qt.e)));
             if (_ocAQ.dmgMult > 1) qDmg = Math.max(1, Math.floor(qDmg * _ocAQ.dmgMult));
+            if (typeof egSquadApplyIncomingDmg === 'function') qDmg = egSquadApplyIncomingDmg(qt, qDmg, ele, true);   // 👥 v4.50 傭兵奇古獸追擊同套組隊四屬抗＋獨立魔傷減免
             let _qDisp = Math.max(1, Math.floor(qDmg * royalAllyMult()));
             logCombat(`<span class="font-bold" style="color:#38bdf8;text-shadow:0 0 6px #0284c7;">⚡【協力·${ally._allyName}·極速追擊】</span>奇古獸殘影轟擊 <span class="${getMobColor(qt.lv)}">${qt.n}</span>，造成 ${_qDisp} 點魔法傷害${_ocAQ.dmgMult > 1 ? ` [超頻×${_ocAQ.dmgMult.toFixed(2)}]` : ''}。`, 'magic');
             _allyDamageMob(ally, qt, qDmg, (ele !== 'none') ? ele : 'magic', 'magic');

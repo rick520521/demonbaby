@@ -1055,13 +1055,38 @@ function calcHardcoreGradedDropRate(itemId, baseRatePct, mob, rawWorldMult, reli
     let isBoss = !!(mob && mob.boss);
     // 🔒 100% 任務/必定掉落或 <=0.001% 極稀遺物原率不受向下縮放，僅限制過度疊乘上限
     if (pct >= 99.9) return Math.min(1, (pct * (relicX2 || 1)) / 100);
-    // 💎 v4.47 遺物石整體掉落率固定基準（0.5%）：不受向下硬核縮放，維持實際期望值與圖鑑顯示一致
+    // 💎 v4.50 遺物石 T1～T4 差異掉落率＋BOSS 獨立表＋限定時間 BOSS 除外＋組隊倍率：
+    //   - 一般怪：T1 0.10% / T2 0.06% / T3 0.03% / T4 0.01%
+    //   - 一般 BOSS（獨立表）：T1 3.50% / T2 2.50% / T3 1.80% / T4 1.20%
+    //   - 限定時間 BOSS（除外，不分 T 階拉低）：
+    //       一般世界：冷卻王 3.50% / 每日王 5.00%
+    //       普通席琳：冷卻王 5.00% / 每日王 10.00%（×組隊倍率 1 + 0.05×(P-1)）
+    //       瘋狂席琳：冷卻王 10.00% / 每日王 20.00%（×組隊倍率 1 + 0.10×(P-1)）
     let _dItem = (typeof DB !== 'undefined' && DB.items) ? DB.items[itemId] : null;
     if (_dItem && _dItem.relicStone) {
+        let _rTier = (typeof RELIC_STONE_META !== 'undefined' && RELIC_STONE_META[itemId] && RELIC_STONE_META[itemId].tier) || 1;
+        let _mobTbl = (typeof RELIC_STONE_TIER_DROP_PCT !== 'undefined') ? RELIC_STONE_TIER_DROP_PCT : { 1: 0.10, 2: 0.06, 3: 0.03, 4: 0.01 };
+        let _bossTbl = (typeof RELIC_STONE_BOSS_TIER_DROP_PCT !== 'undefined') ? RELIC_STONE_BOSS_TIER_DROP_PCT : { 1: 3.50, 2: 2.50, 3: 1.80, 4: 1.20 };
+        let effPct = isBoss ? (_bossTbl[_rTier] || 1.20) : (_mobTbl[_rTier] || 0.10);
+        if (isBoss) {
+            let mk = (typeof mapState !== 'undefined' && mapState) ? mapState.current : '';
+            let isDaily = (typeof isDailyLimitedBossMap === 'function') && isDailyLimitedBossMap(mk);
+            let isFixedCd = (typeof isFixedCooldownBossMap === 'function') && isFixedCooldownBossMap(mk);
+            if (isDaily || isFixedCd) {
+                if (mob && mob._sherine && mob._sherineMad) {
+                    effPct = isDaily ? 20 : 10;
+                } else if (mob && mob._sherine) {
+                    effPct = isDaily ? 10 : 5;
+                } else {
+                    effPct = isDaily ? 5 : 3.5;
+                }
+            }
+        }
+        let sqRelicMult = (typeof egSquadRewardProfile === 'function') ? egSquadRewardProfile(mob).relicDropMult : 1;
         let cfgR = _HARDCORE_DROP_TIER_CFG.hero;
         let wMaxR = isBoss ? cfgR.bossWorldMax : cfgR.mobWorldMax;
         let clampedWorldR = Math.min(wMaxR, Math.max(1, Number(rawWorldMult) || 1));
-        return Math.min(1, (pct * clampedWorldR * (relicX2 || 1)) / 100);
+        return Math.min(1, (effPct * clampedWorldR * sqRelicMult * (relicX2 || 1)) / 100);
     }
     let tier = getDropBalanceGrade(itemId, mob);
     let cfg = _HARDCORE_DROP_TIER_CFG[tier] || _HARDCORE_DROP_TIER_CFG.common;
@@ -1238,8 +1263,9 @@ function killMob(idx) {
     // 🔧 轉場建築（往上層的樓梯 / 遺忘之島傳送門）：擊敗即進入下一層/島，不顯示「擊敗了…」戰鬥訊息（race 建築且 noAutoTeleport，排除攻城塔/城門）
     let _hideKillMsg = (mob.race === '建築' && mob.noAutoTeleport);
     if(!_hideKillMsg) logCombat(`擊敗了 <span class="${getMobColor(mob.lv)}">${mob.n}</span>！`, 'player-heavy');  // 👈 新增
-    // 🤝 v3.7.62 組隊經驗不再拆分：主玩家、每名未倒地傭兵、每隻未倒地寵物各取得完整經驗；既有組隊加成保留。
-    let _expEach = mob.exp * (1 + partyExpBonusPct() / 100);
+    // 🤝 v3.7.62 組隊經驗不再拆分：主玩家、每名未倒地傭兵、每隻未倒地寵物各取得完整經驗；v4.50 席琳(半額)／瘋狂席琳(全額)組隊獎勵。
+    let _sqRew = (typeof egSquadRewardProfile === 'function') ? egSquadRewardProfile(mob) : { expBonusPct: 0, goldBonusPct: 0, relicDropMult: 1, bossShardBonus: 0, bossExtraRollChance: 0 };
+    let _expEach = mob.exp * (1 + (partyExpBonusPct() + (_sqRew.expBonusPct || 0)) / 100);
     let _fGrowthMult = (player.skills && player.skills.includes('sk_fencer_growth')) ? 1.10 : 1;   // ⚔️ 劍士【成長】被動：狩獵經驗值 +10%
     let _utExpPct = (player._utCrossExpPct || 0) + ((player._utEyeWhiteUntil || 0) > state.ticks ? 30 : 0);   // ✝️👁️ v4.1 魔神的十字架＋銀白魔眼（v4.33 已移除覺醒英雄變形卷軸 +5% 經驗加成）
     let _petExpGain = Math.floor(_expEach * (1 + (dollFieldVal('expBonus') + _utExpPct) / 100));   // 🐾 每隻存活寵物各得完整玩家份額；玩家滿等不影響養寵
@@ -1271,7 +1297,7 @@ function killMob(idx) {
         let g = _goldRange.min + Math.floor(Math.random() * (_goldRange.max - _goldRange.min + 1));
         g = Math.max(1, Math.floor(g * (0.9 + Math.random() * 0.2)));   // 💰 最終金額額外浮動 −10%～+10%
         // ⚠️v3.0.82 經典模式金幣÷2 已移除（一般＝經典；歷次：×1/10 → ×1/3 → ×1/2 → ×1）
-        g = Math.floor(g * (1 + dollFieldVal('goldBonus') / 100) * partyRewardMult() * ((!player.classicMode && player._setPlunder3) ? 1.30 : 1));   // 🪆 娃娃加成後再乘有效隊伍人數（最高 ×8）＋💰掠奪3/5金幣+30%
+        g = Math.floor(g * (1 + dollFieldVal('goldBonus') / 100) * partyRewardMult() * (1 + (_sqRew.goldBonusPct || 0) / 100) * ((!player.classicMode && player._setPlunder3) ? 1.30 : 1));   // 🪆 娃娃加成＋瘋狂席琳組隊金幣加成＋💰掠奪3/5金幣+30%
         player.gold += g;
         // 🔧 金幣不再逐殺輸出於系統日誌；改由 gameLoop 累積、flushAwaySummary 以「掛機期間獲得總金幣」統一顯示。
 
@@ -1395,21 +1421,33 @@ function killMob(idx) {
     let dropList = _kbNoReward ? [] : (MOB_DROPS[mob.n] || []);   // 🔧 魔獸軍王之室：除頭目外不掉落物品
     let _dropBase = (mob._grace ? 5 : (mob._sherine ? (mob._sherineMad ? 5 : 3) : 1));   // 🔮 席琳的世界 ×3（瘋狂×5）／恩賜怪 ×5（無組隊疊乘）
     let _dropMult = _dropBase * classicDropMult();
-    dropList.forEach(entry => {
-        let itemId = entry[0];
-        let ratePct = entry[1];               // 機率(%)
-        if(!DB.items[itemId]) return;          // 該物品不存在於資料庫則略過
-        if(itemId === 'sherine_crystal' && !mob._sherine) return;                       // 🔮 席琳結晶僅限開啟席琳世界掉落
-        if(itemId === 'sherine_crystal_relic' && !(mob._sherine && mob._sherineMad)) return; // 🏺 遺物席琳結晶僅限開啟瘋狂席琳世界掉落
-        if(trialDropBlocked(itemId)) return;   // 🔒 試煉兌換道具：僅本職擊殺才掉＋🔥 v3.0.78 須已接取對應試煉且未達需求數量
-        if (typeof trialForced100 === 'function' && trialForced100(itemId)) { grantPartyTrialQuestDrop(itemId, 1); return; }   // 🔥 接取制試煉道具：通過閘門後 100% 掉落
-        let _clMult = (mob.n === '卡瑞' && itemId === 'wpn_dragonslayer') ? 1 : trialItemDropMult(itemId);
-        let _relicX2 = (DB.items[itemId].relic && typeof mainPlayerHasEquippedEffect === 'function' && mainPlayerHasEquippedEffect('relicDropX2')) ? 2 : 1;   // 幸運暴走兔腳只讀主操作玩家裝備
-        let _wgDrop = (typeof worldWeaponDropRateMult === 'function') ? worldWeaponDropRateMult(itemId, !!mob._sherine, !!(mob._sherine && mob._sherineMad)) : 1;
-        let _plunderDrop = (!player.classicMode && player._setPlunder5 && ratePct < 100) ? 1.25 : 1;
-        let _finalDropChance = calcHardcoreGradedDropRate(itemId, ratePct, mob, _dropBase * _clMult * _wgDrop * _plunderDrop, _relicX2);
-        if(Math.random() < _finalDropChance) gainItem(itemId, 1);
-    });
+    let _rollMobDropsOnce = () => {
+        dropList.forEach(entry => {
+            let itemId = entry[0];
+            let ratePct = entry[1];               // 機率(%)
+            if(!DB.items[itemId]) return;          // 該物品不存在於資料庫則略過
+            if(itemId === 'sherine_crystal' && !mob._sherine) return;                       // 🔮 席琳結晶僅限開啟席琳世界掉落
+            if(itemId === 'sherine_crystal_relic' && !(mob._sherine && mob._sherineMad)) return; // 🏺 遺物席琳結晶僅限開啟瘋狂席琳世界掉落
+            if(trialDropBlocked(itemId)) return;   // 🔒 試煉兌換道具：僅本職擊殺才掉＋🔥 v3.0.78 須已接取對應試煉且未達需求數量
+            if (typeof trialForced100 === 'function' && trialForced100(itemId)) { grantPartyTrialQuestDrop(itemId, 1); return; }   // 🔥 接取制試煉道具：通過閘門後 100% 掉落
+            let _clMult = (mob.n === '卡瑞' && itemId === 'wpn_dragonslayer') ? 1 : trialItemDropMult(itemId);
+            let _relicX2 = (DB.items[itemId].relic && typeof mainPlayerHasEquippedEffect === 'function' && mainPlayerHasEquippedEffect('relicDropX2')) ? 2 : 1;   // 幸運暴走兔腳只讀主操作玩家裝備
+            let _wgDrop = (typeof worldWeaponDropRateMult === 'function') ? worldWeaponDropRateMult(itemId, !!mob._sherine, !!(mob._sherine && mob._sherineMad)) : 1;
+            let _plunderDrop = (!player.classicMode && player._setPlunder5 && ratePct < 100) ? 1.25 : 1;
+            let _finalDropChance = calcHardcoreGradedDropRate(itemId, ratePct, mob, _dropBase * _clMult * _wgDrop * _plunderDrop, _relicX2);
+            if(Math.random() < _finalDropChance) gainItem(itemId, 1);
+        });
+    };
+    _rollMobDropsOnce();
+    // 👑 v4.50 瘋狂席琳組隊 BOSS 額外獎勵：保底遺物碎片＋P≥4 機率額外戰利品重骰
+    if (!_kbNoReward && _sqRew.bossShardBonus > 0 && DB.items['item_relic_shard']) {
+        gainItem('item_relic_shard', _sqRew.bossShardBonus);
+        if (!state.ff) logSys(`<span class="text-fuchsia-300 font-bold">💎【瘋狂席琳・組隊保底】</span>討伐 ${mob.n}（隊伍×${mob._squadP}）額外獲得 <b>遺物碎片 ×${_sqRew.bossShardBonus}</b>！`);
+    }
+    if (!_kbNoReward && _sqRew.bossExtraRollChance > 0 && dropList.length > 0 && Math.random() < _sqRew.bossExtraRollChance) {
+        if (!state.ff) logSys(`<span class="text-amber-300 font-bold">👑【瘋狂席琳・組隊額外戰利品】</span>隊伍協力討伐 ${mob.n} 觸發額外掉落判定！`);
+        _rollMobDropsOnce();
+    }
 
     // === 🔧 萬能藥稀有掉落：等級 40 以上、非血盟。一般敵人 0.01%；頭目 1%（排除夢幻之島頭目），擊殺後隨機掉落 6 種萬能藥之一 ===
     if (!_kbNoReward && !mob.siegeV2 && (mob.lv || 0) >= 40 && mob.race !== '血盟') {   // 🗝️ 軍王之室小怪／城戰 V2 守軍不進萬能藥掉落
@@ -2491,12 +2529,75 @@ function egEffectiveSquadSize(mob) {
     }
     return Math.min(8, Math.max(1, Number(p.toFixed(2))));
 }
+function isDailyLimitedBossMap(mapKey) {
+    if (!mapKey) return false;
+    if (mapKey === 'rasta_giltas_throne') return true;
+    if (typeof DRAGON_RAID_LAIRS !== 'undefined' && DRAGON_RAID_LAIRS && DRAGON_RAID_LAIRS[mapKey]) return true;
+    return false;
+}
+function egSquadRewardProfile(mob) {
+    let P = (mob && mob._squadP > 1) ? mob._squadP : 1;
+    let extra = Math.max(0, P - 1);
+    if (extra <= 0 || !mob || !mob._sherine) {
+        return { expBonusPct: 0, goldBonusPct: 0, relicDropMult: 1, bossShardBonus: 0, bossExtraRollChance: 0 };
+    }
+    if (mob._sherineMad) {
+        // 🔥 瘋狂席琳：完整組隊獎勵（經驗 +8%/人、金幣 +10%/人、遺物石掉率 +10%/人、BOSS 保底碎片 2×extra、P≥4 BOSS 額外戰利品重骰 10%～40%）
+        return {
+            expBonusPct: Math.round(extra * 8),
+            goldBonusPct: Math.round(extra * 10),
+            relicDropMult: Number((1 + extra * 0.10).toFixed(3)),
+            bossShardBonus: mob.boss ? Math.round(extra * 2) : 0,
+            bossExtraRollChance: (mob.boss && P >= 4) ? Math.min(0.40, 0.10 + (P - 4) * 0.075) : 0
+        };
+    }
+    // 🔮 普通席琳：僅開放「經驗」與「遺物石掉率」為瘋狂席琳的一半（+4%/人、+5%/人）
+    return {
+        expBonusPct: Math.round(extra * 4),
+        goldBonusPct: 0,
+        relicDropMult: Number((1 + extra * 0.05).toFixed(3)),
+        bossShardBonus: 0,
+        bossExtraRollChance: 0
+    };
+}
 function egSquadScaleParams(mob) {
     let P = egEffectiveSquadSize(mob);
-    let hpMult = (mob && mob.boss) ? P : (1 + 0.5 * (P - 1));
-    let drAdd = (mob && mob.boss) ? Math.round((P - 1) * 4) : 0;
-    let relicQualityBoostPct = Math.round((P - 1) * 7);
-    return { P, hpMult, drAdd, relicQualityBoostPct };
+    let extra = Math.max(0, P - 1);
+    let isBoss = !!(mob && mob.boss);
+    let isSherine = !!(mob && mob._sherine);
+    let isMad = !!(isSherine && mob._sherineMad);
+    // ⚖️ v4.50 終局對齊組隊縮放：Lv.80+ 吃滿 100%，前中期依等級平滑保護（最低 35%），單人 P=1 全部為 0
+    // 一般怪依環境三階分流：一般地圖 / 一般席林 / 瘋狂席林（單人基礎不變）
+    let lvFactor = Math.min(1, Math.max(0.35, ((mob && mob.lv) || 1) / 80));
+    let hpStep = isBoss ? 1.0 : (isMad ? 0.90 : (isSherine ? 0.70 : 0.50));
+    let drStep = isBoss ? 8 : (isMad ? 7 : (isSherine ? 5 : 3));
+    let dmgStep = isBoss ? 0.15 : (isMad ? 0.13 : (isSherine ? 0.10 : 0.06));
+    let acStep = isBoss ? 10 : (isMad ? 8 : (isSherine ? 6 : 4));
+    let mrStep = isBoss ? 20 : (isMad ? 16 : (isSherine ? 12 : 8));
+    let eleStep = isBoss ? 8 : (isMad ? 7 : (isSherine ? 5.5 : 4));
+    let eleCap = isBoss ? 55 : (isMad ? 48 : (isSherine ? 38 : 28));
+    let mdrStep = isBoss ? 5 : (isMad ? 4.5 : (isSherine ? 3.5 : 2.5));
+    let mdrCap = isBoss ? 35 : (isMad ? 30 : (isSherine ? 24 : 18));
+    let hpMult = Number((1 + extra * hpStep).toFixed(3));
+    let drAdd = Math.round(extra * drStep * lvFactor);
+    let dmgMult = Number((1 + extra * dmgStep).toFixed(3));
+    let acAdd = -Math.round(extra * acStep * lvFactor);
+    let mrAdd = Math.round(extra * mrStep * lvFactor);
+    let eleResPct = Math.min(eleCap, Math.round(extra * eleStep * lvFactor));
+    let magicDrPct = Math.min(mdrCap, Math.round(extra * mdrStep * lvFactor));
+    let relicQualityBoostPct = Math.round(extra * 7);
+    return { P, hpMult, drAdd, dmgMult, acAdd, mrAdd, eleResPct, magicDrPct, relicQualityBoostPct };
+}
+function egSquadApplyIncomingDmg(target, dmg, ele, isMagic) {
+    if (!target || !(dmg > 0)) return Math.max(0, dmg || 0);
+    let cur = Math.floor(dmg);
+    if (target._squadEleResPct > 0 && ele && (ele === 'fire' || ele === 'water' || ele === 'earth' || ele === 'wind')) {
+        cur = Math.max(1, Math.floor(cur * (1 - target._squadEleResPct / 100)));
+    }
+    if (target._squadMagicDrPct > 0 && isMagic) {
+        cur = Math.max(1, Math.floor(cur * (1 - target._squadMagicDrPct / 100)));
+    }
+    return cur;
 }
 function egApplySquadScaling(mob) {
     if (!mob || mob._squadScaled) return;
@@ -2504,12 +2605,19 @@ function egApplySquadScaling(mob) {
     mob._squadP = sc.P;
     mob._squadHpMult = sc.hpMult;
     mob._squadDrAdd = sc.drAdd;
+    mob._squadDmgMult = sc.dmgMult;
+    mob._squadAcAdd = sc.acAdd;
+    mob._squadMrAdd = sc.mrAdd;
+    mob._squadEleResPct = sc.eleResPct;
+    mob._squadMagicDrPct = sc.magicDrPct;
     mob._squadScaled = true;
     if (sc.hpMult > 1) {
         mob.hp = Math.max(1, Math.round((mob.hp || 1) * sc.hpMult));
         mob.curHp = mob.hp;
     }
     if (sc.drAdd > 0) mob.dr = (mob.dr || 0) + sc.drAdd;
+    if (sc.acAdd < 0) mob.ac = (mob.ac || 0) + sc.acAdd;
+    if (sc.mrAdd > 0) mob.mr = (mob.mr || 0) + sc.mrAdd;
 }
 
 // 🛡️ v4.20 / v4.21 終局王判定單一來源（供防禦重塑與 BOSS 分階自動回血／狂暴再生共用）

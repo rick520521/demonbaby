@@ -3469,6 +3469,7 @@ function qiguPlayerAttack(target, wpn) {
     let _ocQ = (typeof playerAspdOverclock === 'function') ? playerAspdOverclock(false) : null;
     if (typeof bossRelicAllDmgMult === 'function') { let _qbm = bossRelicAllDmgMult(player, target, true); if (_qbm !== 1) dmg = Math.max(1, Math.floor(dmg * _qbm)); }   // ✦ 方案 A+C：王魂共鳴＆防具飾品最終增傷
     if (_ocQ && _ocQ.dmgMult > 1) dmg = Math.max(1, Math.floor(dmg * _ocQ.dmgMult));   // ⚡ v4.5 奇古獸普攻超頻第二段最終傷害
+    if (typeof egSquadApplyIncomingDmg === 'function') dmg = egSquadApplyIncomingDmg(target, dmg, ele, true);   // 👥 v4.50 奇古獸普攻套用組隊四屬抗＋獨立魔傷減免（不受 ignoreMr 無視）
     target.curHp -= dmg;
     target.justHit = (ele !== 'none') ? ele : 'magic';
     if (typeof moonShatterOnDamage === 'function') moonShatterOnDamage(player, target, dmg);
@@ -3531,6 +3532,7 @@ function qiguPlayerAttack(target, wpn) {
             if (_qBpKey === 'valakas_resonance' && qt._burnDot && qt._burnDot.left > 0) qDmg = Math.max(1, Math.floor(qDmg * 1.30));
             if (typeof bossRelicAllDmgMult === 'function') { let _qbm2 = bossRelicAllDmgMult(player, qt, true); if (_qbm2 !== 1) qDmg = Math.max(1, Math.floor(qDmg * _qbm2)); }
             if (_ocQ.dmgMult > 1) qDmg = Math.max(1, Math.floor(qDmg * _ocQ.dmgMult));
+            if (typeof egSquadApplyIncomingDmg === 'function') qDmg = egSquadApplyIncomingDmg(qt, qDmg, ele, true);   // 👥 v4.50 奇古獸超頻追擊同套組隊四屬抗＋獨立魔傷減免
             qt.curHp -= qDmg;
             if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(qt, qDmg, 'magic');
             qt.justHit = (ele !== 'none') ? ele : 'magic';

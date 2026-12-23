@@ -374,17 +374,35 @@ function _rsInferStoneTags(id, op, origDesc, origType) {
   }
 })();
 
-// 💎 v4.47 遺物石整體掉落率統一調整為 0.5%（僅套用於 RELIC_STONE_META 內之遺物石，不影響箭筒／寵物裝／寵物蛋／突破材料）
-const RELIC_STONE_UNIFIED_DROP_PCT = 0.5;
+// 💎 v4.50 遺物石 T1～T4 階級基礎掉落率（一般怪／一般 BOSS 獨立表；限定時間 BOSS 除外，由 js/05 處理）
+const RELIC_STONE_TIER_DROP_PCT = { 1: 0.10, 2: 0.06, 3: 0.03, 4: 0.01 };
+const RELIC_STONE_BOSS_TIER_DROP_PCT = { 1: 3.50, 2: 2.50, 3: 1.80, 4: 1.20 };
 (function _rsNormalizeRelicStoneDrops() {
   if (typeof MOB_DROPS === 'undefined' || !MOB_DROPS) return;
+  let bossNames = new Set();
+  if (typeof DB !== 'undefined' && DB.maps) {
+    for (const mk in DB.maps) {
+      let mp = DB.maps[mk];
+      if (!mp) continue;
+      if (Array.isArray(mp.mobs)) {
+        for (let m of mp.mobs) { if (m && m.boss && m.n) bossNames.add(m.n); }
+      }
+      if (mp.boss && mp.boss.n) bossNames.add(mp.boss.n);
+      if (Array.isArray(mp.bosses)) {
+        for (let b of mp.bosses) { if (b && b.n) bossNames.add(b.n); }
+      }
+    }
+  }
   for (const mobName in MOB_DROPS) {
     let list = MOB_DROPS[mobName];
     if (!Array.isArray(list)) continue;
+    let isBossMob = bossNames.has(mobName);
     for (let i = 0; i < list.length; i++) {
       let row = list[i];
-      if (Array.isArray(row) && row[0] && RELIC_STONE_META[row[0]]) {
-        row[1] = RELIC_STONE_UNIFIED_DROP_PCT;
+      let meta = (Array.isArray(row) && row[0]) ? RELIC_STONE_META[row[0]] : null;
+      if (meta) {
+        let t = meta.tier || 1;
+        row[1] = isBossMob ? (RELIC_STONE_BOSS_TIER_DROP_PCT[t] || 1.20) : (RELIC_STONE_TIER_DROP_PCT[t] || 0.10);
       }
     }
   }

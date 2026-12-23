@@ -174,6 +174,7 @@ function egMobIsControlImmune(mob) {
 function egMobOutgoingDmgMult(mob) {
   if (!mob) return 1;
   let mul = 1;
+  if (mob._squadDmgMult > 1) mul *= mob._squadDmgMult;   // 👥 v4.50 多角色組隊縮放：怪物攻擊傷害倍率
   if (mob._lordFrenzyStacks > 0 && egMobHasAffix(mob, 'lord_frenzy')) {
     mul *= (1 + mob._lordFrenzyStacks * 0.10);
   }
@@ -188,6 +189,7 @@ function egApplyMobDefenseAffixes(target, dmg, opts) {
   if (isProbe) {
     // 探測／面板估算：不改變狀態、只計算靜態減免
     let dProbe = dmg;
+    if (typeof egSquadApplyIncomingDmg === 'function') dProbe = egSquadApplyIncomingDmg(target, dProbe, o.ele, !!o.isMagic);
     if (egMobHasAffix(target, 'unyielding') && target.curHp <= (target.hp || 1) * 0.35) dProbe = Math.max(1, Math.floor(dProbe * 0.80));
     if (egMobHasAffix(target, 'lord_frenzy') && (target._lordFrenzyStacks || 0) > 0) dProbe = Math.max(1, Math.floor(dProbe * (1 - target._lordFrenzyStacks * 0.05)));
     if (target._wardMode === 'phys' && !o.isMagic) dProbe = Math.max(1, Math.floor(dProbe * 0.55));
@@ -196,6 +198,7 @@ function egApplyMobDefenseAffixes(target, dmg, opts) {
   }
 
   let cur = Math.floor(dmg);
+  if (typeof egSquadApplyIncomingDmg === 'function') cur = egSquadApplyIncomingDmg(target, cur, o.ele, !!o.isMagic);   // 👥 v4.50 組隊四屬抗性＋獨立魔傷減免（不受 ignoreMr 無視）
   let now = (typeof state !== 'undefined' && state) ? (state.ticks || 0) : 0;
 
   // 1. 雙護膜（席琳結晶守護靈 -45% 或 光闇龍最終階 -30%）
