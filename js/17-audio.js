@@ -65,11 +65,23 @@ function _sfxTryLoad(key, def) {
     tryNext();
 }
 
+var _sfxPreloaded = false;
+function _sfxPreloadAll() {
+    if (_sfxPreloaded) return;
+    _sfxPreloaded = true;
+    Object.keys(SFX_DEFS).forEach(function (k) { var def = SFX_DEFS[k]; if (def.preload !== false && _sfxPool[k] === undefined) _sfxTryLoad(k, def); });
+}
+
 function _sfxInit() {
     if (_sfxInited) return; _sfxInited = true;
     _sfxLoadCfg();
-    Object.keys(SFX_DEFS).forEach(function (k) { var def = SFX_DEFS[k]; if (def.preload !== false) _sfxTryLoad(k, def); });
     _sfxSyncUI();
+    // 🚀 v4.49 延後音效預載：不在開局搶頻寬，等首次點擊／按鍵互動後才批次載入
+    var armSfx = function () { _sfxPreloadAll(); };
+    if (typeof document !== 'undefined') {
+        document.addEventListener('pointerdown', armSfx, { once: true });
+        document.addEventListener('keydown', armSfx, { once: true });
+    }
 }
 // 將 UI 控制項（設定面板的開關 + 音量滑桿）初值同步為目前偏好
 function _sfxSyncUI() {
@@ -114,6 +126,7 @@ const WPN_ATTACK_SFX = {
 function playSfx(key) {
     if (typeof catchupActive === 'function' && catchupActive()) return;
     if (!_sfxCfg.on) return;
+    if (!_sfxPreloaded) _sfxPreloadAll();
     var def = SFX_DEFS[key]; if (!def) return;
     var poolKey = key;
     if (key === 'hurt') {   // 🧝 v3.0.47 變身受傷音優先（怪物編號音／騎士/法師職業語音）；未備/未載完→退回本職變體→通用
@@ -618,14 +631,20 @@ function _bgmLoadCfg() {
 function _bgmSaveCfg() { try { if (typeof _lsSet === 'function') _lsSet('fb5_bgm', JSON.stringify(_bgmCfg)); } catch (e) {} }
 function _bgmTargetVol() { return Math.max(0, Math.min(1, _bgmCfg.vol / 100)); }
 
-// 預解析各場景的實際 URL（依序試 mp3→ogg→wav）；缺檔→_bgmUrl[scene]=null
-function _bgmResolve(scene, file) {
+// 按需解析單一場景 BGM URL（v4.49 不在開局一次預載所有曲目，進到該場景才解析一次）；缺檔→_bgmUrl[scene]=null
+var _bgmUnlocked = false;
+function _bgmResolve(scene, file, onReady) {
+    if (!file) { _bgmUrl[scene] = null; return; }
+    _bgmUrl[scene] = 'loading';
     var exts = ['mp3', 'ogg', 'wav'], i = 0;
     (function tryNext() {
         if (i >= exts.length) { _bgmUrl[scene] = null; return; }
         var url = 'assets/bgm/' + file + '.' + exts[i++];
         var probe = new Audio(); probe.preload = 'metadata';
-        probe.addEventListener('canplay', function () { _bgmUrl[scene] = url; }, { once: true });
+        probe.addEventListener('canplay', function () {
+            _bgmUrl[scene] = url;
+            if (typeof onReady === 'function') { try { onReady(url); } catch (e) {} }
+        }, { once: true });
         probe.addEventListener('error', function () { tryNext(); }, { once: true });
         probe.src = url; try { probe.load(); } catch (e) {}
     })();
@@ -668,10 +687,16 @@ function _bgmCrossfade(oldEl, newEl) {
 }
 
 function _bgmSwitch(scene) {
-    if (!_bgmCfg.on) return;
+    if (!_bgmCfg.on || !_bgmUnlocked) return;
     if (scene === _bgmScene) return;
     var url = _bgmUrl[scene];
-    if (!url) return;   // 該場景無音檔（或尚未解析完）→不更新場景、保持目前曲目，下次輪詢再試
+    if (url === undefined && BGM_TRACKS[scene]) {
+        _bgmResolve(scene, BGM_TRACKS[scene], function () {
+            if (_bgmCfg.on && _bgmUnlocked && _bgmDetectScene() === scene) _bgmSwitch(scene);
+        });
+        return;
+    }
+    if (!url || url === 'loading') return;   // 該場景無音檔（或尚未解析完）→不更新場景、保持目前曲目，下次輪詢再試
     _bgmScene = scene;
     var newIdx = (_bgmActive === 0) ? 1 : 0;
     if (!_bgmEls[newIdx]) { var e0 = new Audio(); e0.loop = true; e0.preload = 'auto'; e0.volume = 0; _bgmEls[newIdx] = e0; }
@@ -687,9 +712,13 @@ function _bgmStopAll() {
     for (var i = 0; i < 2; i++) { if (_bgmEls[i]) { try { _bgmEls[i].pause(); } catch (e) {} _bgmEls[i].volume = 0; } }
     _bgmActive = -1;
 }
-function _bgmTick() { if (_bgmInited) { try { _bgmSwitch(_bgmDetectScene()); } catch (e) {} } }
+function _bgmTick() {
+    if (!_bgmInited || !_bgmUnlocked) return;
+    if ((typeof document !== 'undefined' && document.hidden) || (typeof isAfkDimmed === 'function' && isAfkDimmed())) return;
+    try { _bgmSwitch(_bgmDetectScene()); } catch (e) {}
+}
 
-function setBgmOn(on) { _bgmCfg.on = !!on; _bgmSaveCfg(); if (!on) { _bgmStopAll(); _bgmScene = null; } else { _bgmScene = null; _bgmTick(); } }
+function setBgmOn(on) { _bgmCfg.on = !!on; _bgmSaveCfg(); if (!on) { _bgmStopAll(); _bgmScene = null; } else { _bgmUnlocked = true; _bgmScene = null; _bgmTick(); } }
 function setBgmVol(v) { _bgmCfg.vol = Math.max(0, Math.min(100, parseInt(v, 10) || 0)); _bgmSaveCfg(); if (!_bgmFadeTimer && _bgmActive >= 0 && _bgmEls[_bgmActive]) _bgmEls[_bgmActive].volume = _bgmTargetVol(); }
 function _bgmSyncUI() {
     var c = document.getElementById('set-bgm-on'); if (c) c.checked = !!_bgmCfg.on;
@@ -698,10 +727,9 @@ function _bgmSyncUI() {
 function _bgmInit() {
     if (_bgmInited) return; _bgmInited = true;
     _bgmLoadCfg();
-    Object.keys(BGM_TRACKS).forEach(function (s) { _bgmResolve(s, BGM_TRACKS[s]); });
     _bgmSyncUI();
     setInterval(_bgmTick, 1000);   // 自我輪詢場景（每秒；只在場景改變時切換）
-    var kick = function () { _bgmScene = null; _bgmTick(); };   // 首次互動立即啟動（autoplay 解鎖）
+    var kick = function () { _bgmUnlocked = true; _bgmScene = null; _bgmTick(); };   // 首次互動才解鎖並按需載入當前場景 BGM
     document.addEventListener('pointerdown', kick, { once: true });
     document.addEventListener('keydown', kick, { once: true });
 }

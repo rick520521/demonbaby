@@ -1703,9 +1703,8 @@ let creationActivePresetIdx = -1;
 function creationAnimKey(c){ if(!c || c === 'none') return 'none'; return c === 'm_royal' ? 'prince' : (c === 'f_royal' ? 'princess' : c); }
 function creationPortraitSrc(c){
     const key = creationAnimKey(c);
-    if(!key || key === 'none') return 'assets/start/0.png';
-    if(key === 'prince') return 'assets/start/prince.webp';
-    return `assets/start/${key}.png`;
+    if(!key || key === 'none') return 'assets/start/0.webp';
+    return `assets/start/${key}.webp`;
 }
 const CREATION_CLASS_BASE_TO_RAW = {
     royal: { m: 'm_royal', f: 'f_royal' }, knight: { m: 'm_knight', f: 'f_knight' },
@@ -1868,7 +1867,7 @@ function setCreationClassAnimation(c){
         if(typeof stopCreationFrameSfx === 'function') stopCreationFrameSfx();
         if(img){
             img.className = 'lr-portrait';
-            img.src = 'assets/start/0.png';
+            img.src = 'assets/start/0.webp';
             img.style.display = 'block';
         }
         return;
