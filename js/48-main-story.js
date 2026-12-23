@@ -213,7 +213,7 @@ const STORY_CHAPTERS = [
       {
         id: 'c1_s5', type: 'boss', title: '黑色戰艦甲板・奪船突圍之戰',
         bosses: ['story_kurt_ship', 'story_kurt_officer'],
-        bg: 'assets/area/1920x1080/黑色戰艦甲板.jpg',
+        bg: 'assets/area/1920x1080/黑色戰艦甲板.webp',
         briefDesc: '反王黑騎士團旗艦【黑色戰艦】三樓主甲板！由身穿金邊白鎧的【黑騎士隊長克特】攜手【克特的副官】聯手封鎖舵樓，半血時吹響戰艦號角呼叫黑騎士搜索隊合圍！',
         warnText: '雙將合擊（建議先斬副官）・50% HP 號角召黑騎士搜索隊',
         phase2: {

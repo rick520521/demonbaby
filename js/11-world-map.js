@@ -2815,8 +2815,11 @@ function _townMapBg(townId) {
     let cat = (typeof mapCategoryOf === 'function') ? mapCategoryOf(townId) : null;
     let ov = 'linear-gradient(rgba(15,23,42,.12), rgba(15,23,42,.30))';
     try {
-        if (typeof TOWN_BG_1920 !== 'undefined' && TOWN_BG_1920[townId])
-            return ov + ', url("assets/area/1920x1080/' + TOWN_BG_1920[townId] + '.jpg")';
+        if (typeof TOWN_BG_1920 !== 'undefined' && TOWN_BG_1920[townId]) {
+            let _tn = TOWN_BG_1920[townId];
+            let _ext = (typeof AREA_1920_WEBP !== 'undefined' && AREA_1920_WEBP.has(_tn)) ? '.webp' : '.jpg';
+            return ov + ', url("assets/area/1920x1080/' + _tn + _ext + '")';
+        }
         let timg = ((typeof SPECIAL_TOWN_BG !== 'undefined') && SPECIAL_TOWN_BG[townId])
             || ((typeof TOWN_AREA_BG !== 'undefined') && cat && TOWN_AREA_BG[cat]) || null;
         if (timg) return ov + ', url("assets/background/' + timg + '")';

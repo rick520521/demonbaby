@@ -1816,6 +1816,16 @@
             _offlineSettling = false;
         }
     }
+    function _offlineCanSettleCatchup() {
+        if (_offlineSettling || _offlineLoading || typeof document === 'undefined' || document.hidden) return false;
+        if (typeof player === 'undefined' || !player || !player.cls || player.dead || typeof state === 'undefined' || !state.running) return false;
+        if (typeof currentRoleIsMercenary === 'function' && currentRoleIsMercenary()) return false;
+        let saved = _offlineEnsureState();
+        let map = typeof mapState !== 'undefined' && mapState ? String(mapState.current || '') : '';
+        let profile = _offlineProfileForMap(saved, map);
+        return !!(saved && saved.eligible && saved.map === map && profile && profile.killsPerMin > 0);
+    }
+    window.offlineCanSettleCatchup = _offlineCanSettleCatchup;
     window.offlineSettleCatchup = _offlineSettleCatchup;
 
     function settleOfflineProgress(reason) {

@@ -239,6 +239,25 @@ function gameLoop() {
         return;
     }
 
+    // ⏩ v4.48 長時段補跑（≥5 分鐘）若具備合格實戰樣本，直接轉交離線期望值批次結算（避免數千 tick 逐幀卡頓）；window.__catchupBatchOff=true 可退回逐 tick
+    if (!_hidden && !window.__catchupBatchOff && _tickDebt >= FF_MAX_ELAPSED_MS &&
+        typeof window !== 'undefined' && typeof window.offlineCanSettleCatchup === 'function' &&
+        typeof window.offlineSettleCatchup === 'function' && window.offlineCanSettleCatchup()) {
+        let _handoffMs = _tickDebt;
+        let _prevAcc = _ffAcc;
+        _tickDebt = 0;
+        _ffAcc = null;
+        _ffProgressHide();
+        let _settled = false;
+        try { _settled = !!window.offlineSettleCatchup(_handoffMs, 'gameloop_long_debt'); } catch (e) { _settled = false; }
+        if (_settled) {
+            if (typeof resetCatchupGainItemIndex === 'function') resetCatchupGainItemIndex();
+            return;
+        }
+        _tickDebt = _handoffMs;
+        _ffAcc = _prevAcc;
+    }
+
     // ⏩ 補跑路徑（v3.6.95 重建 v3.2.78 時間預算榨乾制）：每次呼叫最多吃 FF_BUDGET_MS 計算時間就讓步，
     //    未還完的債留待下次呼叫（每 4 tick 量一次 performance.now·FF_HARD_CAP 保底防單次過量）。
     //    state.ff＝全域補跑閘（VFX/動畫/音效/日誌/逐次重繪與存檔全部受抑制）；ffSmall 保留相容但固定 false。

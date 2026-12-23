@@ -58,6 +58,7 @@ function _vfxClearAll() {   // 🎚️ v3.0.73 換地圖/回城即清空狩獵�
     for (let cleanup of Array.from(_vfxCleanups)) { try { cleanup(); } catch (e) {} }
     _vfxPending = [];
     _vfxLastKillRect = null;
+    try { if (typeof _vfxCvClear === 'function') _vfxCvClear(true); } catch (e) {}
     try {
         let l = document.getElementById('vfx-layer');
         if (l) {
@@ -1058,15 +1059,189 @@ function vfxMiss(mob) {
     if (layer.childElementCount >= (_isMobPerfMode() ? 60 : 200)) return;
     _vfxNumber(r.left + r.width / 2 + (Math.random() * 18 - 9), r.top + r.height * 0.40, '未命中', 'miss');
 }
+// 🎨 v4.48 2D Canvas 表現層（傷害跳字＋命中濺血）：掛於 #vfx-layer 內（pointer-events:none; z-index:35），
+//    純視覺渲染不觸碰 HP／DPS／擊殺結算；window.__vfxCanvasOff = true 可一鍵降級回 DOM 模式。
+let _vfxCvEl = null, _vfxCvCtx = null, _vfxCvRaf = 0, _vfxCvW = 0, _vfxCvH = 0, _vfxCvDpr = 1;
+const _vfxCvNums = [];
+const _vfxCvBlood = [];
+
+function _vfxMobileBattleHidden() {
+    if (typeof document === 'undefined' || !document.body) return false;
+    if (!document.body.classList.contains('ui-mobile')) return false;
+    let nav = document.body.getAttribute('data-mob-nav');
+    return !!(nav && nav !== 'battle');
+}
+
+function _vfxCvEnsure() {
+    if (window.__vfxCanvasOff) return null;
+    let layer = _vfxLayer();
+    if (!layer) return null;
+    if (!_vfxCvEl || !_vfxCvEl.isConnected || _vfxCvEl.parentElement !== layer) {
+        let existing = document.getElementById('vfx-canvas');
+        _vfxCvEl = existing || document.createElement('canvas');
+        _vfxCvEl.id = 'vfx-canvas';
+        _vfxCvEl.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;display:block;';
+        if (_vfxCvEl.parentElement !== layer) layer.insertBefore(_vfxCvEl, layer.firstChild);
+        _vfxCvCtx = (typeof _vfxCvEl.getContext === 'function') ? _vfxCvEl.getContext('2d') : null;
+        _vfxCvW = 0; _vfxCvH = 0;
+    }
+    if (!_vfxCvCtx) return null;
+    let w = (typeof window !== 'undefined' && window.innerWidth) || 0;
+    let h = (typeof window !== 'undefined' && window.innerHeight) || 0;
+    if (w <= 0 || h <= 0) return null;
+    let dpr = Math.min((typeof window !== 'undefined' && window.devicePixelRatio) || 1, 2);
+    if (w !== _vfxCvW || h !== _vfxCvH || dpr !== _vfxCvDpr) {
+        _vfxCvW = w; _vfxCvH = h; _vfxCvDpr = dpr;
+        _vfxCvEl.width = Math.round(w * dpr);
+        _vfxCvEl.height = Math.round(h * dpr);
+        _vfxCvCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    return _vfxCvCtx;
+}
+
+function _vfxCvClear(detach) {
+    _vfxCvNums.length = 0;
+    _vfxCvBlood.length = 0;
+    if (_vfxCvRaf && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(_vfxCvRaf);
+    }
+    _vfxCvRaf = 0;
+    if (_vfxCvCtx && _vfxCvW > 0 && _vfxCvH > 0) {
+        try { _vfxCvCtx.clearRect(0, 0, _vfxCvW, _vfxCvH); } catch (e) {}
+    }
+    if (detach) { _vfxCvEl = null; _vfxCvCtx = null; _vfxCvW = 0; _vfxCvH = 0; }
+}
+
+function _vfxCvStart() {
+    if (_vfxCvRaf || typeof requestAnimationFrame !== 'function') return;
+    _vfxCvRaf = requestAnimationFrame(_vfxCvTick);
+}
+
+function _vfxCvTick(now) {
+    _vfxCvRaf = 0;
+    if (isRenderSuppressed() || _vfxMobileBattleHidden() || window.__vfxCanvasOff) {
+        _vfxCvClear(false);
+        return;
+    }
+    let ctx = _vfxCvEnsure();
+    if (!ctx) { _vfxCvClear(false); return; }
+    ctx.clearRect(0, 0, _vfxCvW, _vfxCvH);
+
+    // 1. 繪製命中濺血粒子
+    for (let i = _vfxCvBlood.length - 1; i >= 0; i--) {
+        let p = _vfxCvBlood[i];
+        let u = (now - p.t0) / p.dur;
+        if (u >= 1) { _vfxCvBlood.splice(i, 1); continue; }
+        if (u < 0) u = 0;
+        let x, y, sc, op;
+        if (u < 0.4) {
+            let k = u / 0.4;
+            x = p.x + p.dx * 0.7 * k;
+            y = p.y + p.up * k;
+            sc = 1;
+            op = 0.9 - 0.05 * k;
+        } else {
+            let k = (u - 0.4) / 0.6;
+            x = p.x + p.dx * (0.7 + 0.3 * k);
+            y = p.y + p.up + p.fall * k;
+            sc = 1 - 0.55 * k;
+            op = 0.85 * (1 - k);
+        }
+        ctx.globalAlpha = Math.max(0, Math.min(1, op));
+        ctx.fillStyle = p.color;
+        let r = Math.max(0.6, p.sz * 0.5 * sc);
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    // 2. 繪製傷害跳字
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    for (let i = _vfxCvNums.length - 1; i >= 0; i--) {
+        let n = _vfxCvNums[i];
+        let u = (now - n.t0) / n.dur;
+        if (u >= 1) { _vfxCvNums.splice(i, 1); continue; }
+        if (u < 0) u = 0;
+        let op, sc, dy;
+        if (n.big) {
+            if (u < 0.14) {
+                let k = u / 0.14;
+                op = k; sc = 0.65 + 0.70 * k; dy = -n.fontSize * (0.40 + 0.50 * k);
+            } else if (u < 0.32) {
+                let k = (u - 0.14) / 0.18;
+                op = 1; sc = 1.35 - 0.27 * k; dy = -n.fontSize * (0.90 + 0.28 * k);
+            } else if (u < 0.75) {
+                let k = (u - 0.32) / 0.43;
+                op = 1; sc = 1.08 - 0.08 * k; dy = -n.fontSize * (1.18 + 0.32 * k);
+            } else {
+                let k = (u - 0.75) / 0.25;
+                op = 1 - k; sc = 1; dy = -n.fontSize * (1.50 + 0.30 * k);
+            }
+        } else {
+            if (u < 0.18) {
+                let k = u / 0.18;
+                op = k; sc = 0.55 + 0.51 * k; dy = -n.fontSize * (0.40 + 0.55 * k);
+            } else if (u < 0.72) {
+                let k = (u - 0.18) / 0.54;
+                op = 1; sc = 1.06 - 0.06 * k; dy = -n.fontSize * (0.95 + 0.55 * k);
+            } else {
+                let k = (u - 0.72) / 0.28;
+                op = 1 - k; sc = 1; dy = -n.fontSize * (1.50 + 0.35 * k);
+            }
+        }
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, Math.min(1, op));
+        ctx.translate(n.x, n.y + dy);
+        ctx.scale(sc, sc);
+        ctx.font = (n.isMiss ? '500 ' : '800 ') + n.fontSize + 'px "Bahnschrift SemiBold","Segoe UI Black","Microsoft JhengHei",Arial,sans-serif';
+        ctx.lineWidth = n.isMiss ? 1.5 : (n.big ? 3.5 : 2.6);
+        ctx.strokeStyle = n.strokeColor;
+        let fullText = n.tag ? (n.tag + ' ' + n.text) : n.text;
+        ctx.strokeText(fullText, 0, 0);
+        ctx.fillStyle = n.color;
+        ctx.fillText(fullText, 0, 0);
+        ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+
+    if (_vfxCvNums.length > 0 || _vfxCvBlood.length > 0) {
+        _vfxCvStart();
+    }
+}
+
 function _vfxNumber(x, y, dmg, ele, big) {
     if (window.__vfxNumOff) return;   // 🔢 v3.0.2 「只關傷害數字」獨立開關：關掉所有飄動傷害數字(致命/非致命皆走此唯一渲染點)·其餘特效不受影響
-    let el = document.createElement('div');
+    if (isRenderSuppressed() || _vfxMobileBattleHidden()) return;
     let isMiss = ele === 'miss';
+    let color = isMiss ? 'rgba(203,213,225,.78)' : (big === 'crit' ? '#ff3b30' : (big === 'heavy' ? '#ffd54f' : (_VFX_ELE_COLOR[ele] || '#f1f5f9')));   // 未命中淡灰／爆擊大紅／重擊大金／其餘依屬性
+    let fontSize = isMiss ? 14 : (big ? 32 : 20);
+    const dmgText = dmg >= 10000 ? (dmg / 1000).toFixed(1) + 'k' : ('' + dmg);
+    // 🎨 v4.48 優先走 2D Canvas 表現層；設 window.__vfxCanvasOff = true 或環境無 2D context 時自動降級回 DOM
+    if (!window.__vfxCanvasOff && typeof requestAnimationFrame === 'function' && _vfxCvEnsure()) {
+        let cap = _isMobPerfMode() ? 80 : 200;
+        if (_vfxCvNums.length >= cap) _vfxCvNums.shift();
+        _vfxCvNums.push({
+            x: x, y: y,
+            text: dmgText,
+            tag: (big === 'crit' ? '爆擊' : (big === 'heavy' ? '重擊' : '')),
+            color: color,
+            strokeColor: isMiss ? 'rgba(15,23,42,.75)' : (big === 'crit' ? '#260403' : (big === 'heavy' ? '#241600' : 'rgba(2,6,23,.92)')),
+            fontSize: fontSize,
+            dur: big ? 1050 : 880,
+            t0: (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now(),
+            big: !!big,
+            isMiss: isMiss
+        });
+        _vfxCvStart();
+        return;
+    }
+    let el = document.createElement('div');
     el.className = 'vfx-dmg' + (big ? ' vfx-crit' : '') + (big === 'crit' ? ' vfx-critical' : (big === 'heavy' ? ' vfx-heavy' : '')) + (isMiss ? ' vfx-miss' : '');
     el.style.left = x + 'px'; el.style.top = y + 'px';
-    el.style.color = isMiss ? 'rgba(203,213,225,.78)' : (big === 'crit' ? '#ff3b30' : (big === 'heavy' ? '#ffd54f' : (_VFX_ELE_COLOR[ele] || '#f1f5f9')));   // 未命中淡灰／爆擊大紅／重擊大金／其餘依屬性
-    el.style.fontSize = (isMiss ? 14 : (big ? 32 : 20)) + 'px';   // 未命中刻意較小；傷害飄字保留強弱差異
-    const dmgText = dmg >= 10000 ? (dmg / 1000).toFixed(1) + 'k' : ('' + dmg);
+    el.style.color = color;
+    el.style.fontSize = fontSize + 'px';   // 未命中刻意較小；傷害飄字保留強弱差異
     if (big === 'crit' || big === 'heavy') {
         const tag = document.createElement('span');
         tag.className = 'vfx-dmg-tag';
@@ -1085,11 +1260,33 @@ function _vfxNumber(x, y, dmg, ele, big) {
 // 🩸 v3.0.103 命中濺血：命中點噴數顆小紅血滴（帶重力弧線→淡出·無殘留貼花·怪物不變色）。爆擊/重擊噴更多。純裝飾·吃 window.__vfxOff。顆粒小、不上 box-shadow 保持不搶眼。
 const _VFX_BLOOD_COLORS = ['#7f1d1d', '#991b1b', '#b91c1c', '#dc2626', '#ef4444'];
 function _vfxBlood(cx, cy, big) {
-    let layer = _vfxLayer();
+    if (isRenderSuppressed() || _vfxMobileBattleHidden()) return;
     let _mobPerf = _isMobPerfMode();
     let n = _mobPerf
         ? (big ? 4 : 2)
         : (big ? (8 + (Math.random() * 5 | 0)) : (4 + (Math.random() * 3 | 0)));   // 桌機：爆擊 8~12／一般 4~6；手機減量降動畫壓力
+    if (!window.__vfxCanvasOff && typeof requestAnimationFrame === 'function' && _vfxCvEnsure()) {
+        let cap = _mobPerf ? 80 : 220;
+        let t0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+        for (let i = 0; i < n; i++) {
+            if (_vfxCvBlood.length >= cap) _vfxCvBlood.shift();
+            let ang = Math.PI * 2 * Math.random();
+            let dist = (big ? 22 : 14) + Math.random() * (big ? 22 : 15);
+            _vfxCvBlood.push({
+                x: cx, y: cy,
+                dx: Math.cos(ang) * dist,
+                up: Math.sin(ang) * dist * 0.55 - (5 + Math.random() * 9),
+                fall: 16 + Math.random() * (big ? 30 : 20),
+                sz: 1.3 + Math.random() * (big ? 2.1 : 1.4),
+                color: _VFX_BLOOD_COLORS[(Math.random() * _VFX_BLOOD_COLORS.length) | 0],
+                dur: 360 + Math.random() * 240,
+                t0: t0
+            });
+        }
+        _vfxCvStart();
+        return;
+    }
+    let layer = _vfxLayer();
     for (let i = 0; i < n; i++) {
         let sp = document.createElement('div'); sp.className = 'vfx-blood';
         let sz = 1.3 + Math.random() * (big ? 2.1 : 1.4);   // 小顆粒：一般 1.3~2.7·爆擊 1.3~3.4

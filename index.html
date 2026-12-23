@@ -11,7 +11,7 @@
          DESIGN_W/isMobileDevice/window.__mobileScaling 全專案零呼叫；唯一實際效果 viewport-fit=cover 直接併入上方 meta。
          （width=1180 手機縮放已於桌機專注決策時移除·本作 desktop-only） -->
 
-    <title>放置天堂 - 神話開端 (v4.44)</title>
+    <title>放置天堂 - 神話開端 (v4.48)</title>
     <link rel="icon" type="image/png" href="assets/favicon.png?v=v4.18h-app-icon">   <!-- 🖼️ 瀏覽器分頁圖示(favicon)：把你的圖放到 assets/favicon.png 即生效；可改 href 路徑或副檔名(.ico/.svg) -->
     <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=v4.18h-app-icon">
     <link rel="manifest" href="manifest.json?v=v4.40-pwa-enhance">
@@ -33,7 +33,7 @@
       }
     </script>
 
-    <link rel="stylesheet" href="css/style.css?v=v4.37-sprite-compare-ui">
+    <link rel="stylesheet" href="css/style.css?v=v4.48-canvas-vfx-catchup">
     <link rel="stylesheet" href="css/floating-ui.css?v=v4.17b-audit-fixes">
     <link rel="stylesheet" href="css/tailwind-built.css"><!-- 🔧 預編譯 Tailwind（取代執行期 JIT tailwind.js）：只含實際用到的 class，省 407KB runtime + 移除持續掃描 DOM 的成本。置於 style.css 之後以保留原 cascade（utility 平手時勝過自訂 class，與舊 JIT 注入順序一致） -->
     <link rel="stylesheet" href="css/mobile.css?v=v4.42-qol-wave2">
@@ -71,7 +71,7 @@
 
         <div id="login-meta-layer">
             <!-- 🏷️ 版本號由 js/14 window.onload 依 GAME_VERSION 填入；後備文字同步本次發布版本。 -->
-            <div id="login-version" class="text-center text-sm text-slate-300 font-medium tracking-wide select-none">v4.44-神話開端</div>
+            <div id="login-version" class="text-center text-sm text-slate-300 font-medium tracking-wide select-none">v4.48-神話開端</div>
             <div id="login-disclaimer" class="text-center text-xs text-slate-400 leading-relaxed mx-auto">本遊戲為非官方免費同人作品，絕無營利意圖；遊戲內圖片與音樂版權歸原權利方 NCSOFT 所有，其餘程式為獨立開發，嚴禁商業販售。</div>
         </div>
       </div>
@@ -200,7 +200,7 @@
 
                     <div id="creation-avatar-stage">
                         <div class="lr-pedestal-ring" aria-hidden="true"></div>
-                        <img id="class-preview-img" class="lr-portrait" src="assets/start/prince.png" alt="職業立繪預覽" draggable="false">
+                        <img id="class-preview-img" class="lr-portrait" src="assets/start/prince.webp" alt="職業立繪預覽" draggable="false">
                     </div>
 
                     <div class="lr-stage-controls">
@@ -519,7 +519,7 @@
                 <!-- 🔍 v4.42 A8：背包名稱搜尋列（置於分頁容器外，renderTabs 重繪不失焦） -->
                 <div id="inv-search-bar" class="hidden shrink-0 flex items-center gap-1.5" style="flex:0 0 auto;height:auto;background:#0f172a;border-bottom:1px solid #334155;padding:6px 8px;">
                     <span class="text-slate-400 text-xs select-none">🔍</span>
-                    <input id="inv-search-input" type="search" placeholder="搜尋裝備／道具名稱…" oninput="invSetSearch(this.value)" oncompositionstart="invSearchCompStart()" oncompositionend="invSearchCompEnd(this.value)" autocomplete="off" class="flex-1 min-w-0 outline-none" style="background:#020617;color:#f8fafc;border:1px solid #475569;border-radius:6px;padding:5px 8px;font-size:14px;line-height:1.25;">
+                    <input id="inv-search-input" type="text" placeholder="搜尋裝備／道具名稱…" oninput="invSetSearch(this.value)" oncompositionstart="invSearchCompStart()" oncompositionend="invSearchCompEnd(this.value)" autocomplete="off" class="flex-1 min-w-0 outline-none" style="background:#020617;color:#f8fafc;border:1px solid #475569;border-radius:6px;padding:5px 8px;font-size:14px;line-height:1.25;">
                     <button id="inv-search-clear" type="button" onclick="invClearSearch()" class="hidden shrink-0" style="background:#1e293b;color:#e2e8f0;border:1px solid #475569;border-radius:6px;padding:4px 8px;font-size:12px;" title="清除搜尋">✕</button>
                 </div>
                 <!-- 能力：400×825 經典資訊欄底圖；配點框只在回憶蠟燭流程顯示 -->
@@ -804,20 +804,20 @@
 
     <script src="js/anim-manifest.js?v=v4.21a-ken-hd"></script>
     <script src="js/sprite-metrics.js?v=v4.35-sprite-unify"></script>
-    <script src="js/00-data.js?v=v4.46-io-img-perf"></script>
+    <script src="js/00-data.js?v=v4.48-canvas-vfx-catchup"></script>
 <script src="js/01-drops-config.js?v=v4.44-ios-offline"></script>
 <script src="js/02-stats-recompute.js?v=v4.34-weight-relax"></script>
-    <script src="js/03-combat-core.js?v=v4.47-safe-opt-relic05"></script>
+    <script src="js/03-combat-core.js?v=v4.48-canvas-vfx-catchup"></script>
     <script src="js/04-combat-attack.js?v=v4.30-sword1h-cleanup"></script>
 <script src="js/05-kill-progression.js?v=v4.47-safe-opt-relic05"></script>
     <script src="js/06-status-allies.js?v=v4.41-qol-wave1"></script>
     <script src="js/07-skills-cast.js?v=v4.43-qol-wave3"></script>
 <script src="js/08-items-equip.js?v=v4.43-qol-wave3"></script>
-<script src="js/09-vfx-render.js?v=v4.47-safe-opt-relic05"></script>
+<script src="js/09-vfx-render.js?v=v4.48-canvas-vfx-catchup"></script>
     <script src="js/10-ui-tabs.js?v=v4.47-safe-opt-relic05"></script>
-<script src="js/11-world-map.js?v=v4.47-safe-opt-relic05"></script>
+<script src="js/11-world-map.js?v=v4.48-canvas-vfx-catchup"></script>
 <script src="js/12-npc-quests.js?v=v4.42-qol-wave2"></script>
-<script src="js/13-shop-save.js?v=v4.44-ios-offline"></script>
+<script src="js/13-shop-save.js?v=v4.48-canvas-vfx-catchup"></script>
 <script src="js/14-craft-pandora.js?v=v4.19-ancient-2"></script>
 <script src="js/15-cards.js?v=v7.9.11-codex-sync"></script>
 <script src="js/16-equip-book.js?v=v7.9.11-codex-sync"></script>
@@ -831,7 +831,7 @@
     <script src="js/24-pandora-relic-market.js?v=v4.41-qol-wave1"></script>
     <script src="js/25-clan-system.js?v=v5.2-lineage-r-creation"></script>
     <script src="js/26-world-channel.js?v=v4.38-npc-affinity-100"></script>
-    <script src="js/27-offline-rewards.js?v=v4.46-io-img-perf"></script>
+    <script src="js/27-offline-rewards.js?v=v4.48-canvas-vfx-catchup"></script>
 <script src="js/28-pvp-arena.js?v=v5.2-lineage-r-creation"></script>
 <script src="js/29-siege-v2-data.js?v=v3.7.63-siege-v2"></script>
 <script src="js/30-siege-v2.js?v=v4.17b-audit-fixes"></script>
@@ -851,9 +851,9 @@
 <script src="js/44-relic-stones.js?v=v4.47-safe-opt-relic05"></script>
 <script src="js/45-endgame-affixes.js?v=v4.22-giltas-domain-2"></script>
 <script src="js/46-lineage-r-morphs.js?v=v4.35-sprite-unify"></script>
-<script src="js/48-main-story.js?v=v4.18b-arena-badge-fix"></script>
+<script src="js/48-main-story.js?v=v4.48-canvas-vfx-catchup"></script>
 <script src="js/49-backup-storage.js?v=v4.44-ios-offline"></script>
-<script src="js/47-mobile-ui.js?v=v4.47-safe-opt-relic05"></script>
+<script src="js/47-mobile-ui.js?v=v4.48-canvas-vfx-catchup"></script>
 <script src="pwa-manager.js?v=v4.40-pwa-enhance"></script>
 </body>
 </html>

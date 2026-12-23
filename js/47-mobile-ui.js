@@ -642,6 +642,7 @@
     if (!document.body || !document.body.classList.contains('ui-mobile')) return;
     document.body.setAttribute('data-mob-nav', _mState.nav);
     document.body.setAttribute('data-mob-bsub', _mState.battleSub);
+    if (_mState.nav !== 'battle') { try { if (typeof _vfxCvClear === 'function') _vfxCvClear(false); } catch (e) {} }
 
     document.querySelectorAll('#mobile-bottom-nav .mob-nav-btn').forEach(b => {
       b.classList.toggle('active', b.getAttribute('data-nav') === _mState.nav);
