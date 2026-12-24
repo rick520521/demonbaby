@@ -2393,19 +2393,12 @@
         }
         return { ready: false, reason: '本圖還沒擊殺', tone: 'warn' };
     }
-    let _offlineHintLast = '';
-    function updateOfflineReadyHint() {
-        if (typeof document === 'undefined') return;
-        let el = document.getElementById('offline-ready-hint');
-        if (!el) return;
-        if (document.hidden || document.visibilityState === 'hidden') return;
-        let s = null;
-        try { s = _offlineReadyStatus(); } catch (e) { s = null; }
-        if (!s) { if (_offlineHintLast !== 'hidden') { el.classList.add('hidden'); _offlineHintLast = 'hidden'; } return; }
-        let text = s.ready ? '🟢 可離線掛機' : ('🔴 ' + s.reason);
-        let key = (s.ready ? 'good|' : 'bad|') + text + '|' + (s.detail || '');
-        if (key === _offlineHintLast) return;
-        _offlineHintLast = key;
+    // 📱 v4.58-bfix-offline2：手機版燈號——桌機工具列在手機上被手機殼層取代（看不見），所以燈號改掛在戰場浮動層右上角（地圖膠囊旁）。
+    //    桌機的 #offline-ready-hint 照常留著，兩邊同一個狀態、同一套文字。
+    function _offlineHintApply(el, s, text, key) {
+        if (!el || el.dataset.hintKey === key) return;
+        el.dataset.hintKey = key;
+        if (!s) { el.classList.add('hidden'); return; }
         el.classList.remove('hidden');
         el.textContent = text;
         el.title = s.ready ? ('現在關遊戲就能結算離線收益。' + (s.detail || '')) : ('離線掛機條件：有效狩獵圖、打 1 隻怪、取樣 5 秒、最近 5 分鐘內有擊殺。' + (s.reason ? '目前：' + s.reason : ''));
@@ -2419,6 +2412,33 @@
             el.style.background = 'rgba(120,53,15,0.85)';
             el.style.color = '#fef3c7'; el.style.border = '1px solid #f59e0b';
         }
+    }
+    function _offlineHintMobileEl() {
+        let box = null;
+        try { let ov = document.getElementById('mob-stage-overlay'); box = ov ? ov.querySelector('.mob-stage-right-pills') : null; } catch (e) {}
+        if (!box) return null;
+        let el = document.getElementById('offline-ready-hint-mob');
+        if (el) return el;
+        el = document.createElement('span');
+        el.id = 'offline-ready-hint-mob';
+        el.className = 'mob-stage-offline-hint hidden';
+        el.style.cssText = 'font-weight:bold;font-size:14px;padding:2px 8px;white-space:nowrap;border-radius:4px;';
+        box.insertBefore(el, box.firstChild);
+        return el;
+    }
+    function updateOfflineReadyHint() {
+        if (typeof document === 'undefined') return;
+        if (document.hidden || document.visibilityState === 'hidden') return;
+        let s = null;
+        try { s = _offlineReadyStatus(); } catch (e) { s = null; }
+        let text = s ? (s.ready ? '🟢 可離線掛機' : ('🔴 ' + s.reason)) : '';
+        let key = s ? ((s.ready ? 'good|' : 'bad|') + text + '|' + (s.detail || '')) : 'hidden';
+        let desk = null;
+        try { desk = document.getElementById('offline-ready-hint'); } catch (e) {}
+        _offlineHintApply(desk, s, text, key);
+        let mob = null;
+        try { mob = _offlineHintMobileEl(); } catch (e) {}
+        _offlineHintApply(mob, s, text, key);
     }
     setInterval(function () { try { updateOfflineReadyHint(); } catch (e) {} }, 1000);
     try { updateOfflineReadyHint(); } catch (e) {}
