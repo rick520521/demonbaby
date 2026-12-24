@@ -526,6 +526,9 @@ function egMapTierFromContext(mapId, mobLv) {
 }
 
 function egMaybePickSpecialMob(mapId, idx) {
+  // 🟣 珠珠自訂：關閉六隻席琳／終局奇遇怪（黃金寶藏哥布林、古物晶靈、席琳結晶化身、裂縫傳送使者、遠古龍魂殘影、混沌異界獵手）。
+  //    回傳 null 後生成改出原本那張圖的普通怪；恩賜（applySherineGrace）與席琳結晶掉落是獨立系統，不受影響。
+  return null;
   if (!mapId) return null;
   if (typeof isSiegeArea === 'function' && isSiegeArea(mapId)) return null;
   if (typeof KING_ROOMS !== 'undefined' && KING_ROOMS[mapId]) return null;
