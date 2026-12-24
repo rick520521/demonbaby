@@ -2333,6 +2333,9 @@ function _updateUIImpl() {
     try { if (typeof updatePvpButtonTone === 'function') updatePvpButtonTone(); } catch (e) {}
     try { renderSyslogPandora(); } catch (e) {}   // 🔧 系統日誌標題列右側：黑市拍賣中商品
     document.getElementById('st-lv').innerText = player.lv;
+    { let _bv = document.getElementById('battle-view'), _do = document.getElementById('battle-death-overlay'), _isDead = !!(player && player.dead);
+      if (_bv && _bv.classList.contains('is-dead') !== _isDead) _bv.classList.toggle('is-dead', _isDead);
+      if (_do && _do.classList.contains('hidden') === _isDead) _do.classList.toggle('hidden', !_isDead); }
     { let _inTown = mapState.current.startsWith('town_');   // 🔧 村莊→藍色「出發」一鍵回上一張戰鬥地圖；戰鬥地圖→綠色回村/回城
       let _txt = _inTown ? '出發' : (siegeVictoryActive() ? '回城' : '回村');
       let _fn  = _inTown ? departToLastBattle : returnToTown;
@@ -2528,6 +2531,7 @@ function _updateUIImpl() {
     updateSummonLock();   // 同步召喚類技能互斥鎖定（含迷魅生效時鎖定召喚增益）
     renderPassiveCombatSummary();   // ✨ v4.12 能力視窗下方顯示被動／戰術常駐加成（承傷減免、異常抗性、穿透、條件武器被動狀態）
     if (typeof renderStatPointBreakdown === 'function') renderStatPointBreakdown();   // 📊 v4.43 A11：能力點數來源分解（始／升／藥／總）
+    if (typeof renderRelicStoneSummary === 'function') renderRelicStoneSummary();   // 💎 已裝備遺物石加成總覽
     if (typeof storyRenderTracker === 'function') storyRenderTracker(false);   // 📜 v4.15 主線進度追蹤條同步
 }
 
@@ -2536,6 +2540,7 @@ function renderStatPointBreakdown() {
     let box = document.getElementById('stats-point-breakdown');
     if (!box || !player || !player.cls) return;
     let base = player.base || {}, alloc = player.alloc || {}, pn = player.panacea || {}, d = player.d || {};
+    let bs = d._buffStat || {};
     let keys = [
         ['str', '力量 STR'],
         ['dex', '敏捷 DEX'],
@@ -2544,7 +2549,7 @@ function renderStatPointBreakdown() {
         ['wis', '精神 WIS'],
         ['cha', '魅力 CHA']
     ];
-    let sig = keys.map(([k]) => `${base[k]||0},${alloc[k]||0},${pn[k]||0},${d[k]||0}`).join('|') + '|' + (player.bonus || 0);
+    let sig = keys.map(([k]) => `${base[k]||0},${alloc[k]||0},${pn[k]||0},${bs[k]||0},${d[k]||0}`).join('|') + '|' + (player.bonus || 0);
     if (sig === _statBreakdownSig) return;
     _statBreakdownSig = sig;
 
@@ -2553,10 +2558,12 @@ function renderStatPointBreakdown() {
         let b = Number(base[k]) || 0;
         let a = Number(alloc[k]) || 0;
         let p = Number(pn[k]) || 0;
+        let buf = Number(bs[k]) || 0;
         let nat = b + a + p;
         let tot = Number(d[k]) || nat;
-        let eqDiff = tot - nat;
+        let eqDiff = tot - nat - buf;
         let eqTxt = eqDiff === 0 ? '<span style="color:#64748b;">+0</span>' : `<span style="color:${eqDiff > 0 ? '#34d399' : '#f87171'};">${eqDiff > 0 ? '+' : ''}${eqDiff}</span>`;
+        let bufTxt = buf === 0 ? '<span style="color:#64748b;">+0</span>' : `<span style="color:${buf > 0 ? '#c084fc' : '#f87171'};">${buf > 0 ? '+' : ''}${buf}</span>`;
         return `<tr style="border-top:1px solid rgba(51,65,85,0.55);">
             <td style="padding:3px 4px;font-weight:700;color:#e2e8f0;white-space:nowrap;">${lbl}</td>
             <td style="padding:3px 4px;text-align:right;color:#94a3b8;">${b}</td>
@@ -2564,6 +2571,7 @@ function renderStatPointBreakdown() {
             <td style="padding:3px 4px;text-align:right;color:#fcd34d;">${p}</td>
             <td style="padding:3px 4px;text-align:right;font-weight:700;color:#f8fafc;">${nat}</td>
             <td style="padding:3px 4px;text-align:right;">${eqTxt}</td>
+            <td style="padding:3px 4px;text-align:right;">${bufTxt}</td>
             <td style="padding:3px 4px;text-align:right;font-weight:800;color:#fde68a;">${tot}</td>
         </tr>`;
     }).join('');
@@ -2581,11 +2589,168 @@ function renderStatPointBreakdown() {
                     <th style="text-align:right;padding:2px 4px;">藥</th>
                     <th style="text-align:right;padding:2px 4px;">基礎</th>
                     <th style="text-align:right;padding:2px 4px;">裝備</th>
+                    <th style="text-align:right;padding:2px 4px;">狀態</th>
                     <th style="text-align:right;padding:2px 4px;">總計</th>
                 </tr>
             </thead>
             <tbody>${rows}</tbody>
         </table>`;
+}
+
+let _relicSummarySig = '';
+function renderRelicStoneSummary() {
+    let box = document.getElementById('stats-relic-summary');
+    if (!box || !player || !player.eq) return;
+
+    // 1. 先用輕量欄位快速組裝簽章，未變動直接 early-return（避免戰鬥中每秒 10 次反覆重算）
+    let entries = [];
+    let rawSigParts = [];
+    for (let sl in player.eq) {
+        let host = player.eq[sl];
+        if (!host || !Array.isArray(host.relicStones) || !host.relicStones.length) continue;
+        let mult = (sl === 'offwpn') ? 0.5 : 1.0;
+        for (let st of host.relicStones) {
+            if (!st || !st.id) continue;
+            entries.push({ slot: sl, host, stone: st, mult });
+            rawSigParts.push(`${sl}:${host.id}:${st.id}:${st.relicPowerPct || 0}:${st.relicStar || 0}:${st.relicSubKey || ''}`);
+        }
+    }
+    if (!entries.length) {
+        if (_relicSummarySig !== 'empty') {
+            _relicSummarySig = 'empty';
+            box.style.display = 'none';
+            box.innerHTML = '';
+        }
+        return;
+    }
+
+    let rc = player._rsCombat || {};
+    let n = rc.nums || {};
+    let rwList = Array.isArray(rc.runewordList) ? rc.runewordList : [];
+    let raceMap = rc.racePctByGroup || {};
+    let eleMap = rc.elePctByEle || {};
+    let sig = [
+        rawSigParts.join(';'),
+        Object.keys(raceMap).sort().map(k => `${k}:${raceMap[k]}`).join(','),
+        Object.keys(eleMap).sort().map(k => `${k}:${eleMap[k]}`).join(','),
+        n.bonusExpPct || 0, n.bonusGoldPct || 0, n.bonusDropPct || 0,
+        n.potionBonus || 0, n.killHealHp || 0, n.killHealMp || 0,
+        rc.abnormalResist || 0, rc.vampPct || 0,
+        rc.dmgReducePct || 0, rc.magicDmgReducePct || 0,
+        rc.hardSkinPenPct || 0, rc.spellIgnoreMrPct || 0, rc.exclFinalDmgPct || 0,
+        rwList.map(r => r.id).join(',')
+    ].join('|');
+    if (sig === _relicSummarySig) return;
+    _relicSummarySig = sig;
+    box.style.display = 'block';
+
+    // 2. 僅在有變動時計算明細，並與 rsApplyAllSocketedStats 口徑 100% 一致（依效能降冪排序、同名只取最高 %、副手折半）
+    let effPctFn = (typeof rsEffectivePowerPct === 'function')
+        ? rsEffectivePowerPct
+        : (st => Number(st && st.relicPowerPct) || 10);
+    entries.sort((a, b) => effPctFn(b.stone) - effPctFn(a.stone));
+
+    let usedIds = new Set();
+    let subAgg = {};
+    let stoneDetails = [];
+    let activeCount = 0;
+
+    for (let item of entries) {
+        let st = item.stone;
+        let isDup = usedIds.has(st.id);
+        let sName = (typeof DB !== 'undefined' && DB.items && DB.items[st.id]) ? (DB.items[st.id].n || st.id) : st.id;
+        if (isDup) {
+            stoneDetails.push({ name: sName, brief: '', dup: true, offhand: item.mult < 1 });
+            continue;
+        }
+        usedIds.add(st.id);
+        activeCount++;
+
+        let brief = '';
+        if (typeof rsComputeScaledStone === 'function' && typeof rsFormatStoneBriefEffects === 'function') {
+            let sc = rsComputeScaledStone(st, item.mult);
+            if (sc) {
+                let arr = rsFormatStoneBriefEffects(sc);
+                if (Array.isArray(arr) && arr.length) brief = arr.join('、');
+            }
+        }
+        if (typeof rsComputeSubAffixBonus === 'function') {
+            let sub = rsComputeSubAffixBonus(st, item.mult);
+            if (sub && sub.val > 0) {
+                let def = (typeof RELIC_T12_SUB_AFFIXES !== 'undefined' && RELIC_T12_SUB_AFFIXES[sub.key]) ? RELIC_T12_SUB_AFFIXES[sub.key] : null;
+                if (!subAgg[sub.key]) subAgg[sub.key] = { key: sub.key, label: (def && def.label) || sub.label || sub.key, unit: (def && def.unit) || sub.unit || '', val: 0, cap: (def && def.cap) || 0 };
+                subAgg[sub.key].val += sub.val;
+            }
+        }
+        stoneDetails.push({ name: sName, brief, dup: false, offhand: item.mult < 1 });
+    }
+
+    let subTags = Object.values(subAgg).map(s => {
+        let shown = s.cap > 0 ? Math.min(s.cap, s.val) : s.val;
+        let capTxt = (s.cap > 0 && s.val >= s.cap) ? ' <span style="color:#fbbf24;">(滿)</span>' : '';
+        return `<span style="display:inline-block;margin:2px 4px 2px 0;padding:1px 6px;border-radius:4px;background:rgba(16,185,129,0.12);border:1px solid rgba(52,211,153,0.35);color:#6ee7b7;font-size:11px;">${s.label} +${shown}${s.unit}${capTxt}</span>`;
+    }).join('');
+
+    let raceEleTags = [];
+    for (let g in raceMap) {
+        if (raceMap[g] > 0) {
+            let rLbl = (typeof RELIC_RACE_GROUPS !== 'undefined' && RELIC_RACE_GROUPS[g] && RELIC_RACE_GROUPS[g].label) || g;
+            raceEleTags.push(`對${rLbl}傷害 +${raceMap[g]}%`);
+        }
+    }
+    for (let e in eleMap) {
+        if (eleMap[e] > 0) {
+            let eLbl = (typeof RELIC_ELE_LABELS !== 'undefined' && RELIC_ELE_LABELS[e]) || e;
+            raceEleTags.push(`對${eLbl}傷害 +${eleMap[e]}%`);
+        }
+    }
+    let raceEleHtml = raceEleTags.length
+        ? `<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;">${raceEleTags.map(t => `<span style="display:inline-block;padding:1px 6px;border-radius:4px;background:rgba(251,191,36,0.12);border:1px solid rgba(251,191,36,0.35);color:#fde68a;font-size:11px;">${t}</span>`).join('')}</div>`
+        : '';
+
+    let combatPairs = [];
+    if (n.bonusExpPct > 0) combatPairs.push(`經驗 +${n.bonusExpPct}%`);
+    if (n.bonusGoldPct > 0) combatPairs.push(`金幣 +${n.bonusGoldPct}%`);
+    if (n.bonusDropPct > 0) combatPairs.push(`掉寶 +${n.bonusDropPct}%`);
+    if (n.potionBonus > 0) combatPairs.push(`藥水 +${n.potionBonus}%`);
+    if (rc.abnormalResist > 0) combatPairs.push(`異常抗性 +${rc.abnormalResist}%`);
+    if (n.killHealHp > 0) combatPairs.push(`擊殺回血 +${n.killHealHp}`);
+    if (n.killHealMp > 0) combatPairs.push(`擊殺回魔 +${n.killHealMp}`);
+    if (rc.vampPct > 0) combatPairs.push(`吸血 +${rc.vampPct}%`);
+    if (rc.dmgReducePct > 0) combatPairs.push(`減傷 +${rc.dmgReducePct}%`);
+    if (rc.magicDmgReducePct > 0) combatPairs.push(`魔減 +${rc.magicDmgReducePct}%`);
+    if (rc.hardSkinPenPct > 0) combatPairs.push(`無視硬皮 +${rc.hardSkinPenPct}%`);
+    if (rc.spellIgnoreMrPct > 0) combatPairs.push(`無視魔抗 +${rc.spellIgnoreMrPct}%`);
+    if (rc.exclFinalDmgPct > 0) combatPairs.push(`專屬終傷 +${rc.exclFinalDmgPct}%`);
+
+    let combatHtml = combatPairs.length
+        ? `<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px 8px;font-size:11px;color:#cbd5e1;">${combatPairs.map(t => `<span>• ${t}</span>`).join('')}</div>`
+        : '';
+    let rwHtml = rwList.length
+        ? `<div style="margin-top:5px;padding-top:4px;border-top:1px solid rgba(51,65,85,0.55);font-size:11px;color:#c4b5fd;">符文之語：${rwList.map(r => `<b>【${r.name}】</b>`).join(' ')}</div>`
+        : '';
+    let detailHtml = stoneDetails.length
+        ? `<div style="margin-top:5px;padding-top:4px;border-top:1px solid rgba(51,65,85,0.55);font-size:11px;color:#cbd5e1;display:flex;flex-direction:column;gap:2px;">${stoneDetails.map(d => {
+            if (d.dup) return `<div style="color:#64748b;"><span style="text-decoration:line-through;">${d.name}</span> <span style="color:#f87171;">（同名重複未生效）</span></div>`;
+            let offTag = d.offhand ? ' <span style="color:#fbbf24;">(副手折半)</span>' : '';
+            return `<div><b style="color:#e2e8f0;">${d.name}</b>${offTag}${d.brief ? `：<span style="color:#94a3b8;">${d.brief}</span>` : ''}</div>`;
+        }).join('')}</div>`
+        : '';
+
+    let countTxt = activeCount < entries.length
+        ? `生效 <b style="color:#fde68a;">${activeCount}</b>/${entries.length} 顆`
+        : `共 <b style="color:#fde68a;">${entries.length}</b> 顆`;
+
+    box.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;padding-bottom:4px;border-bottom:1px solid #334155;">
+            <span style="font-weight:800;color:#7dd3fc;font-size:12.5px;">💎 已裝備遺物石加成總覽</span>
+            <span style="font-size:11px;color:#94a3b8;">${countTxt}</span>
+        </div>
+        ${subTags ? `<div style="margin-top:3px;">${subTags}</div>` : '<div style="font-size:11px;color:#64748b;">尚無 T1/T2 啟靈詞綴</div>'}
+        ${raceEleHtml}
+        ${combatHtml}
+        ${rwHtml}
+        ${detailHtml}`;
 }
 
 let _passiveSummarySig = '';

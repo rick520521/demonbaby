@@ -294,17 +294,19 @@ function recomputeStats() {
     if (p.buffs.sk_helm_str1 > 0) p.buffs.sk_ench_wpn = 0;   // 擬似魔法武器（extraDmg）
     if (p.buffs.sk_helm_dex1 > 0) p.buffs.sk_dex_up = 0;     // 通暢氣脈術（dex）
     if (p.buffs.sk_helm_str2 > 0) p.buffs.sk_reveal = 0;     // 無所遁形術
+    let _buffStat = { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 };
     for (let k in p.buffs) {
         if (p.buffs[k] > 0 && DB.skills[k] && DB.skills[k].d) {
             let bd = DB.skills[k].d;
-            if (bd.str) d.str += bd.str;   // 體魄強健術
-            if (bd.dex) d.dex += bd.dex;   // 通暢氣脈術
-            if (bd.int) d.int += bd.int;
-            if (bd.con) d.con += bd.con;
-            if (bd.wis) d.wis += bd.wis;   // 淨化精神
-            if (bd.cha) d.cha += bd.cha;   // 🔧 魅力增益(cha)
+            if (bd.str) { d.str += bd.str; _buffStat.str += bd.str; }   // 體魄強健術
+            if (bd.dex) { d.dex += bd.dex; _buffStat.dex += bd.dex; }   // 通暢氣脈術
+            if (bd.int) { d.int += bd.int; _buffStat.int += bd.int; }
+            if (bd.con) { d.con += bd.con; _buffStat.con += bd.con; }
+            if (bd.wis) { d.wis += bd.wis; _buffStat.wis += bd.wis; }   // 淨化精神
+            if (bd.cha) { d.cha += bd.cha; _buffStat.cha += bd.cha; }   // 🔧 魅力增益(cha)
         }
     }
+    d._buffStat = _buffStat;
 
     // ❄️ 套裝「屬性」加成提前套用：力量/體質須在 Phase 2 換算近傷/HP 之前計入，才會實際吃進戰鬥與 HP；其餘 flat 加成（AC/HP+100/恢復/抗性）仍於 Phase 3 套裝段套用。
     { let _setEarly = {}, _ssEarly = {};
@@ -1028,6 +1030,7 @@ d.mr += (baseMr + bonusMr);
     p._polyDragonDmgPct = 0;
     p._polyVampPct = 0;
     p._polyFireReflect = 0;
+    d._polyAbnormalResist = 0;
     if (p.poly && typeof lrSyncPolyState === 'function') lrSyncPolyState(p.poly);
     if (p.poly && p.buffs.poly > 0 && !polyFormMatchesEquippedWeapon(p.poly, p)) {
         if (p.poly.lrMorph || p.poly.specialMorph) {
@@ -1082,7 +1085,10 @@ d.mr += (baseMr + bonusMr);
         d.mr        += (pf.mr  || 0);                                // MR
         d.meleeCrit += (pf.mcrit || 0); d.rangedCrit += (pf.rcrit || 0); d.magicCrit += (pf.magicCrit || 0);
         d.meleeCritDmg += (pf.mcritDmg || 0); d.rangedCritDmg += (pf.rcritDmg || 0); d.magicCritDmg += (pf.magicCritDmg || 0);
-        if (pf.abnormalResist) d.abnormalResist = (d.abnormalResist || 0) + pf.abnormalResist;
+        if (pf.abnormalResist) {
+            d.abnormalResist = (d.abnormalResist || 0) + pf.abnormalResist;
+            d._polyAbnormalResist = (d._polyAbnormalResist || 0) + pf.abnormalResist;
+        }
         if (pf.eleRes) { d.resFire += pf.eleRes; d.resWater += pf.eleRes; d.resEarth += pf.eleRes; d.resWind += pf.eleRes; }
         if (pf.fireRes) d.resFire += pf.fireRes;
         if (pf.hpPct) p.mhp = Math.floor(p.mhp * (1 + pf.hpPct / 100));
