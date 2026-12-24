@@ -366,9 +366,8 @@ function prideHasTalisman(tier, kinds) {
 }
 function mapOptDisabled(m) {
     if (m.disabled) return true;
-    // 🧑‍🤝‍🧑 v3.7.84 受僱為其他角色的傭兵期間＝只能停留在安全區 → 下拉中所有非 town_ 地圖一律灰階不可選
-    //    （與 changeMap 的 mercenaryRoleBattleBlocked 同一條規則·此處只是把它前推到 UI 上；快取版避免每個選項都掃 localStorage）
-    if (m.v && !String(m.v).startsWith('town_') && typeof mercRoleSafeAreaOnly === 'function' && mercRoleSafeAreaOnly()) return true;
+    // 🔓 v4.58-bfix-merc-free：解除受僱角色的出村限制——下拉選單不再把非 town_ 地圖灰階鎖住（被組隊的隊員也能自己選地圖出發）。
+    //    原 v3.7.84 規則已移除；其餘進入條件（鑰匙、試煉、友好度、傳送符等）不變。
     if (m.classicHide && player.classicMode) return true;   // 🔥 經典模式：席琳神殿不可進入（縱深防護，配合 populateMapSelect 隱藏選項）
     if (m.needKey && !player.inv.some(i => i.id === m.needKey && (i.cnt || 1) >= 1)) return true;   // 🔑 需鑰匙地圖：背包無鑰匙 → 灰色不可選
     // 🗼 傲慢之塔樓層門檻：2~10樓需曾擊敗潔尼斯女王；11樓以上需持有對應傳送符/支配符/移動卷軸

@@ -639,14 +639,15 @@ function mercenaryRoleNotifySafeAreaOnly() {
     return true;
 }
 function mercenaryRoleBattleBlocked(targetMap, notify) {
-    targetMap = String(targetMap || '');
-    if (!targetMap || targetMap.startsWith('town_')) return false;
-    let employer = currentRoleMercenaryEmployer();
-    if (!employer) return false;
-    if (notify !== false) mercenaryRoleNotifySafeAreaOnly();
-    return true;
+    // 🔓 v4.58-bfix-merc-free：解除受僱角色的出村限制——被組隊的隊員也能自由離開村莊、自己出發打怪。
+    //    僱傭關係本身不變（隊長那邊的隊員快照、待領經驗、登入徽章都照常）；只關掉「只能待在安全區」這道移動閘門。
+    //    原本：目標非 town_ 地圖＋查到僱主 → 回傳 true，擋下 changeMap／傳送／傲慢塔／攻城／裂痕／劇情戰場等所有入口。
+    return false;
 }
 function enforceMercenarySafeArea() {
+    // 🔓 v4.58-bfix-merc-free：解除心跳強制回村——受僱角色站在戰鬥地圖上，不再被 _roleSessionHeartbeat 拉回安全區。
+    //    原本：心跳檢查到受僱角色在非 town_ 地圖，就強制切回村莊（「已返回安全區；解散傭兵後才能再次出發」）。
+    return false;
     if (_mercenarySafeReturnBusy || !player || !player.cls || !mapState || String(mapState.current || '').startsWith('town_')) return false;
     let employer = currentRoleMercenaryEmployer();
     if (!employer) return false;
