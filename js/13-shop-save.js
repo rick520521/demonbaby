@@ -1109,6 +1109,11 @@ function resetRuntimeSession(){
 
 function returnToCharacterSelect(){
     if(typeof player === 'undefined' || !player || !player.cls) return false;
+    // 💾 v4.58-bfix-switch-save：切換角色前先把當前角色存檔——離線模組的 offlinePrepareCharacterSelect 會在
+    //    _offlineLoading／_offlineSettling 時直接 return false 不存檔，且它的回傳值只代表離線快照是否合格、
+    //    不能用來判斷存檔有沒有寫入；這裡先明確存一次（_flushSaveNow 會設 __fb5CloseFlush 繞過補跑延後存檔），
+    //    之後另一角色回村刷新傭兵快照時才讀得到最新等級／經驗，而不是 5 分鐘前那份舊存檔。
+    try { if (typeof _flushSaveNow === 'function') _flushSaveNow(); } catch (e) {}
     if (typeof window.offlinePrepareCharacterSelect === 'function') {
         window.offlinePrepareCharacterSelect();
     } else {
