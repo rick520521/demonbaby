@@ -455,7 +455,8 @@
     function _offlineCanSnapshot(now, profile) {
         if (typeof state === 'undefined' || !state || !state.running) return false;
         if (typeof player === 'undefined' || !player || !player.cls || player.dead) return false;
-        if (typeof currentRoleIsMercenary === 'function' && currentRoleIsMercenary()) return false;
+        // 🔓 v4.58-bfix-offline：受僱隊員也能離線掛機——移除「是傭兵就不給離線快照」限制（與出村限制解除同一批）。
+        //    隊員在外打怪的實戰樣本照常記錄；隊長那邊的待領經驗另外照算。
         if (!player.offlineHunt) return false;
         if (typeof mapState === 'undefined' || !mapState || !_offlineValidHuntMap(mapState.current)) return false;
         // 死亡後只鎖離線頭目戰；普通狩獵區復活後仍可重新建立掛機快照。
@@ -1795,7 +1796,7 @@
             let saved = _offlineEnsureState();
             let map = typeof mapState !== 'undefined' && mapState ? String(mapState.current || '') : '';
             let profile = _offlineProfileForMap(saved, map);
-            let mercBlocked = typeof currentRoleIsMercenary === 'function' && currentRoleIsMercenary();
+            let mercBlocked = false;   // 🔓 v4.58-bfix-offline：受僱隊員也能結算自己的離線收益（原本這裡直接跳過不給）。
             _offlineHiddenAt = 0;
             // 沒有合格實戰樣本時仍消耗背景時間與狀態，不退回逐 tick 補跑。
             if (mercBlocked || !saved || !saved.eligible || saved.map !== map || !profile || profile.killsPerMin <= 0) {
@@ -1825,7 +1826,7 @@
     function _offlineCanSettleCatchup() {
         if (_offlineSettling || _offlineLoading || typeof document === 'undefined' || document.hidden) return false;
         if (typeof player === 'undefined' || !player || !player.cls || player.dead || typeof state === 'undefined' || !state.running) return false;
-        if (typeof currentRoleIsMercenary === 'function' && currentRoleIsMercenary()) return false;
+        // 🔓 v4.58-bfix-offline：受僱隊員也能用背景補跑結算（同上）。
         let saved = _offlineEnsureState();
         let map = typeof mapState !== 'undefined' && mapState ? String(mapState.current || '') : '';
         let profile = _offlineProfileForMap(saved, map);
@@ -1916,7 +1917,7 @@
                 ? (_offlineValidHuntMap(currentMap) && currentMap === source.map)
                 : _offlineValidHuntMap(source.map);
             let profile = _offlineProfile(source.profile);
-            let mercBlocked = typeof currentRoleIsMercenary === 'function' && currentRoleIsMercenary();
+            let mercBlocked = false;   // 🔓 v4.58-bfix-offline：受僱隊員也能結算自己的離線收益（原本這裡直接跳過不給）。
             let bossLocked = source.bossUnlocked === false && profile && profile.bossRoom === true;
 
             if (mercBlocked || !inValidHuntMap || !source.eligible || bossLocked || !profile || profile.map !== source.map || uncoveredMs < OFFLINE_MIN_MS || elapsed < OFFLINE_MIN_MS || profile.killsPerMin <= 0) {
@@ -2351,6 +2352,76 @@
     setInterval(function () {
         offlineTouchHeartbeat(false);
     }, OFFLINE_HEARTBEAT_MS);
+
+    // 🟢 v4.58-bfix-offline：離線掛機就緒指示燈——每秒評估一次，顯示在地圖列的 #offline-ready-hint。
+    //    條件與 _offlineCanSnapshot／結算共用同一套：有效狩獵圖、本圖樣本（5 秒＋1 殺）、最近 5 分鐘內有擊殺、離線掛機已開啟。
+    //    唯讀評估，不寫快照、不動存檔；關頁時 _offlinePrepareSnapshot(true) 會先補提交樣本再算一次，所以燈亮時立刻關遊戲也算數。
+    function _offlineReadyStatus() {
+        if (typeof state === 'undefined' || !state || !state.running) return null;
+        if (typeof player === 'undefined' || !player || !player.cls) return null;
+        let now = _offlineNow();
+        let currentMap = String((typeof mapState !== 'undefined' && mapState && mapState.current) || '');
+        if (player.dead) return { ready: false, reason: '角色已死亡', tone: 'bad' };
+        if (!player.offlineHunt) return { ready: false, reason: '未開啟離線掛機', tone: 'warn' };
+        if (typeof _offlineValidHuntMap === 'function' && !_offlineValidHuntMap(currentMap)) return { ready: false, reason: '安全區不能掛機', tone: 'warn' };
+        if (player.siege && player.siege.active) return { ready: false, reason: '攻城進行中', tone: 'warn' };
+        if (state.prideClimb) return { ready: false, reason: '傲慢塔攀登中', tone: 'warn' };
+        if (state.riftRun) return { ready: false, reason: '裂痕進行中', tone: 'warn' };
+        if (state.storyBattle) return { ready: false, reason: '劇情戰鬥中', tone: 'warn' };
+        if (player.offlineHunt.bossUnlocked === false && typeof _offlineBossRoomMap === 'function' && _offlineBossRoomMap(currentMap)) return { ready: false, reason: '頭目房尚未解鎖', tone: 'warn' };
+        let fmt = function (n) { n = Math.max(0, Math.floor(Number(n) || 0)); return n.toLocaleString(); };
+        let st = null;
+        try { st = (typeof _offlineEnsureState === 'function') ? _offlineEnsureState() : null; } catch (e) {}
+        let profile = null;
+        try { profile = (st && typeof _offlineProfileForMap === 'function') ? _offlineProfileForMap(st, currentMap) : null; } catch (e) {}
+        let rt = (typeof _offlineRuntime !== 'undefined') ? _offlineRuntime : null;
+        let rtLive = !!(rt && rt.map === currentMap);
+        let lastKillAt = (rtLive && rt.lastKillAt) || 0;
+        // 已有本圖有效樣本：只剩「最近 5 分鐘內有擊殺」要檢查（剛重開頁面、runtime 還沒建立時不檢查這一項，與 _offlineCanSnapshot 同口徑）。
+        if (profile && profile.map === currentMap && (profile.killsPerMin || 0) > 0) {
+            if (rtLive && lastKillAt > 0 && now - lastKillAt > OFFLINE_RECENT_KILL_MS) return { ready: false, reason: '超過 5 分鐘沒擊殺', tone: 'warn' };
+            return { ready: true, reason: '', tone: 'good',
+                detail: '本圖每分鐘約 ' + fmt(profile.expPerMin) + ' 經驗・' + fmt(profile.goldPerMin) + ' 金幣・' + fmt(profile.killsPerMin) + ' 殺' };
+        }
+        // 還沒有本圖有效樣本：看即時取樣進度（關頁時會先補提交樣本再算，所以燈亮就代表現在關遊戲也算數）。
+        if (rtLive && (rt.kills || 0) > 0) {
+            let elapsed = Math.max(0, now - (rt.firstKillAt || now));
+            if (elapsed < OFFLINE_SAMPLE_MIN_MS) return { ready: false, reason: '取樣中…再 ' + Math.ceil((OFFLINE_SAMPLE_MIN_MS - elapsed) / 1000) + ' 秒', tone: 'warn' };
+            let mins = Math.max(elapsed / 60000, 1 / 12);
+            return { ready: true, reason: '', tone: 'good',
+                detail: '本圖每分鐘約 ' + fmt(rt.exp / mins) + ' 經驗・' + fmt(rt.gold / mins) + ' 金幣・' + fmt(rt.kills / mins) + ' 殺（即時取樣）' };
+        }
+        return { ready: false, reason: '本圖還沒擊殺', tone: 'warn' };
+    }
+    let _offlineHintLast = '';
+    function updateOfflineReadyHint() {
+        if (typeof document === 'undefined') return;
+        let el = document.getElementById('offline-ready-hint');
+        if (!el) return;
+        if (document.hidden || document.visibilityState === 'hidden') return;
+        let s = null;
+        try { s = _offlineReadyStatus(); } catch (e) { s = null; }
+        if (!s) { if (_offlineHintLast !== 'hidden') { el.classList.add('hidden'); _offlineHintLast = 'hidden'; } return; }
+        let text = s.ready ? '🟢 可離線掛機' : ('🔴 ' + s.reason);
+        let key = (s.ready ? 'good|' : 'bad|') + text + '|' + (s.detail || '');
+        if (key === _offlineHintLast) return;
+        _offlineHintLast = key;
+        el.classList.remove('hidden');
+        el.textContent = text;
+        el.title = s.ready ? ('現在關遊戲就能結算離線收益。' + (s.detail || '')) : ('離線掛機條件：有效狩獵圖、打 1 隻怪、取樣 5 秒、最近 5 分鐘內有擊殺。' + (s.reason ? '目前：' + s.reason : ''));
+        if (s.ready) {
+            el.style.background = 'linear-gradient(135deg,rgba(5,150,105,0.92),rgba(16,185,129,0.92))';
+            el.style.color = '#ecfdf5'; el.style.border = '1px solid #34d399';
+        } else if (s.tone === 'bad') {
+            el.style.background = 'rgba(127,29,29,0.9)';
+            el.style.color = '#fecaca'; el.style.border = '1px solid #f87171';
+        } else {
+            el.style.background = 'rgba(120,53,15,0.85)';
+            el.style.color = '#fef3c7'; el.style.border = '1px solid #f59e0b';
+        }
+    }
+    setInterval(function () { try { updateOfflineReadyHint(); } catch (e) {} }, 1000);
+    try { updateOfflineReadyHint(); } catch (e) {}
 
     // 💓 v4.46 即時 checkpoint：切換藥水／血量門檻／自動購買／掛機輔助開關的瞬間立刻補寫一次，避免 12 秒內強關 App 吃到舊設定
     if (typeof document !== 'undefined' && !window._offlineQuickCpWired) {
