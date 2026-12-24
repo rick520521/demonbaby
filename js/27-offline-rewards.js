@@ -1131,6 +1131,7 @@
         let stockedMs = potionRate > 0 ? effStock / potionRate * 60000 : combatMs;
         // 💀 v3.7.90 實測死亡率一律優先；只有「從沒死過(=0)」才退到 minHpPct 推導的潛在暴斃率。
         let deathPerHour = Math.max(0, survival.deathRatePerHour) || _offlineLatentDeathRate(survival.minHpPct);
+        deathPerHour = 0;   // 💀 珠珠自訂：離線不死（2026-12-24）— 死亡率強制歸零，隨機暴斃不發生
         let deathRoll = deathPerHour > 0 ? Math.max(1e-9, 1 - Math.random()) : 1;
         let nativePlanner = typeof window !== 'undefined' ? window.idleLineageNativeOffline : null;
         if (nativePlanner && typeof nativePlanner.planSurvival === 'function') {
@@ -1163,6 +1164,11 @@
                 nativePlan.potionBought = nSettle.bought;
                 nativePlan.potionCost = nSettle.cost;
                 nativePlan.potionEarnedCost = nSettle.earnedCost || 0;
+                // 💀 珠珠自訂：離線不死 — 原生規劃器也強制不死、跑滿全程
+                nativePlan.died = false;
+                nativePlan.deathAtMs = 0;
+                nativePlan.combatMs = combatMs;
+                nativePlan.elapsedMs = result.elapsedMs;
                 return nativePlan;
             }
         }
@@ -1190,9 +1196,9 @@
             let empiricalDeathMs = -Math.log(deathRoll) * 3600000 / deathPerHour;
             deathCombatMs = Math.min(deathCombatMs, empiricalDeathMs);
         }
-        let died = deathCombatMs <= combatMs;
-        let survivedCombatMs = died ? Math.max(0, deathCombatMs) : combatMs;
-        let survivedElapsedMs = died ? Math.max(0, Math.floor(survivedCombatMs / eff)) : result.elapsedMs;
+        let died = false;   // 💀 珠珠自訂：離線不死 — 淨傷害再高也不致死，血量最低鎖 1，離線跑滿全程
+        let survivedCombatMs = combatMs;
+        let survivedElapsedMs = result.elapsedMs;
         let potionWant = potionId && potionRate > 0 ?
             Math.max(0, Math.floor(potionRate * survivedCombatMs / 60000 + 1e-7)) : 0;
         let settled = settlePotions(potionWant);
