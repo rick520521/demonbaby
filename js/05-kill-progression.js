@@ -1050,6 +1050,7 @@ function getDropBalanceGrade(itemId, mob) {
 }
 
 const DROP_X100 = 100;   // 🟣 珠珠自訂：掉寶率 ×100（套用於下方所有掉落判定）
+const SHERINE_X1000 = 1000;   // 🟣 珠珠自訂：席琳結晶掉率 ×1000（單獨調整，不動其他掉寶）
 function calcHardcoreGradedDropRate(itemId, baseRatePct, mob, rawWorldMult, relicX2) {
     let pct = Math.max(0, Number(baseRatePct) || 0);
     if (pct <= 0) return 0;
@@ -1574,7 +1575,7 @@ function killMob(idx) {
     let _isClassicDeSh = !!(player && player.classicMode);
     if (!_kbNoReward && !_isClassicDeSh && mob._sherine) {   // 🗝️ 軍王之室小怪零產出；🏛️ v5.3 經典模式永不掉落席琳結晶
         let _cr = (mob.boss ? 0.0001 : 0.00001) * (mob.lv || 1) * (mob._sherineMad ? 3 : 1);
-        if (_cr > 0 && Math.random() < partyDropRate(_cr * classicDropMult() * DROP_X100)) {   // 🟣 席琳結晶 ×100
+        if (_cr > 0 && Math.random() < partyDropRate(_cr * classicDropMult() * SHERINE_X1000)) {   // 🟣 席琳結晶 ×1000（單獨調整）
             gainItem('sherine_crystal', 1);
             logSys(`<span class="c-sherine font-bold">✦✦ 席琳結晶 從 ${mob.n} 的殘骸中浮現！✦✦</span>`);
         }
