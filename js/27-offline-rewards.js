@@ -9,6 +9,7 @@
 
     const OFFLINE_VERSION = 6;
     const OFFLINE_DROP_X100 = 100;   // 🟣 珠珠自訂：離線掉率同步線上 ×100（一般掉落表走 calcHardcoreGradedDropRate 已內含；以下寫死機率需手動補）
+    const OFFLINE_PANACEA_X1000 = 1000;   // 🟣 珠珠自訂：離線萬能藥 ×1000 同步線上（單獨調整，不動其他離線掉率）
     const OFFLINE_MIN_MS = 60 * 1000; // 最短離線 1 分鐘才觸發結算
     const OFFLINE_MAX_MS = 72 * 60 * 60 * 1000;   // 最多結算 3 天（72 小時）
     const OFFLINE_EFFICIENCY = 1.00; // 100%收益
@@ -1416,7 +1417,7 @@
             if (mob.lv >= 40 && mob.race !== '血盟' && !mob.siegeV2) {
                 let panRate = mob.boss ? (map === 'dream_island' ? 0 : 0.01) : 0.0001;
                 if (panRate > 0) {
-                    let panacea = _offlineBinomial(kills, Math.min(1, panRate * classic * party * OFFLINE_DROP_X100 * ((player && !player.classicMode && player._setPlunder5) ? 1.25 : 1)));   // 🟣 珠珠自訂：離線萬能藥 ×100 同步線上（含掠奪5 ×1.25）
+                    let panacea = _offlineBinomial(kills, Math.min(1, panRate * classic * party * OFFLINE_PANACEA_X1000 * ((player && !player.classicMode && player._setPlunder5) ? 1.25 : 1)));   // 🟣 珠珠自訂：離線萬能藥 ×1000 同步線上（含掠奪5 ×1.25）
                     let split = _offlineSplitUniform(['panacea_str','panacea_dex','panacea_con','panacea_int','panacea_wis','panacea_cha'], panacea);
                     Object.keys(split).forEach(id => _offlineGainItem(id, split[id], mob, loot));
                 }

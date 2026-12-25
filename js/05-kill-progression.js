@@ -1051,6 +1051,7 @@ function getDropBalanceGrade(itemId, mob) {
 
 const DROP_X100 = 100;   // 🟣 珠珠自訂：掉寶率 ×100（套用於下方所有掉落判定）
 const SHERINE_X1000 = 1000;   // 🟣 珠珠自訂：席琳結晶掉率 ×1000（單獨調整，不動其他掉寶）
+const PANACEA_X1000 = 1000;   // 🟣 珠珠自訂：萬能藥掉率 ×1000（單獨調整，不動其他掉寶）
 function calcHardcoreGradedDropRate(itemId, baseRatePct, mob, rawWorldMult, relicX2) {
     let pct = Math.max(0, Number(baseRatePct) || 0);
     if (pct <= 0) return 0;
@@ -1493,7 +1494,7 @@ function killMob(idx) {
     // === 🔧 萬能藥稀有掉落：等級 40 以上、非血盟。一般敵人 0.01%；頭目 1%（排除夢幻之島頭目），擊殺後隨機掉落 6 種萬能藥之一 ===
     if (!_kbNoReward && !mob.siegeV2 && (mob.lv || 0) >= 40 && mob.race !== '血盟') {   // 🗝️ 軍王之室小怪／城戰 V2 守軍不進萬能藥掉落
         let _panRate = (mob.boss ? (mapState.current === 'dream_island' ? 0 : 0.01) : 0.0001) * ((!player.classicMode && player._setPlunder5) ? 1.25 : 1);   // 頭目 1%（夢幻之島頭目除外）／一般敵人 0.01%（掠奪5×1.25）
-        if (_panRate > 0 && Math.random() < partyDropRate(_panRate * classicDropMult() * DROP_X100)) {   // 🟣 萬能藥 ×100
+        if (_panRate > 0 && Math.random() < partyDropRate(_panRate * classicDropMult() * PANACEA_X1000)) {   // 🟣 萬能藥 ×1000（單獨調整）
             const _PANACEA = ['panacea_str', 'panacea_dex', 'panacea_con', 'panacea_int', 'panacea_wis', 'panacea_cha'];
             let _pid = _PANACEA[Math.floor(Math.random() * _PANACEA.length)];
             gainItem(_pid, 1);
