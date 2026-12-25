@@ -33,7 +33,7 @@
         '底比斯 巴斯(紅)': [['mat_osiris_high_down',5],['mat_rift_shard',10],['item_thebes_altar_key',2],['bk_dragon_deathlightning',0.3]],
         '底比斯 阿努比斯': [['amu_cha',0.5],['acc_120',0.5],['amu_str',0.5],['amu_int',0.5],['acc_122',0.5],['acc_121',0.75],['acc_117',1.5],['acc_summon_ctrl',1.5],['acc_116',1.5],['acc_thebes_anubis',0.1],['blt_thebes_osiris',0.1],['scroll_armor',100],['scroll_weapon',100],['mat_crack_core',100],['item_osiris_box_high',100],['mem_mindbreak',0.5]],
         '底比斯 賀洛斯': [['amu_cha',0.5],['acc_120',0.5],['amu_str',0.5],['amu_int',0.5],['acc_122',0.5],['acc_121',0.75],['acc_117',1.5],['acc_summon_ctrl',1.5],['acc_116',1.5],['acc_thebes_horus',0.1],['blt_thebes_osiris',0.1],['scroll_armor',100],['scroll_weapon',100],['mat_crack_core',100],['item_osiris_box_high',100],['mem_mindbreak',0.5]],
-        '林德拜爾': [['arm_83',1],['acc_117',3],['acc_116',3],['new_item_160',50],['new_item_161',50],['new_item_162',50],['bk_break',30],['bk_slow',30],['bk_charm',30],['bk_str_up',30],['bk_earthquake',30],['bk_regen',30],['bk_summon',10],['bk_holy_dash',10],['bk_tornado',10],['bk_blizzard',10],['bk_invisible',3],['bk_resurrection',30],['bk_holy_barrier',10],['bk_elf_windshot',10],['bk_elf_winddash',10],['bk_elf_stormeye',10],['bk_elf_stormshot',10],['bk_dark_crit',10],['new_item_193',100],['bk_dark_armorbreak',1],['scroll_acc',100],['wpn_katana',30],['wpn_siruge',30],['wpn_dual_silver',3],['wpn_dual_abyss',30],['wpn_crimson_spear',3],['wpn_claw_silver',3],['wpn_claw_abyss',3],['wpn_32',3],['wpn_xbow_abyss',10],['clk_pride_wind',10],['arm_88',3],['arm_59',30],['amr_plate',30],['glv_glove',30],['acc_122',10],['acc_121',10],['rng_wind',10],['acc_127',10],['acc_129',10],['acc_128',10],['acc_131',10],['acc_130',10]],
+        '林德拜爾': [['arm_83',1],['acc_117',3],['acc_116',3],['new_item_160',50],['new_item_161',50],['new_item_162',50],['bk_break',15],['bk_slow',15],['bk_charm',15],['bk_str_up',15],['bk_earthquake',15],['bk_regen',15],['bk_summon',10],['bk_holy_dash',10],['bk_tornado',10],['bk_blizzard',10],['bk_invisible',3],['bk_resurrection',15],['bk_holy_barrier',10],['bk_elf_windshot',10],['bk_elf_winddash',10],['bk_elf_stormeye',10],['bk_elf_stormshot',10],['bk_dark_crit',10],['new_item_193',100],['bk_dark_armorbreak',1],['scroll_acc',100],['wpn_katana',10],['wpn_siruge',15],['wpn_dual_silver',3],['wpn_dual_abyss',10],['wpn_crimson_spear',3],['wpn_claw_silver',3],['wpn_claw_abyss',3],['wpn_32',3],['wpn_xbow_abyss',10],['clk_pride_wind',10],['arm_88',3],['arm_59',10],['amr_plate',10],['glv_glove',10],['acc_122',10],['acc_121',10],['rng_wind',10],['acc_127',10],['acc_129',10],['acc_128',10],['acc_131',10],['acc_130',10]],
         '冰魔': [['wpn_33',5], ['wpn_crystal_dagger',0.5], ['wpn_vengeance',0.05], ['wpn_katana',1], ['wpn_2hsword',1], ['wpn_demon_scythe',0.05], ['wpn_hate_claw',0.05], ['hlm_demon',0.1], ['amr_demon',0.1], ['arm_59',1], ['amr_plate',1], ['glv_water_spirit',1], ['bot_demon',0.1], ['new_item_152',30], ['new_item_159',30], ['bk_shock_stun',5], ['bk_thunder_storm',5], ['bk_fire_storm',2], ['bk_meteor',0.2]],
         '巨人': [['wpn_alien',2.5], ['wpn_10',2.5], ['wpn_battleaxe',2], ['wpn_berserker',0.5], ['arm_110',0.01], ['acc_127',0.1], ['acc_129',0.1], ['acc_128',0.1], ['blt_body',0.01], ['acc_131',0.01], ['acc_130',0.01], ['blt_titan',0.001], ['bk_elf_physboost',0.2], ['wpn_thor_hammer',0.001]],
         '巨人戰士': [['wpn_alien',2.5], ['wpn_10',2.5], ['wpn_battleaxe',2], ['wpn_berserker',0.5], ['arm_110',0.01], ['acc_127',0.1], ['acc_129',0.1], ['acc_128',0.1], ['blt_body',0.01], ['acc_131',0.01], ['acc_130',0.01], ['blt_titan',0.001], ['bk_elf_physboost',0.2], ['wpn_thor_hammer',0.001]],
@@ -1866,8 +1866,8 @@ function getConPotionPct(con) {
 
 // ---------- 精神 WIS：MP成長 / MP自然恢復量 / MR / 藍色藥水加成 ----------
 function getWisGrowth(wis) {
-    // 精神9 = 0；之後每+1精神 +0.5
-    return Math.max(0, wis - 9) * 0.5;
+    // 精神9 = 0；之後每+1精神 +0.5（1~100 基礎成長鎖在 100，101~500 改走超越紅利）
+    return Math.max(0, Math.min(100, wis) - 9) * 0.5;
 }
 function getWisMpRegen(wis) {
     return lookupStep(wis, [
@@ -1949,7 +1949,7 @@ function toggleCombatFilter(k){ if (!(k in _combatFilter)) return; _combatFilter
 // 🩹 怪物異常狀態/出血鈍擊等標示顯示開關（按鈕在戰鬥日誌過濾列最左·點暗即隱藏怪卡上的狀態徽章與狀態列；頭目/席琳恩賜標籤不受影響）
 let _showMobStatus = true;
 (function(){ try { let s = localStorage.getItem('lineage_idle_mob_status'); if (s !== null) _showMobStatus = (s === '1'); } catch(e){} })();
-function toggleMobStatus(){ _showMobStatus = !_showMobStatus; try { localStorage.setItem('lineage_idle_mob_status', _showMobStatus ? '1' : '0'); } catch(e){} let b = document.getElementById('cf-btn-status'); if (b) b.classList.toggle('cf-off', !_showMobStatus); renderMobs(); let tm = document.getElementById('town-npc-map'); if (tm) { tm.classList.toggle('show-labels', _showMobStatus); if (_showMobStatus && typeof _resolveTownLabelOverlap === 'function') _resolveTownLabelOverlap(); } }   /* 🏷️ v3.2.92 同步切換城鎮 NPC 名牌常駐顯示 */
+function toggleMobStatus(){ _showMobStatus = !_showMobStatus; try { localStorage.setItem('lineage_idle_mob_status', _showMobStatus ? '1' : '0'); } catch(e){} let b = document.getElementById('cf-btn-status'); if (b) b.classList.toggle('cf-off', !_showMobStatus); renderMobs(); }   /* 🏷️ v4.59b 僅控制怪物狀態徽章，不再連動隱藏城鎮 NPC 名牌 */
 // 🩸 怪物血量條顯示開關（按鈕在「狀態」左側·點亮才在怪卡顯示短血條；預設關閉＝沿用無血條的乾淨版面）
 let _showMobHp = false;
 (function(){ try { let s = localStorage.getItem('lineage_idle_mob_hp'); if (s !== null) _showMobHp = (s === '1'); } catch(e){} })();
@@ -2217,8 +2217,9 @@ Object.assign(MOB_DROPS, {
         ['bk_break', 50], ['bk_slow', 50], ['bk_charm', 50], ['bk_str_up', 50], ['bk_earthquake', 50],
         ['bk_regen', 30], ['bk_summon', 30], ['bk_resurrection', 30], ['bk_quake', 30], ['bk_meteor', 3],
         ['bk_elf_earthshield', 10], ['bk_elf_earthbless', 10], ['bk_elf_steelguard', 10],
-        ['mat_antharas_scale', 3.5], ['mat_antharas_claw', 3.5], ['mat_antharas_eye', 3.5], ['mat_antharas_blood', 3.5],
-        ['mat_antharas_flesh', 3.5], ['mat_antharas_heart', 2.0], ['mat_antharas_bone', 3.5], ['mat_antharas_fang', 3.5],
+        // 🐉 v4.59d 四大龍 7 種器官改由 killMob 通關必抽器官池（從 7 種不重複隨機給 1～3 個，單種期望機率 2/7 ≈ 28.6%；此處保留供掉落查詢顯示，實際判定於 _rollMobDropsOnce 略過改走器官池）
+        ['mat_antharas_scale', 28.6], ['mat_antharas_claw', 28.6], ['mat_antharas_eye', 28.6], ['mat_antharas_blood', 28.6],
+        ['mat_antharas_flesh', 28.6], ['mat_antharas_heart', 2.0], ['mat_antharas_bone', 28.6], ['mat_antharas_fang', 28.6],
         ['new_item_191', 25], ['bk_counter_barrier', 1], ['scroll_acc', 100],
         ['item_dragon_egg2', 5], ['item_dragon_egg', 5], ['item_sealed_earth_eye', 4],
         ['wpn_siruge', 50], ['wpn_dual_silver', 3], ['wpn_dual_abyss', 3], ['wpn_crimson_spear', 3],
@@ -2239,8 +2240,8 @@ Object.assign(MOB_DROPS, {
         ['bk_ice_spike', 50], ['bk_ice_lance', 40], ['bk_full_heal', 35], ['bk_heal_energy_storm', 30],
         ['bk_blizzard', 25], ['bk_blizzard_storm', 15], ['bk_soul_up', 3],
         ['bk_elf_watervital', 15], ['bk_elf_lifespring', 10], ['bk_elf_lifebless', 10], ['bk_elf_muddywater', 10],
-        ['mat_fafurion_scale', 3.5], ['mat_fafurion_claw', 3.5], ['mat_fafurion_eye', 3.5], ['mat_fafurion_blood', 3.5],
-        ['mat_fafurion_flesh', 3.5], ['mat_fafurion_heart', 2.0], ['mat_fafurion_bone', 3.5], ['mat_fafurion_fang', 3.5],
+        ['mat_fafurion_scale', 28.6], ['mat_fafurion_claw', 28.6], ['mat_fafurion_eye', 28.6], ['mat_fafurion_blood', 28.6],
+        ['mat_fafurion_flesh', 28.6], ['mat_fafurion_heart', 2.0], ['mat_fafurion_bone', 28.6], ['mat_fafurion_fang', 28.6],
         ['new_item_190', 25], ['bk_counter_barrier', 1], ['scroll_acc', 100],
         ['item_dragon_egg2', 5], ['item_dragon_egg', 5], ['item_sealed_water_eye', 4],
         ['wpn_siruge', 50], ['wpn_dual_silver', 3], ['wpn_dual_abyss', 3], ['wpn_crimson_spear', 3],
@@ -2260,9 +2261,9 @@ Object.assign(MOB_DROPS, {
         ['arm_83', 1.2], ['new_item_160', 50], ['new_item_161', 50], ['new_item_162', 50],
         ['bk_thunder', 50], ['bk_tornado', 40], ['bk_thunder_storm', 25], ['bk_disintegrate', 3],
         ['bk_elf_stormeye', 15], ['bk_elf_stormshot', 10], ['bk_elf_preciseshot', 10], ['bk_elf_seal', 10],
-        ['mat_lindvior_scale', 3.5], ['mat_lindvior_claw', 3.5], ['mat_lindvior_eye', 3.5], ['mat_lindvior_blood', 3.5],
-        ['mat_lindvior_flesh', 3.5], ['mat_lindvior_heart', 2.0], ['mat_lindvior_bone', 3.5], ['mat_lindvior_fang', 3.5],
-        ['new_item_193', 25], ['bk_counter_barrier', 1], ['scroll_acc', 100],
+        ['mat_lindvior_scale', 28.6], ['mat_lindvior_claw', 28.6], ['mat_lindvior_eye', 28.6], ['mat_lindvior_blood', 28.6],
+        ['mat_lindvior_flesh', 28.6], ['mat_lindvior_heart', 2.5], ['mat_lindvior_bone', 28.6], ['mat_lindvior_fang', 28.6],
+        ['new_item_193', 40], ['bk_counter_barrier', 1], ['scroll_acc', 100],
         ['item_dragon_egg2', 5], ['item_dragon_egg', 5], ['item_sealed_wind_eye', 4],
         ['wpn_siruge', 50], ['wpn_dual_silver', 3], ['wpn_dual_abyss', 3], ['wpn_crimson_spear', 3],
         ['wpn_claw_silver', 3], ['wpn_claw_abyss', 3], ['wpn_32', 3], ['wpn_crimson_xbow', 3],
@@ -2281,8 +2282,8 @@ Object.assign(MOB_DROPS, {
         ['arm_82', 1.2], ['new_item_157', 50], ['new_item_158', 50], ['new_item_159', 50],
         ['bk_fire_prison', 40], ['bk_fire_storm', 30], ['bk_meteor', 5], ['bk_disintegrate', 3],
         ['bk_elf_dancefire', 15], ['bk_elf_blazewpn', 12], ['bk_elf_flamesoul', 10], ['bk_elf_attrfire', 10],
-        ['mat_valakas_scale', 3.5], ['mat_valakas_claw', 3.5], ['mat_valakas_eye', 3.5], ['mat_valakas_blood', 3.5],
-        ['mat_valakas_flesh', 3.5], ['mat_valakas_heart', 2.0], ['mat_valakas_bone', 3.5], ['mat_valakas_fang', 3.5],
+        ['mat_valakas_scale', 28.6], ['mat_valakas_claw', 28.6], ['mat_valakas_eye', 28.6], ['mat_valakas_blood', 28.6],
+        ['mat_valakas_flesh', 28.6], ['mat_valakas_heart', 2.0], ['mat_valakas_bone', 28.6], ['mat_valakas_fang', 28.6],
         ['new_item_192', 25], ['bk_counter_barrier', 1], ['scroll_acc', 100],
         ['item_dragon_egg2', 5], ['item_dragon_egg', 5], ['item_sealed_fire_eye', 4],
         ['wpn_siruge', 50], ['wpn_dual_silver', 3], ['wpn_dual_abyss', 3], ['wpn_crimson_spear', 3],
