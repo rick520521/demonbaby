@@ -602,6 +602,8 @@ function mercEmployerOfSlot(slotN, who) {
 //      ＝ hiredAt 較早者勝、同刻則存檔位小者勝；雙方跑同一套規則→結論一致，可直接用來解多開競態。
 //   成本：解壓 7 份存檔。只在「開傭兵面板／按招募／進安全區刷新」這種一次性動作跑，不在任何 tick 迴圈裡。
 function mercEmploymentMap() {
+    // 🟣 珠珠自訂：取消傭兵獨佔——同一個角色可同時受僱於多位僱主。面板顯示、招募檢查、招募後競爭檢查、進安全區自動解散四道檢查都讀這張表，回傳空表即一次失效。
+    return Object.create(null);
     let map = Object.create(null);
     if (!player || !player.cls) return map;
     let classicMode = !!player.classicMode;
