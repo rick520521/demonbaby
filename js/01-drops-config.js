@@ -2394,18 +2394,19 @@ function _relicPetSkillMult() {
 function capEn(en, d) { return Math.min(Math.max(0, Number(en) || 0), enhanceCap(d)); }
 function capWpnEn(en) { return Math.min(Math.max(0, Number(en) || 0), ENHANCE_CAP.wpn); }   // 武器專用（上限 +15）
 // ===== 🏰 天堂經典衝裝規則（v3.0.76 強化規則變更·機率單一真相：js/08 doEnhance／js/10 executeAutoSafeEnhance／js/10 _quickEnhanceUnit 共用）=====
+//  🛡️ bfix：衝裝失敗不爆裝、不降級（僅消耗卷軸）。成功率維持原版不變。
 //  安定值內(en < safe)：100% 成功（含負值——詛咒卷軸降至 -1 後再衝必成，即「紅變」技巧）。達到/超過安定值後：
-//   武器：+9 前 1/3 成功、2/3 爆裝；+9 起 1/6 成功、1/6 無事發生、4/6 爆裝
-//   防具(安定值>0)：成功率 = 1/目前強化值（例 +7 過 +8 為 1/7），失敗爆裝
-//   防具(安定值0)／飾品：+0 成功率 1/2；+1 以上 = 1/(目前強化值×2)（例 +2 過 +3 為 1/4），失敗爆裝
+//   武器：+9 前 1/3 成功、其餘無事發生；+9 起 1/6 成功、其餘無事發生
+//   防具(安定值>0)：成功率 = 1/目前強化值（例 +7 過 +8 為 1/7），失敗無事發生
+//   防具(安定值0)／飾品：+0 成功率 1/2；+1 以上 = 1/(目前強化值×2)（例 +2 過 +3 為 1/4），失敗無事發生
 function enhanceOutcomeFromRoll(type, safe, en, r) {
     if (en < safe) return 'ok';
     if (type === 'wpn') {
-        if (en < 9) return r < 1 / 3 ? 'ok' : 'break';
-        return r < 1 / 6 ? 'ok' : (r < 2 / 6 ? 'none' : 'break');
+        if (en < 9) return r < 1 / 3 ? 'ok' : 'none';
+        return r < 1 / 6 ? 'ok' : 'none';
     }
     let rate = safe > 0 ? 1 / Math.max(1, en) : (en <= 0 ? 0.5 : 1 / (en * 2));
-    return r < rate ? 'ok' : 'break';
+    return r < rate ? 'ok' : 'none';
 }
 function enhanceRollOutcome(d, en) {   // 擲一次衝裝骰 → 'ok'成功 | 'break'爆裝 | 'none'無事（僅武器 +9 起）
     let safe = (d && d.safe) || 0;
