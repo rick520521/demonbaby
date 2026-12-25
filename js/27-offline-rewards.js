@@ -8,6 +8,7 @@
     'use strict';
 
     const OFFLINE_VERSION = 6;
+    const OFFLINE_DROP_X100 = 100;   // 🟣 珠珠自訂：離線掉率同步線上 ×100（一般掉落表走 calcHardcoreGradedDropRate 已內含；以下寫死機率需手動補）
     const OFFLINE_MIN_MS = 60 * 1000; // 最短離線 1 分鐘才觸發結算
     const OFFLINE_MAX_MS = 72 * 60 * 60 * 1000;   // 最多結算 3 天（72 小時）
     const OFFLINE_EFFICIENCY = 1.00; // 100%收益
@@ -1330,7 +1331,7 @@
             if (info) _offlineTrackItem(loot, info.id, info.cnt);
             return;
         }
-        let blessRate = 0.01 * (mob.sherine ? (mob.sherineMad ? 5 : 3) : 1);
+        let blessRate = mob.boss ? (mob.sherine ? (mob.sherineMad ? 0.30 : 0.20) : 0.10) : (0.01 * (mob.sherine ? (mob.sherineMad ? 5 : 3) : 1));   // 🟣 珠珠自訂：離線頭目祝福率同步線上（頭目 10%，席琳 20%，瘋狂 30%）
         let blessed = _offlineBinomial(count, blessRate);
         _offlineGainDirect(id, count - blessed, loot);
         if (blessed > 0) {
@@ -1393,7 +1394,7 @@
             typeof CARD_MOB_INFO === 'undefined' || !CARD_MOB_INFO[mob.n]) return;
         let names = (typeof CARD_CHAIN_BY_FINAL !== 'undefined' && CARD_CHAIN_BY_FINAL[mob.n]) || [mob.n];
         [[3, 0.00001], [2, 0.0001], [1, 0.001]].forEach(row => {
-            let count = _offlineBinomial(kills, Math.min(1, row[1] * party));
+            let count = _offlineBinomial(kills, Math.min(1, row[1] * OFFLINE_DROP_X100 * party));   // 🟣 珠珠自訂：離線卡片 ×100 同步線上
             let split = _offlineSplitUniform(names, count);
             Object.keys(split).forEach(name => _offlineGrantCard(name, row[0], split[name], loot));
         });
@@ -1415,7 +1416,7 @@
             if (mob.lv >= 40 && mob.race !== '血盟' && !mob.siegeV2) {
                 let panRate = mob.boss ? (map === 'dream_island' ? 0 : 0.01) : 0.0001;
                 if (panRate > 0) {
-                    let panacea = _offlineBinomial(kills, Math.min(1, panRate * classic * party));
+                    let panacea = _offlineBinomial(kills, Math.min(1, panRate * classic * party * OFFLINE_DROP_X100 * ((player && !player.classicMode && player._setPlunder5) ? 1.25 : 1)));   // 🟣 珠珠自訂：離線萬能藥 ×100 同步線上（含掠奪5 ×1.25）
                     let split = _offlineSplitUniform(['panacea_str','panacea_dex','panacea_con','panacea_int','panacea_wis','panacea_cha'], panacea);
                     Object.keys(split).forEach(id => _offlineGainItem(id, split[id], mob, loot));
                 }
@@ -1446,7 +1447,7 @@
                 let worldTree = Array.isArray(player.skills) && player.skills.includes('sk_elf_worldtree');
                 AREA_BONUS_ITEMS.forEach(id => {
                     let baseRate = id === 'new_item_195' ? (worldTree ? 0.30 : 0.20) : (worldTree ? 0.03 : 0.02);
-                    _offlineGainItem(id, _offlineBinomial(kills, Math.min(1, baseRate * dropMult)), mob, loot);
+                    _offlineGainItem(id, _offlineBinomial(kills, Math.min(1, baseRate * dropMult * OFFLINE_DROP_X100)), mob, loot);   // 🟣 珠珠自訂：離線區域加成 ×100 同步線上
                 });
             }
             if (mob.sherine && !(player && player.classicMode)) {
@@ -1455,23 +1456,41 @@
                 _offlineGainItem('sherine_crystal', _offlineBinomial(kills, Math.min(1, rate)), mob, loot);
                 // 🏺 補齊離線「遺物席琳結晶」：瘋狂席琳世界・Lv50 以上怪物（不限頭目），比照線上 js/05:587-593
                 if (mob.sherineMad && mob.lv >= 50) {
-                    let relicRate = 0.00002 * mob.lv * classic * party;
+                    let relicRate = 0.00002 * mob.lv * classic * party * OFFLINE_DROP_X100;   // 🟣 珠珠自訂：離線遺物結晶 ×100 同步線上
                     _offlineGainItem('sherine_crystal_relic', _offlineBinomial(kills, Math.min(1, relicRate)), mob, loot);
                 }
                 // 👑 補齊離線「亞丁聖徽」：瘋狂席琳世界・Lv80 以上頭目，比照線上 js/05:597-603
                 if (mob.sherineMad && mob.boss && mob.lv >= 80) {
-                    let emblemRate = 0.00001 * mob.lv * classic * party;
+                    let emblemRate = 0.00001 * mob.lv * classic * party * OFFLINE_DROP_X100;   // 🟣 珠珠自訂：離線亞丁聖徽 ×100 同步線上
                     _offlineGainItem('aden_holy_emblem', _offlineBinomial(kills, Math.min(1, emblemRate)), mob, loot);
                 }
             } else if (player && player.classicMode && mob.boss && mob.lv >= 80) {
                 // 🏛️ v5.3 經典模式離線同步：Lv80+ 頭目 1.5% 稀有掉落亞丁聖徽（完全不掉席琳結晶）
-                let emblemRate = 0.015 * classic * party;
+                let emblemRate = 0.015 * classic * party * OFFLINE_DROP_X100;   // 🟣 珠珠自訂：離線亞丁聖徽（經典）×100 同步線上
                 _offlineGainItem('aden_holy_emblem', _offlineBinomial(kills, Math.min(1, emblemRate)), mob, loot);
             }
+            // 📖 珠珠自訂：離線同步天堂R 技能書頭目直落（比照線上 lrRollBossSkillDrops，改用結算地圖判定品階；每品階每殺獨立判定一次）
+            if (mob.boss && typeof _lrBossEligibleGrades === 'function' && typeof LR_BOSS_GRADE_POOL_RATES !== 'undefined' && typeof LINEAGE_R_BOOKS_BY_GRADE !== 'undefined') {
+                let _lrGrades = _lrBossEligibleGrades(map, mob);
+                let _lrCls = (typeof player !== 'undefined' && player) ? player.cls : null;
+                _lrGrades.forEach(g => {
+                    let _lrRate = (LR_BOSS_GRADE_POOL_RATES[g] || 0) * classic;
+                    if (_lrRate <= 0) return;
+                    let _lrCount = _offlineBinomial(kills, Math.min(1, _lrRate));
+                    for (let _i = 0; _i < _lrCount; _i++) {
+                        let _lrPool = LINEAGE_R_BOOKS_BY_GRADE[g] || [];
+                        let _lrWeighted = [];
+                        _lrPool.forEach(r => { if (r && DB.items[r.bookId]) { _lrWeighted.push(r.bookId); if (_lrCls && r.cls === _lrCls) _lrWeighted.push(r.bookId); } });
+                        if (!_lrWeighted.length) return;
+                        _offlineGainItem(_lrWeighted[Math.floor(Math.random() * _lrWeighted.length)], 1, mob, loot);
+                    }
+                });
+            }
             // 🐉 v3.7.90 補四大龍幼龍蛋（線上 js/05:435-443）：兩顆各獨立 10%、不吃經典掉率、吃隊伍倍率。原本離線完全不掉。
+            // 🟣 珠珠自訂：離線龍蛋 ×100 同步線上 → 必掉
             if (OFFLINE_DRAGON_EGG_MOBS.indexOf(mob.n) !== -1) {
-                _offlineGainItem('item_dragon_egg', _offlineBinomial(kills, Math.min(1, 0.10 * party)), mob, loot);
-                _offlineGainItem('item_dragon_egg2', _offlineBinomial(kills, Math.min(1, 0.10 * party)), mob, loot);
+                _offlineGainItem('item_dragon_egg', _offlineBinomial(kills, Math.min(1, 0.10 * OFFLINE_DROP_X100 * party)), mob, loot);
+                _offlineGainItem('item_dragon_egg2', _offlineBinomial(kills, Math.min(1, 0.10 * OFFLINE_DROP_X100 * party)), mob, loot);
             }
         } finally {
             _sherineLootCtx = oldSherine;
