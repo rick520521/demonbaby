@@ -1451,7 +1451,7 @@
             }
             if (mob.sherine && !(player && player.classicMode)) {
                 // 🩹 v3.7.90 補頭目倍率（線上 js/05:578 是 mob.boss ? 0.0001 : 0.00001）——原本一律 0.00001＝頭目短缺 10 倍。
-                let rate = (mob.boss ? 0.0001 : 0.00001) * mob.lv * (mob.sherineMad ? 3 : 1) * classic * party;
+                let rate = (mob.boss ? 0.0001 : 0.00001) * mob.lv * (mob.sherineMad ? 3 : 1) * classic * party * 1000;   // 🟣 珠珠自訂：離線席琳結晶 ×1000（與線上同步；原本漏了倍率）
                 _offlineGainItem('sherine_crystal', _offlineBinomial(kills, Math.min(1, rate)), mob, loot);
                 // 🏺 補齊離線「遺物席琳結晶」：瘋狂席琳世界・Lv50 以上怪物（不限頭目），比照線上 js/05:587-593
                 if (mob.sherineMad && mob.lv >= 50) {
