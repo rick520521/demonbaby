@@ -750,7 +750,7 @@ function openKenRaidBox(item, count = 1) {
     let _m = document.getElementById('item-modal');
     if (_m && !_m.classList.contains('hidden')) closeModal();
 }
-function useItem(u, silent = false) {
+function useItem(u, silent = false, keepModal = false) {
     if (typeof storyIsCutsceneLocked === 'function' && storyIsCutsceneLocked()) return;   // 🎬 主線劇情過場鎖定：不可使用藥水與道具
     let item = player.inv.find(i => i.uid === u);
     if (!item) return;
@@ -1040,7 +1040,7 @@ function useItem(u, silent = false) {
         } else logSys(`你已經學過這個技能了。`);
     }
     updateUI();
-    if(!silent && document.getElementById('item-modal').classList.contains('hidden') === false && (d.type !== 'scroll' || d.eff === 'poly' || d.eff === 'magicbarrier' || d.eff === 'teleport_scroll')) {
+    if(!silent && !keepModal && document.getElementById('item-modal').classList.contains('hidden') === false && (d.type !== 'scroll' || d.eff === 'poly' || d.eff === 'magicbarrier' || d.eff === 'teleport_scroll')) {
         closeModal();
     }
 }
