@@ -1049,9 +1049,12 @@ function getDropBalanceGrade(itemId, mob) {
     return 'common';
 }
 
-const DROP_X100 = 100;   // 🟣 珠珠自訂：掉寶率 ×100（套用於下方所有掉落判定）
+const DROP_X100 = 10;   // 🟣 珠珠自訂：掉寶率 ×10（整體倍率；原 ×100，2026-12-26 降為 ×10）
 const SHERINE_X1000 = 1000;   // 🟣 珠珠自訂：席琳結晶掉率 ×1000（單獨調整，不動其他掉寶）
 const PANACEA_X1000 = 1000;   // 🟣 珠珠自訂：萬能藥掉率 ×1000（單獨調整，不動其他掉寶）
+const RELIC_CRYSTAL_X1000 = 1000;   // 🟣 珠珠自訂：遺物席琳結晶掉率 ×1000（單獨調整，不動其他掉寶）
+const EMBLEM_X1000 = 1000;   // 🟣 珠珠自訂：亞丁聖徽掉率 ×1000（單獨調整，不動其他掉寶）
+const RELIC_STONE_X1000 = 1000;   // 🟣 珠珠自訂：遺物石 T2 以上掉率 ×1000（單獨調整；T1 跟整體 ×10）
 function calcHardcoreGradedDropRate(itemId, baseRatePct, mob, rawWorldMult, relicX2) {
     let pct = Math.max(0, Number(baseRatePct) || 0);
     if (pct <= 0) return 0;
@@ -1099,7 +1102,7 @@ function calcHardcoreGradedDropRate(itemId, baseRatePct, mob, rawWorldMult, reli
         let cfgR = _HARDCORE_DROP_TIER_CFG.hero;
         let wMaxR = isBoss ? cfgR.bossWorldMax : cfgR.mobWorldMax;
         let clampedWorldR = Math.min(wMaxR, Math.max(1, Number(rawWorldMult) || 1));
-        return Math.min(1, (effPct * clampedWorldR * sqRelicMult * (relicX2 || 1) * DROP_X100) / 100);   // 🟣 掉寶 ×100
+        return Math.min(1, (effPct * clampedWorldR * sqRelicMult * (relicX2 || 1) * ((_rTier >= 2) ? RELIC_STONE_X1000 : DROP_X100)) / 100);   // 🟣 遺物石：T2 以上 ×1000，T1 跟整體 ×10
     }
     let tier = getDropBalanceGrade(itemId, mob);
     let cfg = _HARDCORE_DROP_TIER_CFG[tier] || _HARDCORE_DROP_TIER_CFG.common;
@@ -1108,7 +1111,7 @@ function calcHardcoreGradedDropRate(itemId, baseRatePct, mob, rawWorldMult, reli
         : Math.min(isBoss ? cfg.bossCapPct : cfg.mobCapPct, pct * (isBoss ? cfg.bossScale : cfg.mobScale));
     let wMax = isBoss ? cfg.bossWorldMax : cfg.mobWorldMax;
     let clampedWorld = Math.min(wMax, Math.max(1, Number(rawWorldMult) || 1));
-    return Math.min(1, (effBase * clampedWorld * (relicX2 || 1) * DROP_X100) / 100);   // 🟣 掉寶 ×100
+    return Math.min(1, (effBase * clampedWorld * (relicX2 || 1) * DROP_X100) / 100);   // 🟣 掉寶 ×10（整體倍率）
 }
 // 任務道具的主玩家與隊員分流：隊員保留個別試煉進度，但所有實體道具都立即交給隊長背包。
 function grantPartyTrialQuestDrop(itemId, cnt) {
@@ -1316,7 +1319,7 @@ function killMob(idx) {
         g = Math.max(1, Math.floor(g * (0.9 + Math.random() * 0.2)));   // 💰 最終金額額外浮動 −10%～+10%
         // ⚠️v3.0.82 經典模式金幣÷2 已移除（一般＝經典；歷次：×1/10 → ×1/3 → ×1/2 → ×1）
         let _rsGoldPct = (player._rsCombat && player._rsCombat.nums && player._rsCombat.nums.bonusGoldPct > 0) ? Math.min(60, player._rsCombat.nums.bonusGoldPct) : 0;   // 🍀 v4.57 T1/T2 遺物石啟靈金幣加成（上限 +60%）
-        g = Math.floor(g * (1 + (dollFieldVal('goldBonus') + _rsGoldPct) / 100) * partyRewardMult() * (1 + (_sqRew.goldBonusPct || 0) / 100) * ((!player.classicMode && player._setPlunder3) ? 1.30 : 1) * 10);   // 💰 珠珠自訂：金幣金額 ×10   // 🪆 娃娃＋遺物石加成＋瘋狂席琳組隊金幣加成＋💰掠奪3/5金幣+30%
+        g = Math.floor(g * (1 + (dollFieldVal('goldBonus') + _rsGoldPct) / 100) * partyRewardMult() * (1 + (_sqRew.goldBonusPct || 0) / 100) * ((!player.classicMode && player._setPlunder3) ? 1.30 : 1) * 1000);   // 💰 珠珠自訂：金幣金額 ×1000   // 🪆 娃娃＋遺物石加成＋瘋狂席琳組隊金幣加成＋💰掠奪3/5金幣+30%
         player.gold += g;
         // 🔧 金幣不再逐殺輸出於系統日誌；改由 gameLoop 累積、flushAwaySummary 以「掛機期間獲得總金幣」統一顯示。
 
@@ -1586,7 +1589,7 @@ function killMob(idx) {
     //   機率＝0.002%×怪物等級；同樣固定機率、不吃掉落倍率。
     if (!_kbNoReward && !_isClassicDeSh && mob._sherine && mob._sherineMad && (mob.lv || 1) >= 50) {   // 🗝️ 軍王之室小怪零產出
         let _crRelic = 0.00002 * (mob.lv || 1);
-        if (_crRelic > 0 && Math.random() < partyDropRate(_crRelic * classicDropMult() * DROP_X100)) {   // 🟣 遺物席琳結晶 ×100
+        if (_crRelic > 0 && Math.random() < partyDropRate(_crRelic * classicDropMult() * RELIC_CRYSTAL_X1000)) {   // 🟣 遺物席琳結晶 ×1000（單獨調整）
             gainItem('sherine_crystal_relic', 1);
             logSys(`<span class="c-relic font-bold">🏺✦✦ 遺物等級的席琳結晶 從 ${mob.n} 的殘骸中浮現！✦✦🏺</span>`);
         }
@@ -1596,13 +1599,13 @@ function killMob(idx) {
     if (!_kbNoReward && mob.boss && (mob.lv || 1) >= 80) {   // 🗝️ 軍王之室小怪零產出
         if (_isClassicDeSh) {
             let _classicEmblem = 0.015;
-            if (Math.random() < partyDropRate(_classicEmblem * classicDropMult() * DROP_X100)) {   // 🟣 亞丁聖徽 ×100
+            if (Math.random() < partyDropRate(_classicEmblem * classicDropMult() * EMBLEM_X1000)) {   // 🟣 亞丁聖徽 ×1000（單獨調整）
                 gainItem('aden_holy_emblem', 1);
                 logSys(`<span class="c-relic font-bold">👑✦✦ 亞丁聖徽 從 ${mob.n} 的殘骸中浮現，光芒刺目！✦✦👑</span>`);
             }
         } else if (mob._sherine && mob._sherineMad) {
             let _adenEmblem = 0.00001 * (mob.lv || 1);
-            if (_adenEmblem > 0 && Math.random() < partyDropRate(_adenEmblem * classicDropMult() * DROP_X100)) {   // 🟣 亞丁聖徽 ×100
+            if (_adenEmblem > 0 && Math.random() < partyDropRate(_adenEmblem * classicDropMult() * EMBLEM_X1000)) {   // 🟣 亞丁聖徽 ×1000（單獨調整）
                 gainItem('aden_holy_emblem', 1);
                 logSys(`<span class="c-relic font-bold">👑✦✦ 亞丁聖徽 從 ${mob.n} 的殘骸中浮現，光芒刺目！✦✦👑</span>`);
             }

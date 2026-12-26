@@ -8,8 +8,11 @@
     'use strict';
 
     const OFFLINE_VERSION = 6;
-    const OFFLINE_DROP_X100 = 100;   // 🟣 珠珠自訂：離線掉率同步線上 ×100（一般掉落表走 calcHardcoreGradedDropRate 已內含；以下寫死機率需手動補）
+    const OFFLINE_DROP_X100 = 10;   // 🟣 珠珠自訂：離線掉率同步線上 ×10（整體倍率；原 ×100，2026-12-26 降為 ×10；一般掉落表走 calcHardcoreGradedDropRate 已內含；以下寫死機率需手動補）
     const OFFLINE_PANACEA_X1000 = 1000;   // 🟣 珠珠自訂：離線萬能藥 ×1000 同步線上（單獨調整，不動其他離線掉率）
+    const OFFLINE_RELIC_CRYSTAL_X1000 = 1000;   // 🟣 珠珠自訂：離線遺物席琳結晶 ×1000 同步線上（單獨調整）
+    const OFFLINE_EMBLEM_X1000 = 1000;   // 🟣 珠珠自訂：離線亞丁聖徽 ×1000 同步線上（單獨調整）
+    const OFFLINE_CARD_X1000 = 1000;   // 🟣 珠珠自訂：離線卡片金／銀 ×1000 同步線上（單獨調整；普卡跟整體 ×10）
     const OFFLINE_MIN_MS = 60 * 1000; // 最短離線 1 分鐘才觸發結算
     const OFFLINE_MAX_MS = 72 * 60 * 60 * 1000;   // 最多結算 3 天（72 小時）
     const OFFLINE_EFFICIENCY = 1.00; // 100%收益
@@ -1395,7 +1398,7 @@
             typeof CARD_MOB_INFO === 'undefined' || !CARD_MOB_INFO[mob.n]) return;
         let names = (typeof CARD_CHAIN_BY_FINAL !== 'undefined' && CARD_CHAIN_BY_FINAL[mob.n]) || [mob.n];
         [[3, 0.00001], [2, 0.0001], [1, 0.001]].forEach(row => {
-            let count = _offlineBinomial(kills, Math.min(1, row[1] * OFFLINE_DROP_X100 * party));   // 🟣 珠珠自訂：離線卡片 ×100 同步線上
+            let count = _offlineBinomial(kills, Math.min(1, row[1] * (row[0] >= 2 ? OFFLINE_CARD_X1000 : OFFLINE_DROP_X100) * party));   // 🟣 珠珠自訂：離線卡片金／銀 ×1000、普卡 ×10 同步線上
             let split = _offlineSplitUniform(names, count);
             Object.keys(split).forEach(name => _offlineGrantCard(name, row[0], split[name], loot));
         });
@@ -1457,17 +1460,17 @@
                 _offlineGainItem('sherine_crystal', _offlineBinomial(kills, Math.min(1, rate)), mob, loot);
                 // 🏺 補齊離線「遺物席琳結晶」：瘋狂席琳世界・Lv50 以上怪物（不限頭目），比照線上 js/05:587-593
                 if (mob.sherineMad && mob.lv >= 50) {
-                    let relicRate = 0.00002 * mob.lv * classic * party * OFFLINE_DROP_X100;   // 🟣 珠珠自訂：離線遺物結晶 ×100 同步線上
+                    let relicRate = 0.00002 * mob.lv * classic * party * OFFLINE_RELIC_CRYSTAL_X1000;   // 🟣 珠珠自訂：離線遺物結晶 ×1000 同步線上（單獨調整）
                     _offlineGainItem('sherine_crystal_relic', _offlineBinomial(kills, Math.min(1, relicRate)), mob, loot);
                 }
                 // 👑 補齊離線「亞丁聖徽」：瘋狂席琳世界・Lv80 以上頭目，比照線上 js/05:597-603
                 if (mob.sherineMad && mob.boss && mob.lv >= 80) {
-                    let emblemRate = 0.00001 * mob.lv * classic * party * OFFLINE_DROP_X100;   // 🟣 珠珠自訂：離線亞丁聖徽 ×100 同步線上
+                    let emblemRate = 0.00001 * mob.lv * classic * party * OFFLINE_EMBLEM_X1000;   // 🟣 珠珠自訂：離線亞丁聖徽 ×1000 同步線上（單獨調整）
                     _offlineGainItem('aden_holy_emblem', _offlineBinomial(kills, Math.min(1, emblemRate)), mob, loot);
                 }
             } else if (player && player.classicMode && mob.boss && mob.lv >= 80) {
                 // 🏛️ v5.3 經典模式離線同步：Lv80+ 頭目 1.5% 稀有掉落亞丁聖徽（完全不掉席琳結晶）
-                let emblemRate = 0.015 * classic * party * OFFLINE_DROP_X100;   // 🟣 珠珠自訂：離線亞丁聖徽（經典）×100 同步線上
+                let emblemRate = 0.015 * classic * party * OFFLINE_EMBLEM_X1000;   // 🟣 珠珠自訂：離線亞丁聖徽（經典）×1000 同步線上（單獨調整）
                 _offlineGainItem('aden_holy_emblem', _offlineBinomial(kills, Math.min(1, emblemRate)), mob, loot);
             }
             // 📖 珠珠自訂：離線同步天堂R 技能書頭目直落（比照線上 lrRollBossSkillDrops，改用結算地圖判定品階；每品階每殺獨立判定一次）
