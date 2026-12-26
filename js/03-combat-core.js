@@ -1084,7 +1084,8 @@ const KING_ROOMS = {
 };
 const PURE_BOSS_MAPS = ['antaras_lair', 'fafurion_lair', 'valakas_lair', 'king_baranka_room', 'law_king_room', 'necro_king_room', 'assassin_king_room', 'thebes_temple', 'tikal_altar', 'cursed_dark_elf_sanctuary', 'collapsed_elder_council_hall', 'rasta_giltas_throne'];   // 🌑 v3.3.33→v4.7 受詛咒的黑暗妖精聖地／崩壞的長老會議廳／沉默的拉斯塔巴德・吉爾塔斯王座＝純 1v1 BOSS 房（只生中央·死後5秒重生·由長老會議廳NPC進入）
 // ⏳ v4.33 固定點 BOSS 30 分鐘重生冷卻（僅限無鑰匙／無入場道具的純 BOSS 房，如三龍窟；有鑰匙軍王／祭壇／聖地／崩壞廳與每日 1 次的吉爾塔斯王座維持原制）
-const FIXED_BOSS_COOLDOWN_MS = 30 * 60 * 1000;
+// 🔧 珠珠自訂：三龍窟 30 分鐘冷卻取消（2026-12-26）——改為 0，離線頭目房週期同步取消 30 分鐘下限
+const FIXED_BOSS_COOLDOWN_MS = 0;
 function isFixedCooldownBossMap(mapKey) {
     if (!mapKey || !PURE_BOSS_MAPS.includes(mapKey)) return false;
     if (typeof KING_ROOMS !== 'undefined' && KING_ROOMS[mapKey]) return false;

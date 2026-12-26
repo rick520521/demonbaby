@@ -1638,7 +1638,8 @@ function killMob(idx) {
         if (!player.bossRespawnAt || typeof player.bossRespawnAt !== 'object') player.bossRespawnAt = {};
         let _cdMs = (typeof FIXED_BOSS_COOLDOWN_MS === 'number') ? FIXED_BOSS_COOLDOWN_MS : 1800000;
         player.bossRespawnAt[mapState.current] = Date.now() + _cdMs;
-        logSys(`<span class="text-amber-300 font-bold">⏳ 【${mob.n}】已被討伐，進入 ${Math.round(_cdMs / 60000)} 分鐘重生冷卻。</span>`);
+        // 🔧 珠珠自訂：冷卻為 0 時不顯示「0 分鐘重生冷卻」提示（2026-12-26）
+        if (_cdMs > 0) logSys(`<span class="text-amber-300 font-bold">⏳ 【${mob.n}】已被討伐，進入 ${Math.round(_cdMs / 60000)} 分鐘重生冷卻。</span>`);
     }
     if ((mob.boss || (mob.trollPlayer && !mob._siegePlayer)) && !player.dead) saveGame();   // 頭目／PVP玩家擊殺後存檔：保護稀有掉落與一小時密語排程
     if (_kbRoom && mob.boss && !player.dead) {   // 🔧 軍王之室：擊敗頭目並取得掉落後，於清算時傳送回村/回城（🏛️ 雙BOSS祭壇：場上不再有其他存活BOSS時才算全滅）
@@ -2069,9 +2070,8 @@ function antharasPartyParticipants(raidKey) {
     return refs;
 }
 function antharasPartyUsedToday(raidKey) {
-    let today = antharasDayKey();
-    let rk = _dragonRaidCfg(raidKey).key;
-    return antharasPartyParticipants(rk).filter(ref => antharasRoleClearDay(ref, rk) === today);
+    // 🔧 珠珠自訂：每日一次限制取消（2026-12-26）——六龍副本、亞丁肯恩、巨蟻女皇皆改為無限次，永遠回傳沒人用過
+    return [];
 }
 function antharasClearedToday(raidKey) {
     let cfg = _dragonRaidCfg(raidKey);

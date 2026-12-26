@@ -171,10 +171,8 @@ function cpGiltasDailyUsedDay(p, slotN) {
 }
 
 function cpGiltasUsedToday(p, slotN) {
-  let today = cpGiltasDayKey();
-  let usedDay = cpGiltasDailyUsedDay(p, slotN);
-  if (usedDay === today && p && Number(p.cpGiltasDailyDay) !== today) p.cpGiltasDailyDay = today;
-  return usedDay === today;
+  // 🔧 珠珠自訂：吉爾塔斯王座每日一次限制取消（2026-12-26）——永遠回傳沒用過
+  return false;
 }
 
 function cpClaimGiltasDailyAttempt(p, slotN) {
