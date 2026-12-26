@@ -3969,11 +3969,13 @@ function _rsRenderArtisanForgeWorkspace(qLower, shards) {
     let ico = _rsGetStoneIconUrl(st.id);
 
     let cRoll = rsRefineCostForStone(st, 'reroll');
+    let cForge = rsRefineCostForStone(st, 'forge');
     let refCnt = st.relicRefines || 0;
     let toPity10 = 10 - (refCnt % 10);
     let toPity25 = 25 - (refCnt % 25);
     let progW = Math.max(0, Math.min(100, Math.round(((curP - 10) / 40) * 100)));
     let canPayRoll = curP < 50 && shards >= cRoll.shards && gold >= cRoll.gold;
+    let canPayForge = curP < 50 && shards >= cForge.shards && gold >= cForge.gold;
 
     const reasonHint = (cost) => {
       if (curP >= 50) return `<div class="text-[11px] text-emerald-300 mt-1">✅ 已達 50% 滿值（無須再洗練）</div>`;
@@ -4069,6 +4071,18 @@ function _rsRenderArtisanForgeWorkspace(qLower, shards) {
           <div>
             <button onclick="window._rsDoRollRefine('${st.uid}')" ${!canPayRoll ? 'disabled' : ''} class="btn w-full px-3 py-2 text-xs bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold">洗練（${cRoll.shards} 片 + ${cRoll.gold.toLocaleString()} 金）</button>
             ${reasonHint(cRoll)}
+          </div>
+        </div>
+      </div>
+      <div class="mt-2">
+        <div class="rs-strategy-card">
+          <div>
+            <div class="text-xs font-bold text-amber-200">🔨 定向精鑄（穩定 +2%～+5%）</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">直接提升效能，直達 50% 滿值。</div>
+          </div>
+          <div>
+            <button onclick="window._rsDoForgeRefine('${st.uid}')" ${!canPayForge ? 'disabled' : ''} class="btn w-full px-3 py-2 text-xs bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold">定向精鑄（${cForge.shards} 片 + ${cForge.gold.toLocaleString()} 金）</button>
+            ${reasonHint(cForge)}
           </div>
         </div>
       </div>
