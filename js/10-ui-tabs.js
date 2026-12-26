@@ -286,7 +286,7 @@ function renderClassicSkillBook(sDiv) {
         let elementChosen = !sk.reqEleAny || !!player.elfEle;
         let usable = learned && elementOk && elementChosen && (grantedSkill || needLv === undefined || player.lv >= needLv);
         let dim = learned ? (usable ? '' : ' classic-skill-unavailable') : ' classic-skill-unlearned';
-        let img = '<img src="' + getIconUrl(sk, true) + '" onerror="this.style.display=\'none\';" alt="' + sk.n + '">';
+        let img = '<img src="' + getIconUrl(sk, true) + '" onerror="retryIconImg(this,\'none\);" alt="' + sk.n + '">';
         let bTier = tier || getSkillBookTier(id, player.cls);
         let tierAttr = bTier ? ' data-tier="' + bTier + '"' : '';
         let select = bTier ? 'classicSkillSelectTier(' + bTier + ');' : '';
@@ -734,7 +734,7 @@ function renderTabs(force) {
             let imgUrl = getIconUrl(d);
             // 👇 判斷如果裝備本身是祝福的，或者物品基底(卷軸)是祝福的，就套用螢光特效
             let glowClass = getGlowClass(eq, d);
-            let imgHtml = `<img src="${imgUrl}" onerror="this.style.opacity='0';" class="object-contain pointer-events-none ${glowClass}">`;
+            let imgHtml = `<img src="${imgUrl}" onerror="retryIconImg(this,'opacity');" class="object-contain pointer-events-none ${glowClass}">`;
             let _showEquipped = (d.type === 'wpn' || d.type === 'arm' || d.type === 'acc') && !d.isArrow;
             let _cornerValue = (Number(eq.en) || 0) > 0
                 ? `<span class="classic-icon-corner-value is-enhance">+${capEn(eq.en, d)}</span>`
@@ -833,7 +833,7 @@ if (_dirtyWpn || _dirtyArm || _dirtyItem) player.inv.forEach(i => {
     let _sbFrame = (d.type === 'skillbk' && typeof getSkillBookFrameClass === 'function') ? getSkillBookFrameClass(d) : '';
     let _rsFrame = (d.relicStone && typeof rsGetStoneFrameClass === 'function') ? rsGetStoneFrameClass(i) : '';
     let _dimStyle = dimIcon ? ' style="opacity:0.3;filter:grayscale(0.6);"' : '';   // 🔅 無法裝備→圖示黯淡＋去彩度
-    let imgHtml = `<img src="${imgUrl}" onerror="this.style.opacity='0';" class="w-6 h-6 object-contain pointer-events-none ${glowClass}${_sbFrame ? ' ' + _sbFrame : ''}${_rsFrame ? ' ' + _rsFrame : ''}"${_dimStyle}>`;
+    let imgHtml = `<img src="${imgUrl}" onerror="retryIconImg(this,'opacity');" class="w-6 h-6 object-contain pointer-events-none ${glowClass}${_sbFrame ? ' ' + _sbFrame : ''}${_rsFrame ? ' ' + _rsFrame : ''}"${_dimStyle}>`;
     let _invCornerTier = '';
     let _invTopSlot = '';
     if (d.relicStone && typeof RELIC_STONE_META !== 'undefined' && RELIC_STONE_META[i.id] && typeof rsTierMeta === 'function') {
@@ -2075,7 +2075,7 @@ function buildItemDescHTML(item) {
         const _EQ_CLASSES = [['knight','騎士'], ['elf','妖精'], ['mage','法師'], ['dark','黑暗妖精'], ['illusion','幻術士'], ['dragon','龍騎士'], ['warrior','戰士'], ['royal','王族'], ['fencer','劍士']];
         let _logos = _EQ_CLASSES
             .filter(([c]) => isRelic(d) ? reqAllowsClass(d, c) : (c === 'dark') ? darkEquipOk(d, item.id) : (c === 'illusion') ? illusionEquipOk(d, item.id) : (c === 'dragon') ? dragonEquipOk(d, item.id) : (c === 'warrior') ? warriorEquipOk(d, item.id) : (c === 'royal') ? royalEquipOk(d, item.id) : (c === 'fencer') ? fencerEquipOk(d, item.id) : reqAllowsClass(d, c))   // 🏺 遺物：職業適用純以 req 白名單判定（同 checkCanEquip 短路）
-            .map(([, nm]) => `<img src="assets/logo/${nm}icon.png" alt="${nm}" title="${nm}" class="class-eq-icon" onerror="this.style.display='none';">`)
+            .map(([, nm]) => `<img src="assets/logo/${nm}icon.png" alt="${nm}" title="${nm}" class="class-eq-icon" onerror="retryIconImg(this,'none');">`)
             .join('');
         if (_logos) desc += `<br><span class="text-slate-400">適用職業：</span>${_logos}`;
     }
@@ -2114,7 +2114,7 @@ function compareCardHTML(eqItem, slotLabel) {
     let ed = DB.items[eqItem.id];
     if(!ed) return `<div class="text-emerald-300 text-xs font-bold mb-1">【${slotLabel}】</div><div class="text-slate-500 text-sm">（無資料）</div>`;
     let glow = getGlowClass(eqItem, ed);
-    let icon = `<img src="${getIconUrl(ed)}" onerror="this.style.display='none';" class="w-7 h-7 mr-2 object-contain pointer-events-none ${glow}">`;
+    let icon = `<img src="${getIconUrl(ed)}" onerror="retryIconImg(this,'none');" class="w-7 h-7 mr-2 object-contain pointer-events-none ${glow}">`;
     let header = `<div class="flex items-center font-bold text-lg ${getItemColor(eqItem)} border-b border-slate-700 pb-2 mb-2">${icon}<span>${getItemFullName(eqItem)}</span></div>`;
     let body = buildItemDescHTML(eqItem);
     return `<div class="text-emerald-300 text-xs font-bold mb-1">【${slotLabel}】</div>${header}<div class="text-sm text-slate-300 leading-relaxed">${body}</div>`;
@@ -2136,8 +2136,8 @@ function openModal(item, isEq, slot) {
     let _rsFrame = (d.relicStone && typeof rsGetStoneFrameClass === 'function') ? rsGetStoneFrameClass(item) : '';
     let _rsTopSlot = (d.relicStone && typeof rsSlotBadgeHtml === 'function') ? rsSlotBadgeHtml(item, 'is-modal') : '';
     let iconHtml = _rsTopSlot
-        ? `<span class="rs-stone-ico-wrap mr-2"><img src="${imgUrl}" onerror="this.style.display='none';" class="w-8 h-8 object-contain pointer-events-none ${glowClass}${_sbFrame ? ' ' + _sbFrame : ''}${_rsFrame ? ' ' + _rsFrame : ''}">${_rsTopSlot}</span>`
-        : `<img src="${imgUrl}" onerror="this.style.display='none';" class="w-8 h-8 mr-2 object-contain pointer-events-none ${glowClass}${_sbFrame ? ' ' + _sbFrame : ''}${_rsFrame ? ' ' + _rsFrame : ''}">`;
+        ? `<span class="rs-stone-ico-wrap mr-2"><img src="${imgUrl}" onerror="retryIconImg(this,'none');" class="w-8 h-8 object-contain pointer-events-none ${glowClass}${_sbFrame ? ' ' + _sbFrame : ''}${_rsFrame ? ' ' + _rsFrame : ''}">${_rsTopSlot}</span>`
+        : `<img src="${imgUrl}" onerror="retryIconImg(this,'none');" class="w-8 h-8 mr-2 object-contain pointer-events-none ${glowClass}${_sbFrame ? ' ' + _sbFrame : ''}${_rsFrame ? ' ' + _rsFrame : ''}">`;
     
     let _legendTag = (d && d.mythic)
         ? ` <span class="c-mythic text-sm font-bold border border-rose-500/80 rounded px-1.5 py-0.5 whitespace-nowrap shrink-0">神話</span>`

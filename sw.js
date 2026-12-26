@@ -5,14 +5,16 @@
    2. 帶 ?v= 版本號的 JS / CSS / JSON：Cache-First 持久快取（命中 0ms 秒開）；
       ?v= 變更時只精準抓取新版並自動清理同路徑舊版快取，未改動的檔案跨版本完全免重抓
    3. assets/** 與 public/assets/**：Cache-First 持久快取 + 上限 20,000 筆節流自動淘汰
+      【珠珠自訂·圖示保護 2026-12-26】assets/icons/** 獨立存於 myth-lineage-icons-v1、永不淘汰（圖示僅約 2,300 張小檔，換地圖時不再被清掉）
    【B-fix·同步合併 2026-12-24】圖檔快取上限 10,000 → 20,000（保留）；安裝逾時已由上游 v4.56 實作，這裡沿用上游的 INSTALL_FETCH_TIMEOUT_MS。
    4. 絕不無預警 skipWaiting() 打斷戰鬥；由 pwa-manager.js 在回村／登入時安全觸發 SKIP_WAITING
    5. 絕不觸碰 localStorage 存檔，也不快取第三方統計腳本
    ========================================================================= */
-const SW_VERSION = 'v4.61.05-bfix';
+const SW_VERSION = 'v4.61.05-bfix2';
 const SHELL_CACHE = 'myth-lineage-shell-' + SW_VERSION;
 const VERSIONED_CODE_CACHE = 'myth-lineage-code-v1';
 const ASSET_CACHE = 'myth-lineage-assets-v1';
+const ICON_CACHE = 'myth-lineage-icons-v1';
 const MAX_CODE_ENTRIES = 160;
 const MAX_ASSET_ENTRIES = 20000;
 const ASSET_TRIM_BATCH = 80;
@@ -176,6 +178,10 @@ async function cleanupOldVersions(cache, currentUrl) {
   } catch (e) {}
 }
 
+function isIconPath(pathname) {
+  return /\/assets\/icons\//i.test(pathname);
+}
+
 function isAssetPath(pathname) {
   return /\/(assets|public\/assets)\//i.test(pathname) ||
     /\.(png|jpg|jpeg|webp|gif|svg|ico|ogg|mp3|wav|woff2?)$/i.test(pathname);
@@ -246,7 +252,12 @@ async function handleNetworkFirst(request, pathname) {
 //    獨立存於 Cache Storage，完全不佔用 localStorage 5MB 角色存檔空間；上限 20,000 張＋節流淘汰，
 //    避免首次進圖大量抓圖時每張都全表掃描 cache.keys() 造成卡頓）。
 async function handleAssetCacheFirst(request, event) {
-  const cache = await caches.open(ASSET_CACHE);
+  let url;
+  try { url = new URL(request.url); } catch (e) { url = null; }
+  // 【珠珠自訂·圖示保護 2026-12-26】assets/icons/** 獨立快取、永不淘汰：圖示只有約 2,300 張小檔，
+  // 卻是最早被快取、最先被 20,000 上限淘汰的一批；換地圖時圖示被清掉就會整排不見。
+  const isIcon = url ? isIconPath(url.pathname) : false;
+  const cache = await caches.open(isIcon ? ICON_CACHE : ASSET_CACHE);
   const cached = await cache.match(request, { ignoreSearch: true });
   if (cached) return cached;
 
@@ -255,7 +266,7 @@ async function handleAssetCacheFirst(request, event) {
     if (res && res.ok && res.type === 'basic') {
       const copy = res.clone();
       const saveTask = cache.put(request, copy)
-        .then(() => scheduleAssetTrim(event))
+        .then(() => { if (!isIcon) scheduleAssetTrim(event); })
         .catch(() => {});
       if (event && typeof event.waitUntil === 'function') event.waitUntil(saveTask);
     }

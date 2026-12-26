@@ -1687,7 +1687,7 @@
         potBtn.dataset.sig = sigPot;
         const shortName = potD ? (potD.n || '藥水').replace(/體力恢復劑|藥水/g, '').slice(0, 4) || '藥水' : '無藥水';
         potBtn.innerHTML = `
-          ${potIco ? `<img class="mob-qslot-ico" src="${potIco}" onerror="this.style.display='none';" alt="">` : '<span class="mob-qslot-emoji">🧪</span>'}
+          ${potIco ? `<img class="mob-qslot-ico" src="${potIco}" onerror="retryIconImg(this,'none');" alt="">` : '<span class="mob-qslot-emoji">🧪</span>'}
           <span class="mob-qslot-badge">${potCnt > 999 ? '999+' : potCnt}</span>
           <span class="mob-qslot-lbl">${shortName}</span>
         `;
@@ -1711,7 +1711,7 @@
         const lbl = polyActive ? String(player.poly.n || '變身中').replace(/^【.*?】/, '').slice(0, 4) : (polyIt ? '變身' : '無變卷');
         const badge = polyActive ? `${polyMin}m` : String(polyCnt > 99 ? '99+' : polyCnt);
         polyBtn.innerHTML = `
-          ${polyIco ? `<img class="mob-qslot-ico" src="${polyIco}" onerror="this.style.display='none';" alt="">` : '<span class="mob-qslot-emoji">🎭</span>'}
+          ${polyIco ? `<img class="mob-qslot-ico" src="${polyIco}" onerror="retryIconImg(this,'none');" alt="">` : '<span class="mob-qslot-emoji">🎭</span>'}
           <span class="mob-qslot-badge">${badge}</span>
           <span class="mob-qslot-lbl">${lbl}</span>
         `;
@@ -1739,7 +1739,7 @@
         const mpTxt = realCost > 0 ? `${realCost}` : '';
         return `
           <button type="button" class="mob-qslot" data-qsk="${id}" style="${gc}" onclick="mobQuickCastSkill('${id}')" title="${sk.n}">
-            ${ico ? `<img class="mob-qslot-ico" src="${ico}" onerror="this.style.display='none';" alt="">` : '<span class="mob-qslot-emoji">✨</span>'}
+            ${ico ? `<img class="mob-qslot-ico" src="${ico}" onerror="retryIconImg(this,'none');" alt="">` : '<span class="mob-qslot-emoji">✨</span>'}
             <span class="mob-qslot-badge${mpTxt ? '' : ' hidden'}">${mpTxt}</span>
             <span class="mob-qslot-lbl">${shortN}</span>
             <span class="mob-qslot-cd hidden"></span>

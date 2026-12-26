@@ -108,7 +108,7 @@
                 img.src = getIconUrl(data);
                 img.alt = data.n || pos.k;
                 img.draggable = false;
-                img.onerror = function () { this.style.display = 'none'; };
+                img.onerror = function () { retryIconImg(this, 'none'); };
                 // 裝備框沿用背包／舊裝備欄的統一圖示光效：祝福金光、遠古紫光、屬性光、遺物與傳說皆由單一判定處理。
                 if (typeof getGlowClass === 'function') {
                     const glowClass = getGlowClass(item, data);

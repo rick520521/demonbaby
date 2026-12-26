@@ -1662,6 +1662,27 @@ function getIconUrl(d, isSkill = false) {
     return `assets/icons/items/${d.n}.png`;                               // 其他消耗品與道具
 }
 
+// 🔁 珠珠自訂·圖示重試（2026-12-26）：背包／裝備圖示載入失敗時，先隔 600ms 再試一次，
+//    而不是直接隱藏。換地圖瞬間常有大量圖集下載佔住連線，第一次抓不到不代表圖真的不在；
+//    重試時加 ?iconretry=1 查詢字串，繞過瀏覽器對失敗請求的處理，SW 仍以 ignoreSearch 命中快取。
+//    第二次仍失敗才是真的缺圖，再依原本的方式隱藏。
+function retryIconImg(el, mode) {
+    try {
+        if (!el) return;
+        if (el.dataset.iconRetried) {
+            if (mode === 'opacity') el.style.opacity = '0';
+            else el.style.display = 'none';
+            return;
+        }
+        el.dataset.iconRetried = '1';
+        var src = el.getAttribute('src') || '';
+        setTimeout(function () {
+            el.src = src + (src.indexOf('?') >= 0 ? '&' : '?') + 'iconretry=1';
+        }, 600);
+    } catch (e) {}
+}
+window.retryIconImg = retryIconImg;
+
 // ===== 能力換算輔助函數（依照「職業與基本設定」完整對照表）=====
 // 通用：依「門檻->數值」的階梯表查值（門檻為該級距上限）
 function lookupStep(val, table, def) {
