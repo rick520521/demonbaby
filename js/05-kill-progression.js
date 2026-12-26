@@ -1056,6 +1056,7 @@ const RELIC_CRYSTAL_X1000 = 1000;   // 🟣 珠珠自訂：遺物席琳結晶掉
 const EMBLEM_X1000 = 1000;   // 🟣 珠珠自訂：亞丁聖徽掉率 ×1000（單獨調整，不動其他掉寶）
 const RELIC_STONE_X1000 = 1000;   // 🟣 珠珠自訂：遺物石 T2 以上掉率 ×1000（單獨調整；T1 跟整體 ×10）
 const HEART_X1000 = 1000;   // 🟣 珠珠自訂：四顆心掉率 ×1000（飛龍之心／高崙之心／不死鳥之心／冰之女王之心；原整體 ×10）
+const MORPH_RING_X1000 = 1000;   // 🟣 珠珠自訂：變形控制戒指掉率 ×1000（單獨調整，不動其他掉寶）
 function calcHardcoreGradedDropRate(itemId, baseRatePct, mob, rawWorldMult, relicX2) {
     let pct = Math.max(0, Number(baseRatePct) || 0);
     if (pct <= 0) return 0;
@@ -1115,6 +1116,10 @@ function calcHardcoreGradedDropRate(itemId, baseRatePct, mob, rawWorldMult, reli
     // 🟣 珠珠自訂：四顆心 ×1000（飛龍之心 mat_dragon_heart／高崙之心 mat_golem_heart／不死鳥之心 new_phoenix_heart／冰之女王之心 mat_icequeen_heart）
     if (itemId === 'mat_dragon_heart' || itemId === 'mat_golem_heart' || itemId === 'new_phoenix_heart' || itemId === 'mat_icequeen_heart') {
         return Math.min(1, (effBase * clampedWorld * (relicX2 || 1) * HEART_X1000) / 100);
+    }
+    // 🟣 珠珠自訂：變形控制戒指 ×1000
+    if (itemId === 'acc_117') {
+        return Math.min(1, (effBase * clampedWorld * (relicX2 || 1) * MORPH_RING_X1000) / 100);
     }
     return Math.min(1, (effBase * clampedWorld * (relicX2 || 1) * DROP_X100) / 100);   // 🟣 掉寶 ×10（整體倍率）
 }
