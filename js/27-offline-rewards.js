@@ -499,7 +499,7 @@
 
     function _offlineValidBoss(mob, map) {
         if (!mob || mob._dead || !mob.boss || !_offlineValidHuntMap(map)) return false;
-        if (mob.trollPlayer || mob.siegeEnemy || mob.pledgeEnemy || mob.noAutoTeleport) return false;
+        if (mob.trollPlayer || mob.siegeEnemy || mob.pledgeEnemy || (mob.noAutoTeleport && mob.n !== '林德拜爾')) return false;   // 🌪️ patch 26：野外風龍例外——實戰殺死它可留離線擊殺證明（侵蝕版名字不同，不受影響）
         if (mob.race === '血盟' || mob.race === '建築' || !(Number(mob.exp) > 0)) return false;
         let pool = typeof DB !== 'undefined' && DB.maps && Array.isArray(DB.maps[map]) ? DB.maps[map] : [];
         return pool.some(id => {
@@ -912,7 +912,7 @@
         let byName = Object.create(null);
         DB.maps[map].forEach(id => {
             let root = DB.mobs[id];
-            if (!root || !root.boss || root.trollPlayer || root.siegeEnemy || root.pledgeEnemy || root.noAutoTeleport) return;
+            if (!root || !root.boss || root.trollPlayer || root.siegeEnemy || root.pledgeEnemy || (root.noAutoTeleport && id !== 'lindvior')) return;   // 🌪️ patch 26：野外風龍例外——可進離線 BOSS 池
             let mob = _offlineFinalMob(root);
             if (!mob || mob.race === '血盟' || mob.race === '建築' || !(Number(mob.exp) > 0)) return;
             byName[mob.n] = true;

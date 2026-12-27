@@ -618,7 +618,7 @@ var HUNT_BGM = { 'tikal_area': 'music122', 'tikal_deep': 'music123', 'tikal_alta
     'sunrise_castle': 'music161', 'sunrise_east': 'music167', 'sunrise_west': 'music167', 'sunrise_north': 'music167',   // 🌅 v3.4.98 日出之國：城墎=music161·東/西/北之地=music167
     'antharas_nest_1': 'music128', 'antharas_nest_2': 'music130', 'antharas_nest_3': 'music130', 'antharas_lair': 'music133',
     'fafurion_nest_1': 'music128', 'fafurion_nest_2': 'music130', 'fafurion_nest_3': 'music130', 'fafurion_lair_raid': 'music133',
-    'lindvior_nest_1': 'music128', 'lindvior_nest_2': 'music130', 'lindvior_nest_3': 'music130', 'lindvior_lair_raid': 'music133',
+    'lindvior_nest_1': 'music128', 'lindvior_nest_2': 'music130', 'lindvior_nest_3': 'music130', 'lindvior_lair_raid': 'music133', 'wind_dragon_nest': 'music130',   // 🌪️ patch 26 風龍巢穴音樂沿用巢穴深處
     'valakas_nest_1':  'music128', 'valakas_nest_2':  'music130', 'valakas_nest_3':  'music130', 'valakas_lair_raid':  'music133' };   // 🐉 四大龍侵蝕巢穴 BGM
 Object.keys(HUNT_BGM).forEach(function (id) { BGM_TRACKS[HUNT_BGM[id]] = HUNT_BGM[id]; });   // 註冊曲目 scene=檔名，_bgmInit 會預解析 URL
 var _bgmUrl = {}, _bgmEls = [null, null], _bgmActive = -1, _bgmScene = null, _bgmFadeTimer = null, _bgmInited = false;

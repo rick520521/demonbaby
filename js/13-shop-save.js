@@ -61,7 +61,7 @@ const SPECIAL_AREA_BG = {   // 特殊地圖：逐張對應背景
     // 🐉 v3.9 四大龍侵蝕巢穴副本（16 區全套用原版高解析專屬龍窟背景，消除缺圖黑屏與村莊預設圖）
     antharas_nest_1: 'assets/area/龍之谷地監深層.jpg', antharas_nest_2: 'assets/area/龍之谷地監深層.jpg', antharas_nest_3: 'assets/area/安塔瑞斯.jpg', antharas_lair: 'assets/area/安塔瑞斯棲息地.jpg',
     fafurion_nest_1: 'assets/area/水晶洞穴.jpg', fafurion_nest_2: 'assets/area/伊娃王國.jpg', fafurion_nest_3: 'assets/area/法利昂.jpg', fafurion_lair_raid: 'assets/area/法利昂洞穴.jpg',
-    lindvior_nest_1: 'assets/area/歐瑞雪壁.jpg', lindvior_nest_2: 'assets/area/龍之谷.jpg', lindvior_nest_3: 'assets/area/黃昏山脈.jpg', lindvior_lair_raid: 'assets/area/黃昏山脈.jpg',
+    lindvior_nest_1: 'assets/area/歐瑞雪壁.jpg', lindvior_nest_2: 'assets/area/龍之谷.jpg', lindvior_nest_3: 'assets/area/黃昏山脈.jpg', lindvior_lair_raid: 'assets/area/黃昏山脈.jpg', wind_dragon_nest: 'assets/area/黃昏山脈.jpg',   // 🌪️ patch 26 風龍巢穴背景沿用黃昏山脈
     valakas_nest_1: 'assets/area/火龍窟.jpg', valakas_nest_2: 'assets/area/火龍窟.jpg', valakas_nest_3: 'assets/area/巴拉卡斯.jpg', valakas_lair_raid: 'assets/area/巴拉卡斯巢穴.jpg',
     // 🌑✨ v3.9.5 闇龍・哈爾巴斯 & 光龍・奧拉奇里亞副本專屬 1920×1080 背景
     halpas_nest_1: 'assets/area/暗影神殿.jpg', halpas_nest_2: 'assets/area/拉斯塔巴德地下洞穴3樓.jpg', halpas_nest_3: 'assets/area/黑魔法研究室.jpg', halpas_lair_raid: 'assets/area/魔族神殿.jpg',

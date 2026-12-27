@@ -41,7 +41,7 @@ const CARD_REGIONS = [
     //    四張圖不在任何地區 → 喀瑪系/大地荒龍/被侵蝕的安塔瑞斯全都無卡無掉卡。獨立成區（不動威頓/亞丁既有完成度）。
     { key: 'antharas',     name: '安塔瑞斯巢穴', stat: 'resEarth', vals: [1, 2, 3], maps: ['antharas_nest_1', 'antharas_nest_2', 'antharas_nest_3', 'antharas_lair'] },
     { key: 'fafurion',     name: '法利昂巢穴',   stat: 'resWater', vals: [1, 2, 3], maps: ['fafurion_nest_1', 'fafurion_nest_2', 'fafurion_nest_3', 'fafurion_lair_raid'] },
-    { key: 'lindvior',     name: '林德拜爾巢穴', stat: 'resWind',  vals: [1, 2, 3], maps: ['lindvior_nest_1', 'lindvior_nest_2', 'lindvior_nest_3', 'lindvior_lair_raid'] },
+    { key: 'lindvior',     name: '林德拜爾巢穴', stat: 'resWind',  vals: [1, 2, 3], maps: ['lindvior_nest_1', 'lindvior_nest_2', 'lindvior_nest_3', 'lindvior_lair_raid', 'wind_dragon_nest'] },   // 🌪️ patch 26 風龍巢穴併入林德拜爾巢穴圖鑑區
     { key: 'valakas',      name: '巴拉卡斯巢穴', stat: 'resFire',  vals: [1, 2, 3], maps: ['valakas_nest_1', 'valakas_nest_2', 'valakas_nest_3', 'valakas_lair_raid'] },
     { key: 'halpas',       name: '闇龍藏身處',   stat: 'mr',       vals: [2, 4, 6], maps: ['halpas_nest_1', 'halpas_nest_2', 'halpas_nest_3', 'halpas_lair_raid'] },
     { key: 'aurakia',      name: '光龍淨化壇',   stat: 'dr',       vals: [1, 2, 3], maps: ['aurakia_nest_1', 'aurakia_nest_2', 'aurakia_nest_3', 'aurakia_lair_raid'] },

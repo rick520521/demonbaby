@@ -4014,6 +4014,8 @@ const DB = {
         "lindvior_nest_2":   ["lin_storm_drake", "lin_gale_harpy"],
         "lindvior_nest_3":   ["lin_storm_drake", "lin_gale_harpy", "lin_wind_wild_dragon"],
         "lindvior_lair_raid":["lin_wind_wild_dragon"],
+        // 🌪️ patch 26 風龍巢穴：野外新地圖（進 MAP_CATEGORIES/MAP_REGIONS＝列下拉可直達），BOSS 只有風龍林德拜爾，離線遇王 100% 是它
+        "wind_dragon_nest":  ["lin_storm_drake", "lin_gale_harpy", "lin_wind_wild_dragon", "lindvior"],
         "valakas_nest_1":    ["val_magma_hound", "val_ember_imp"],
         "valakas_nest_2":    ["val_magma_hound", "val_ember_imp"],
         "valakas_nest_3":    ["val_magma_hound", "val_ember_imp", "val_fire_wild_dragon"],
