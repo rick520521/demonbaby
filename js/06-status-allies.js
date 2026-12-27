@@ -803,6 +803,7 @@ function buildAlly(slotN) {
     player = _save; calcStats();   // 還原真實玩家的衍生值並刷新 UI
     if (!ok) return null;
     _applyMercCubeRes(ally);   // 🔮 v2.7.96 幻術士傭兵立方屬性抗性 rider（招募快照·比照玩家立方 buff 給 +30 抗性）
+    _applyMercRoyalAura(ally, _save, true);   // 👑 patch 23：王族傭兵統御光環疊層（招募快照·隊長本人算 1 層）
     { let _rm = royalAllyMult(); if (_rm !== 1) { ally.mhp = Math.max(1, Math.floor((ally.mhp || 1) * _rm)); ally.mmp = Math.floor((ally.mmp || 0) * _rm); } }   // 👑 王族魅力加成：傭兵 HP/MP ×(1+魅力/200)（招募當下快照·主玩家 player 已於上行還原）
     ally._slot = slotN; ally._allyName = allyName(ally); ally._atkCd = 0; ally.curHp = ally.mhp;
     ally._mercChaModelV = 2;   // 王族魅力只影響帶兵上限；新傭兵快照不含舊版魅力 HP/MP 加成
@@ -1062,11 +1063,14 @@ function allyAttackOnce(ally, _arrowDelay) {   // 🏹 v3.2.14 _arrowDelay(選�
         hv = Math.max(hv, physicalHitSoftFloor(hitB, t));
         if (ally.buffs && ally.buffs.sk_warrior_outlaw > 0) hv = Math.max(hv, 10);   // ⚔️ v3.1.77 亡命之徒（傭兵）：一般攻擊最低命中率 50%
         if (ally.cls === 'royal') hv = Math.max(hv, 9);   // 👑 王族傭兵王者威壓：最低命中率 45%
+        if (ally.cls === 'dragon' && !isRanged) hv = Math.max(hv, 10);   // 🐉 patch 23：龍騎士龍威壓制最低命中率 50%（鏡像主角 js/03）
+        if (allyHasMastery(ally, 'k_cleave') && wpn && wpn.eff === 'cleave') hv = Math.max(hv, 9);   // ⚔️ patch 23：騎士切割精通最低命中率 45%（鏡像主角 js/03）
         let _cwA = (ally.eq && ally.eq.wpn) ? DB.items[ally.eq.wpn.id] : null;   // 🥊 v2.6.20 重擊特效武器(粉碎·雙手鈍器)
         let _isCrushA = !!(_cwA && _cwA.eff === 'crush');
         let r = roll(1,20);
+        let _sbProcA = !isRanged && typeof lrHasSkill === 'function' && lrHasSkill(ally, 'sk_knight_shield_breaker') && Math.random() < 0.25;   // ⚔️ patch 23：騎士【破盾者】近戰 25% 必中並穿透 35% 硬皮（鏡像主角 js/03:2538）
         let _grazeA = false, _crushA = false;
-        let _normA = _evSure || (r === 20) || (r !== 1 && hv >= r) || (r === 1 && ally.buffs && ally.buffs.sk_elf_preciseshot > 0);
+        let _normA = _evSure || _sbProcA || (r === 20) || (r !== 1 && hv >= r) || (r === 1 && ally.buffs && ally.buffs.sk_elf_preciseshot > 0);
         if (_isCrushA && r !== 20 && r >= 19 - Math.round(((_cwA && _cwA.heavyRatePct) || 0) / 5) && (!ally.classicMode || (_cwA && _cwA.classicOk) || r !== 19)) { _crushA = true; _normA = true; }   // 🏺 v3.2.40 稽核修：粉碎升級優先於普通命中（對齊玩家 js/03:787）；🎮 v3.2.44 用戶拍板：經典模式只停「骰19」一般重擊特效——heavyRatePct 擴充段（方尖碑 17~18）照樣重擊·classicOk 全放行（鏡像玩家）
         if (_normA && !_evSure && t && t._shadowEvadeReady) { t._shadowEvadeReady = false; if (typeof logCombat === 'function') logCombat(`🌑 <span class="text-purple-300">【暗影閃避】</span>${t.n} 閃開了協力攻擊！`, 'evade'); return; }
         if (!_normA) {   // 🥊 v2.6.20 骰19：擦傷(50%·不爆)；其餘未命中（鏡像玩家 getPhysicalDmg 782/785）
@@ -1074,7 +1078,7 @@ function allyAttackOnce(ally, _arrowDelay) {   // 🏹 v3.2.14 _arrowDelay(選�
             else if (((wpn && wpn.missGrazeRate) || (ally._rsCombat && ally._rsCombat.missGrazeRate)) && Math.random() * 100 < Math.max((wpn && wpn.missGrazeRate) || 0, (ally._rsCombat && ally._rsCombat.missGrazeRate) || 0)) _grazeA = true;   // 🏺 水精靈王的撫摸（傭兵）：未命中時改判擦傷
             else { if (typeof vfxMiss === 'function') vfxMiss(t); logCombat(`<span class="text-sky-300 font-bold">【協力·${ally._allyName}】</span>的攻擊未命中。`, 'miss'); allyWeaponProcs(ally, t, { hit: false, dmg: 0 }); if (typeof rsOnAttackAttempt === 'function') rsOnAttackAttempt(ally, t, false); if (wpn && Math.random() * 100 < (ally._forceComboRate != null ? ally._forceComboRate : comboTriggerChance(ally, wpn, ally.eq && ally.eq.wpn))) allyComboAttack(ally, t, true); if (_ocA && _ocA.pursuitChance > 0) allyOverclockPursuit(ally, t, false, _ocA); return; }   // 🔧 未命中也判定共鳴/魔擊/月光爆裂/連擊/極速追擊（⚔️ v3.5.100 迅猛雙斧副手已改獨立計時器·不再跟主手觸發）
         }
-        let heavy = (r === 20) || _crushA;   // 🥊 v2.6.20 粉碎：骰19重擊
+        let heavy = (r === 20) || _crushA || (allyHasMastery(ally, 'k_cleave') && wpn && wpn.eff === 'cleave' && !ally.classicMode && r >= 18);   // 🥊 v2.6.20 粉碎：骰19重擊；⚔️ patch 23：切割精通骰 18~20 皆重擊（鏡像主角 js/03）
         if (!heavy && !_grazeA && !ally.classicMode && ally.eq && ally.eq.wpn && getWeaponTags(ally.eq.wpn.id).includes('鋼爪') && Math.random() < 0.05) heavy = true;   // ⚔️ 鋼爪內建特性（傭兵·鏡像玩家 getPhysicalDmg）：一般攻擊命中(非擦傷)額外 5% 重擊·經典停用
         let isCrit = !_grazeA && (_evCrit || (Math.random()*100 < critR));   // 🆕 v2.6.13 #5b 迴避精通：迴避後下一擊必爆；🥊 v2.6.20 擦傷不爆
         if (isCrit && wpn && wpn.critFuryHaste) ally._fangFuryTicks = critFuryDurationTicks(wpn.critFuryHaste.sec);   // 🏺 v3.7.52 邪惡利牙（傭兵）：爆擊觸發攻速+30%（攻擊間隔消費·逐 tick 遞減）
@@ -1085,6 +1089,14 @@ function allyAttackOnce(ally, _arrowDelay) {   // 🏹 v3.2.14 _arrowDelay(選�
         let _hsIgnA = (wpn && wpn.ignHardSkin) ? 1 : ((_wgAPhys && !_wgAPhys.isMagic && _wgAPhys.ignHardPct > 0) ? Math.min(1, _wgAPhys.ignHardPct / 100) : 0);
         if (isRanged && ally._setGale5) _hsIgnA = Math.min(1, _hsIgnA + 0.25);
         if (ally._setSwordSaint3) _hsIgnA = Math.min(1, _hsIgnA + 0.15);
+        if (ally.cls === 'knight' && ally.eq && ally.eq.shield && wpn && !wpn.w2h && !isRanged) _hsIgnA = Math.max(_hsIgnA, 0.35);   // 🛡️ patch 23：騎士單手劍盾破甲無視 35% 硬皮（鏡像主角 js/03）
+        if (allyHasMastery(ally, 'k_cleave') && wpn && wpn.eff === 'cleave') _hsIgnA = Math.max(_hsIgnA, 0.40);   // 🏅 patch 23：切割精通無視 40% 硬皮（鏡像主角 js/03）
+        if (isRanged && ally.buffs && ally.buffs.sk_elf_preciseshot > 0) _hsIgnA = Math.max(_hsIgnA, 0.50);   // 🏹 patch 23：風妖精準射擊遠程無視 50% 硬皮（鏡像主角 js/03）
+        if (ally.buffs && ally.buffs.sk_elf_steelguard > 0) _hsIgnA = Math.max(_hsIgnA, 0.40);   // 🪨 patch 23：地妖鋼鐵防護無視 40% 硬皮（鏡像主角 js/03）
+        if (t && t._earthShatterUntil > state.ticks) _hsIgnA = Math.max(_hsIgnA, 0.50);   // 🪨 patch 23：地妖地面障礙目標硬皮減半（鏡像主角 js/03）
+        if (ally._lrTempIgnoreHard > 0) _hsIgnA = Math.min(1, _hsIgnA + ally._lrTempIgnoreHard / 100);   // ⚔️ patch 23：天堂R 臨時破甲（鏡像主角 js/03）
+        if (typeof rsGetHardSkinIgnorePct === 'function') _hsIgnA = Math.min(1, _hsIgnA + rsGetHardSkinIgnorePct(ally));   // 💎 patch 23：遺物石破甲（鏡像主角 js/03:2582）
+        if (_sbProcA) _hsIgnA = Math.min(1, _hsIgnA + 0.35);   // ⚔️ patch 23：破盾者穿透 35% 硬皮（鏡像主角 js/03）
         let _hsSub = Math.floor(_hsT * (1 - _hsIgnA));   // 🗡️ 貫穿（暗黑十字弓）＋⚔️ v5.1 武器階級破甲
         let dmg = Math.max(1, Math.floor((wpnRoll + dmgB) * critMult) + (d.extraDmg||0) - (t.dr||0) - _hsSub);   // 🔧 硬皮：額外物理減傷（貫穿時不扣）
         { let _unb = allyUnbonusBonus(ally, t); if (_unb) dmg += _unb; }   // 🔧 對不死/狼人加成 +1D20（與玩家一致；在看破/殺戮倍率前加入）
@@ -1112,6 +1124,13 @@ function allyAttackOnce(ally, _arrowDelay) {   // 🏹 v3.2.14 _arrowDelay(選�
         dmg = _allyAtkBuffProcs(ally, dmg, isRanged);   // 🆕 v2.6.9 #1b：攻擊 buff proc（燃燒鬥志/屬性之火/雙重破壞/狂暴/勇猛意志/燃燒擊砍）·狂暴已併入此
         dmg = Math.max(1, Math.floor(dmg * wpnEnFinalMult(ally.eq && ally.eq.wpn)));   // 🔧 武器強化 +11~+20：最終傷害倍率（傭兵物理普攻·與玩家普攻 getPhysicalDmg 一致）
         if (_wgAPhys && !_wgAPhys.isMagic && _wgAPhys.physDmgPct > 0) dmg = Math.max(1, Math.floor(dmg * (1 + _wgAPhys.physDmgPct / 100)));   // ⚔️ v5.1 武器階級傷害倍率（傭兵物理普攻）
+        { let _wpnPctA = (wpn && (isRanged ? wpn.rangedDmgPct : wpn.meleeDmgPct)) || 0;   // 💥 patch 23：傭兵普攻補「% 傷害」倍率——主角 getPhysicalDmg 本來就有，傭兵普攻整段漏掉（精通／王族＋25%／精靈共鳴／STR·DEX 每 10 點＋10% 全在這裡）
+          let _statPctA = Math.floor(Math.min(100, (isRanged ? d.dex : d.str) || 0) / 10) * 10;   // 💪🏹 近戰每 10 點 STR＋10%、遠程每 10 點 DEX＋10%（上限 100·鏡像主角 js/03:2665）
+          let _dmgPctMulA = 1 + (((isRanged ? d.rangedDmgPct : d.meleeDmgPct) || 0) + _wpnPctA + _statPctA) / 100;
+          if (_dmgPctMulA !== 1) dmg = Math.max(1, Math.floor(dmg * _dmgPctMulA));
+          let _overPhysPctA = isRanged ? (d.overDexDmgPct || 0) : (d.overStrDmgPct || 0);   // 🎯 v4.59 六維超越紅利（鏡像主角 js/03）
+          if (_overPhysPctA > 0) dmg = Math.max(1, Math.floor(dmg * (1 + _overPhysPctA / 100))); }
+        if (typeof rsGetTargetDmgMult === 'function') { let _rsAA = rsGetTargetDmgMult(ally, t); if (_rsAA !== 1) dmg = Math.max(1, Math.floor(dmg * _rsAA)); }   // 💎 patch 23：遺物石種族/屬性/專屬增傷（鏡像主角 js/03:2615）
         {   // ⚔️ 武器屬性剋制倍率（物理普攻）；不定形的變幻劍對四大屬性一律視為剋制
             let _ecmA = elementCounterMult(getWpnEle(ally.eq ? ally.eq.wpn : null, wpn, ally), t.e);
             if (wpn && wpn.counterAllEle && t.e && t.e !== 'none') _ecmA = Math.max(_ecmA, 1.4);
@@ -1398,6 +1417,7 @@ function allyCastMagic(ally, sk) {
     targets.forEach(t => {
         let effMr = (t.st && t.st.mrhalf > 0) ? (t.mr / 2) : t.mr;
         if (_wgAMag && _wgAMag.isMagic && _wgAMag.ignMrPct > 0) effMr = Math.floor(effMr * (1 - Math.min(75, _wgAMag.ignMrPct) / 100));
+        if (typeof rsGetSpellIgnoreMrPct === 'function') { let _rsAIgn = rsGetSpellIgnoreMrPct(ally); if (_rsAIgn > 0) effMr = Math.floor(effMr * (1 - Math.min(75, _rsAIgn) / 100)); }   // 💎 patch 23：遺物石無視魔抗（鏡像主角 js/07:1057）
         let mrFactor = mrMult(effMr);
         let isCrit = Math.random()*100 < (d.magicCrit||0);
         let critMult = isCrit ? (1 + (d.magicCritDmg||0)/100) : 1;
@@ -1419,6 +1439,7 @@ function allyCastMagic(ally, sk) {
             if (idx === 0) dd = Math.max(1, Math.floor(dd * consumeWetMult(t, sk.ele)));   // 🏺 海洋水晶球（傭兵魔法）：潮濕目標受風屬性魔法傷害 ×2 並解除（只首段骰）
             totalDmg += dd;
         });
+        if (typeof rsGetTargetDmgMult === 'function') { let _rsAM = rsGetTargetDmgMult(ally, t); if (_rsAM !== 1) totalDmg = Math.max(1, Math.floor(totalDmg * _rsAM)); }   // 💎 patch 23：遺物石種族/屬性/專屬增傷（鏡像主角 js/07:1106）
         totalDmg = Math.max(1, Math.floor(totalDmg * royalAllyMult()));   // 👑 王族魅力加成：傭兵造成傷害 ×(1+魅力/200)
         { let _sidA = sk._sidCache || (sk._sidCache = Object.keys(DB.skills).find(k => DB.skills[k] === sk) || '');   // allyCastMagic 未帶 skId → 反查一次並快取在技能def上（skillDmgMult 以技能id為key）
           totalDmg = Math.max(1, Math.floor(totalDmg * equipSkillDmgMult(sk, _sidA, ally))); }   // 🏺 v3.1.76 遺物 特定技能傷害倍率（傭兵·掃 ally.eq·鏡像玩家 js/07:640）
@@ -1625,7 +1646,7 @@ function allyRapidfire(ally, forceProc, classicOk) {
     let _allyRapid = allyHasMastery(ally, 'e_rapid');   // 🔧 傭兵連射精通：箭數隨機 1~5、傷害 50%（疊疾風5/5 → 100%）
     let _allyRfMax = _allyRapid ? 5 : 3;
     let n = (wpn && wpn.rapidMax) ? _allyRfMax : roll(1, _allyRfMax);   // 🏺 復仇者的十字弩弓 rapidMax：必定最大箭數
-    let _rfMult = ally._setGale5 ? (_allyRapid ? 1.00 : 0.80) : (_allyRapid ? 0.50 : 0.30);
+    let _rfMult = ally._setGale5 ? (_allyRapid ? 1.15 : 0.80) : (_allyRapid ? 0.70 : 0.30);   // 🏹 patch 23：連射倍率改回與主角一致（精通 70%、疾風5/5＋精通 115%·鏡像主角 rapidfireProc）
     for (let i = 0; i < n; i++) {
         let alive = []; mapState.mobs.forEach((m, idx) => { if (m && m.curHp > 0) alive.push(idx); });
         if (!alive.length) break;
@@ -1633,10 +1654,17 @@ function allyRapidfire(ally, forceProc, classicOk) {
         let mt = mapState.mobs[ti];
         if (typeof playArrowFx === 'function') playArrowFx(ally, mt, i * 45);   // 🏹 v3.2.8 傭兵連射每箭一支投射物（鏡像玩家 rapidfireProc）
         let dice = wpn ? (mt.s === 'L' ? wpn.dmgL : wpn.dmgS) : 2;
-        let _hsSub = (wpn && wpn.ignHardSkin) ? 0 : mobHardSkin(mt);   // 🗡️ 貫穿（暗黑十字弓）：傭兵連射亦無視硬皮額外減傷
+        let _rfPen = _allyRapid ? 0.5 : 0;   // 🏹 patch 23：連射精通箭矢無視 50% 硬皮（鏡像主角 _rapidPierce）
+        if (typeof rsGetHardSkinIgnorePct === 'function') _rfPen = Math.min(1, _rfPen + rsGetHardSkinIgnorePct(ally));   // 💎 patch 23：遺物石破甲（連射箭亦吃）
+        let _hsSub = (wpn && wpn.ignHardSkin) ? 0 : Math.floor(mobHardSkin(mt) * (1 - _rfPen));   // 🗡️ 貫穿（暗黑十字弓）：傭兵連射亦無視硬皮額外減傷
         let dmg = Math.max(1, Math.floor((roll(1, dice) + (d.rangedDmg||0) + (d.extraDmg||0) - (mt.dr||0) - _hsSub + allyUnbonusBonus(ally, mt)) * _rfMult * fragileMult(mt) * wpnEnFinalMult(ally.eq && ally.eq.wpn)));   // 🔧 硬皮：額外物理減傷（貫穿時不扣）；對不死/狼人 +1D20；連射倍率（疾風5/5/連射精通）；脆弱；武器強化 +11~+20 最終倍率（與玩家連射一致·古老武器×2 機制已於 v3.1.26 移除）
+        { let _wpnPctR = (wpn && wpn.rangedDmgPct) || 0;   // 🏹 patch 23：連射箭補「% 傷害」倍率（主角連射走 getPhysicalDmg 本來就有·鏡像主角 js/03:2665）
+          let _statPctR = Math.floor(Math.min(100, (d.dex || 0)) / 10) * 10;   // 🏹 遠程每 10 點 DEX＋10%（上限 100）
+          let _dmgPctMulR = 1 + (((d.rangedDmgPct || 0) + _wpnPctR + _statPctR) / 100);
+          if (_dmgPctMulR !== 1) dmg = Math.max(1, Math.floor(dmg * _dmgPctMulR)); }
         dmg = Math.max(1, Math.floor(dmg * elementCounterMult(getWpnEle(ally.eq ? ally.eq.wpn : null, wpn, ally), mt.e)));   // ⚔️ 武器屬性剋制倍率（連射）
         dmg = Math.max(1, Math.floor(dmg * allyRlFuryMult(ally)));   // 🔴😡 v2.6.18 紅獅5×狂怒5造傷（連射每箭·原全無·鏡像玩家連射 getPhysicalDmg）
+        if (typeof rsGetTargetDmgMult === 'function') { let _rsAR = rsGetTargetDmgMult(ally, mt); if (_rsAR !== 1) dmg = Math.max(1, Math.floor(dmg * _rsAR)); }   // 💎 patch 23：遺物石種族/屬性/專屬增傷（連射箭亦吃·主角走 getPhysicalDmg）
         dmg = Math.max(1, Math.floor(dmg * royalAllyMult()));   // 👑 王族魅力加成：傭兵造成傷害 ×(1+魅力/200)
         mt.curHp -= dmg; if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(mt, dmg, 'ranged'); mt.justHit = getWpnEle(ally.eq ? ally.eq.wpn : null, wpn, ally); mobWake(mt);   // 🌅 巨大骷髏：傭兵連射視為遠距離
         if (wpn && wpn.bonespike && mt.curHp > 0) mt._bonespike = Math.min(10, (mt._bonespike || 0) + 1);   // 🏺 骸骨意志之弓（傭兵）：連射額外箭矢命中→累積 1 層骨刺（上限 10）
@@ -1716,6 +1744,7 @@ function allyStrikeRoll(ally, t, opts) {
     let critD = isRanged ? (d.rangedCritDmg||0) : (d.meleeCritDmg||0);
     if (!isRanged && d.critDmgLowHp && (ally.curHp||0) < d.critDmgLowHp.hp) critD += (d.critDmgLowHp.add || 0);   // 🏺 鬥士的決戰服裝（傭兵·連擊/穿透/副手等）：戰鬥HP<門檻時近爆傷+add%
     let hit = true, heavy = false, graze = false;
+    let _allyShieldBreakProc = !isRanged && typeof lrHasSkill === 'function' && lrHasSkill(ally, 'sk_knight_shield_breaker') && Math.random() < 0.25;   // ⚔️ patch 23：騎士【破盾者】近戰 25% 必中並穿透 35% 硬皮（鏡像主角 js/03:2538）
     if (opts.forceHeavy) { heavy = true; }
     else if (opts.forceHit) { heavy = !opts.noHeavy && (roll(1, 20) === 20); }
     else {
@@ -1723,11 +1752,14 @@ function allyStrikeRoll(ally, t, opts) {
         hv = Math.max(hv, physicalHitSoftFloor(hitB, t));
         if (ally.buffs && ally.buffs.sk_warrior_outlaw > 0) hv = Math.max(hv, 10);   // ⚔️ v3.1.77 亡命之徒（傭兵）：一般攻擊最低命中率 50%
         if (ally.cls === 'royal') hv = Math.max(hv, 9);   // 👑 王族傭兵王者威壓：最低命中率 45%
+        if (ally.cls === 'dragon' && !isRanged) hv = Math.max(hv, 10);   // 🐉 patch 23：龍騎士龍威壓制最低命中率 50%（鏡像主角 js/03）
+        if (allyHasMastery(ally, 'k_cleave') && wpn && wpn.eff === 'cleave') hv = Math.max(hv, 9);   // ⚔️ patch 23：騎士切割精通最低命中率 45%（鏡像主角 js/03）
         let _isCrushS = !!(wpn && wpn.eff === 'crush');   // 🥊 v2.6.20 重擊特效武器(粉碎·雙手鈍器)
         let r = roll(1, 20);
         let _norm = ((r === 20) || (r !== 1 && hv >= r) || (r === 1 && ally.buffs && ally.buffs.sk_elf_preciseshot > 0));   // 🏹 精準射擊（妖精傭兵·存檔時持有此buff）：擲骰1由必定未命中→必定命中
         if (_isCrushS && r !== 20 && r >= 19 - Math.round(((wpn && wpn.heavyRatePct) || 0) / 5) && (!ally.classicMode || (wpn && wpn.classicOk) || r !== 19)) { hit = true; heavy = !opts.noHeavy; }   // 🥊 粉碎：骰19重擊命中；🏺 方尖碑 heavyRatePct → 骰17~19 亦重擊（v3.2.40 升級優先於普通命中·對齊玩家 js/03:787）；🎮 v3.2.44 用戶拍板：經典模式只停「骰19」一般重擊特效——heavyRatePct 擴充段照樣重擊·classicOk 全放行
-        else if (_norm) { hit = true; heavy = !opts.noHeavy && (r === 20); }
+        else if (_norm) { hit = true; heavy = !opts.noHeavy && (r === 20 || (allyHasMastery(ally, 'k_cleave') && wpn && wpn.eff === 'cleave' && !ally.classicMode && r >= 18)); }   // ⚔️ patch 23：切割精通骰 18~20 皆重擊（鏡像主角 js/03）
+        else if (_allyShieldBreakProc) { hit = true; }   // ⚔️ patch 23：破盾者必中貫穿（無視高 AC／骰 1 未命中·鏡像主角 js/03）
         else if (r === 19) { hit = true; graze = true; }   // 🥊 v2.6.20 擦傷：骰19本應未命中→命中但50%不爆（鏡像玩家 785）
         else hit = false;
     }
@@ -1746,6 +1778,8 @@ function allyStrikeRoll(ally, t, opts) {
     if (isCrit && allyHasMastery(ally, 'd_crit')) _aIgn = Math.max(_aIgn, 0.50);
     if (ally.cls === 'dragon' && t && t.weakExpose > 0) _aIgn = Math.max(_aIgn, Math.min(1, 0.20 * t.weakExpose));
     if (ally._lrTempIgnoreHard > 0) _aIgn = Math.min(1, _aIgn + ally._lrTempIgnoreHard / 100);
+    if (typeof rsGetHardSkinIgnorePct === 'function') _aIgn = Math.min(1, _aIgn + rsGetHardSkinIgnorePct(ally));   // 💎 patch 23：遺物石破甲（鏡像主角 js/03:2582）
+    if (_allyShieldBreakProc) _aIgn = Math.min(1, _aIgn + 0.35);   // ⚔️ patch 23：破盾者穿透 35% 硬皮（鏡像主角 js/03）
     if (isRanged && ally._setGale5) _aIgn = Math.min(1, _aIgn + 0.25);
     if (ally._setSwordSaint3) _aIgn = Math.min(1, _aIgn + 0.15);
     if (ally._comboShadowPierce && ally._setShadow5) _aIgn = Math.min(1, _aIgn + 0.25);
@@ -1769,6 +1803,7 @@ function allyStrikeRoll(ally, t, opts) {
     dmg = Math.max(1, Math.floor(dmg * (opts.noEnhance ? 1 : wpnEnFinalMult(wpnInst))));   // 🔧 武器強化 +11~+20：最終傷害倍率（noEnhance＝副手不另計強化）
     if (_wgAStrike && !_wgAStrike.isMagic && _wgAStrike.physDmgPct > 0) dmg = Math.max(1, Math.floor(dmg * (1 + _wgAStrike.physDmgPct / 100)));
     dmg = Math.max(1, Math.floor(dmg * allyRlFuryMult(ally)));   // 🔴😡 v2.6.18 紅獅5×狂怒5造傷：物理攻擊樞紐（普攻技/連擊/魔擊/反擊/居合/穿透/雙持/鐵衛/物理技/屠宰者皆經此·鏡像玩家 getPhysicalDmg rlFuryMult；原物理傭兵全無紅獅5）
+    if (typeof rsGetTargetDmgMult === 'function') { let _rsAM = rsGetTargetDmgMult(ally, t); if (_rsAM !== 1) dmg = Math.max(1, Math.floor(dmg * _rsAM)); }   // 💎 patch 23：遺物石種族/屬性/專屬增傷（鏡像主角 js/03:2615）
     if (t._fireVulnUntil > state.ticks && getWpnEle(wpnInst, wpn, ally) === 'fire') dmg = Math.max(1, Math.floor(dmg * 1.3));   // 🏺 v3.1.76 灼熱蜥蜴長舌（傭兵受益端·連擊/反擊/居合/副手共用·鏡像玩家 js/03:901）
     if (!opts.forceHit && !opts.forceLand && !opts.forceHeavy && d.eleWpnMult && getWpnEle(wpnInst, wpn, ally) === d.eleWpnMult.ele) dmg = Math.max(1, Math.floor(dmg * d.eleWpnMult.mult));   // 🏺 v3.1.80 四之牙臂甲（傭兵·連擊/副手）：對應屬性武器一般攻擊 ×1.2（v3.2.42 稽核修：排除反擊/居合/魔擊·對齊玩家 js/03 _natRoll 閘＝「一般攻擊」字面）
     if (heavy && wpn && wpn.heavyMult) dmg = Math.max(1, Math.floor(dmg * wpn.heavyMult));   // 🏺 v3.1.76 鎧甲守衛的笨重巨劍（傭兵·鏡像玩家 js/03:903）
@@ -3097,6 +3132,22 @@ function _mercPreferredHelmBuffCovers(ally, sid) {
     if (ally.buffs && (ally.buffs[preferred] || 0) > 0) return true;
     return !!(ally.skills && ally.skills.includes(preferred) && _mercAutoOn(ally, preferred));
 }
+// 👑 patch 23 傭兵傷害補齊：王族傭兵統御光環疊層（鏡像主角 js/02:1145）
+//   主角版：每名存活傭兵/出戰寵物 +6% 傷害、+2 額傷/命中（最高 8 層）；傭兵版改數隊長隊伍——
+//   招募時傭兵尚未入隊，隊長本人算 1 層（includeCaptain=true）；升級重算時傭兵已在隊長隊伍裡，
+//   自己那格就等同隊長那層（includeCaptain=false）。兩條路徑疊層數與主角版一致。
+function _applyMercRoyalAura(ally, captain, includeCaptain) {
+    if (!ally || ally.cls !== 'royal' || !ally.d || !captain) return;
+    let _alliesAlive = Array.isArray(captain.allies) ? captain.allies.filter(a => a && !a._downed).length : 0;
+    let _petsAlive = Array.isArray(captain.pets) ? captain.pets.filter(pt => pt && !pt._downed && pt.active !== false).length : 0;
+    let _stacks = Math.min(8, _alliesAlive + _petsAlive + (includeCaptain ? 1 : 0));
+    if (_stacks > 0) {
+        ally.d.meleeDmgPct = (ally.d.meleeDmgPct || 0) + _stacks * 6;
+        ally.d.rangedDmgPct = (ally.d.rangedDmgPct || 0) + _stacks * 6;
+        ally.d.extraDmg = (ally.d.extraDmg || 0) + _stacks * 2;
+        ally.d.extraHit = (ally.d.extraHit || 0) + _stacks * 2;
+    }
+}
 function _applyMercCubeRes(ally) {
     if (!ally || ally.cls !== 'illusion' || !ally.d || !ally.skills) return;
     ['sk_illu_cube_burn', 'sk_illu_cube_quake', 'sk_illu_cube_shock'].forEach(function(sid) {
@@ -3688,7 +3739,7 @@ function _allyLevelRecompute(ally) {
     delete ally.cardDex; delete ally.equipDex; delete ally.miscDex; delete ally.relicDex;   // 🧹 v3.5.87 收集冊桶不入傭兵快照（零讀取死負載·換身時本就借隊長 live 桶）
     player = _save; calcStats();   // 還原真實玩家的衍生值並刷新 UI（同 buildAlly）
     ally._recompN = (ally._recompN || 0) + 1;   // 🔮 v2.6.7：ally.d 已就地重建→遞增計數，讓 alliesTick 幻覺光環還原守衛偵測到本回合重算（避免把光環當基底扣掉）
-    if (ok) { _applyMercCubeRes(ally); let _rm = royalAllyMult(); if (_rm !== 1) { ally.mhp = Math.max(1, Math.floor((ally.mhp || 1) * _rm)); ally.mmp = Math.floor((ally.mmp || 0) * _rm); } ally.curHp = Math.max(1, Math.min(_keepHp != null ? _keepHp : ally.mhp, ally.mhp || 1)); ally.mp = Math.min(_keepMp != null ? _keepMp : ally.mmp, ally.mmp || 0); }   // 🔮 v2.7.96 立方抗性 rider；👑 王族魅力加成：升級重算後重新套用 HP/MP ×(1+魅力/200)
+    if (ok) { _applyMercCubeRes(ally); _applyMercRoyalAura(ally, _save, false); let _rm = royalAllyMult(); if (_rm !== 1) { ally.mhp = Math.max(1, Math.floor((ally.mhp || 1) * _rm)); ally.mmp = Math.floor((ally.mmp || 0) * _rm); } ally.curHp = Math.max(1, Math.min(_keepHp != null ? _keepHp : ally.mhp, ally.mhp || 1)); ally.mp = Math.min(_keepMp != null ? _keepMp : ally.mmp, ally.mmp || 0); }   // 🔮 v2.7.96 立方抗性 rider；👑 王族魅力加成：升級重算後重新套用 HP/MP ×(1+魅力/200)
     // 🔮 傭兵召喚物同步重算：召喚物一經建立就持有 3600 秒，期間傭兵升級／魅力變動都不會反映到
     //    形態、數量、等級、HP 與攻擊間隔上。refreshSummonBalance 內的 _v2form/_v2zmb 重新規劃分支
     //    原本因唯一呼叫端只傳 owner===player 而完全不可達，這裡補上傭兵這條路徑。
