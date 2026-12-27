@@ -1058,6 +1058,7 @@ const RELIC_STONE_X1000 = 1000;   // 🟣 珠珠自訂：遺物石 T2 以上掉�
 const HEART_X1000 = 1000;   // 🟣 珠珠自訂：四顆心掉率 ×1000（飛龍之心／高崙之心／不死鳥之心／冰之女王之心；原整體 ×10）
 const MORPH_RING_X1000 = 1000;   // 🟣 珠珠自訂：變形控制戒指掉率 ×1000（單獨調整，不動其他掉寶）
 const ANTQUEEN_WINGS_X1000 = 1000;   // 🟣 珠珠自訂：巨蟻女皇金／銀翅膀掉率 ×1000（單獨調整，不動其他掉寶）
+const KING_KEY_X1000 = 1000;   // 🟣 珠珠自訂：軍王的鑰匙掉率 ×1000（單獨調整，不動其他掉寶）
 function calcHardcoreGradedDropRate(itemId, baseRatePct, mob, rawWorldMult, relicX2) {
     let pct = Math.max(0, Number(baseRatePct) || 0);
     if (pct <= 0) return 0;
@@ -1125,6 +1126,10 @@ function calcHardcoreGradedDropRate(itemId, baseRatePct, mob, rawWorldMult, reli
     // 🟣 珠珠自訂：巨蟻女皇金／銀翅膀 ×1000
     if (itemId === 'clk_antqueen_gold' || itemId === 'clk_antqueen_silver') {
         return Math.min(1, (effBase * clampedWorld * (relicX2 || 1) * ANTQUEEN_WINGS_X1000) / 100);
+    }
+    // 🟣 珠珠自訂：軍王的鑰匙 ×1000（拉斯塔巴德守門人掉落，進四間軍王之室的鑰匙）
+    if (itemId === 'item_king_key') {
+        return Math.min(1, (effBase * clampedWorld * (relicX2 || 1) * KING_KEY_X1000) / 100);
     }
     return Math.min(1, (effBase * clampedWorld * (relicX2 || 1) * DROP_X100) / 100);   // 🟣 掉寶 ×10（整體倍率）
 }
