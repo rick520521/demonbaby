@@ -1008,9 +1008,69 @@
         return result;
     }
 
+    // 🌪️ patch 28：傳戒自動找王離線化——條件與線上 afk-bossring.js 相同
+    //   （勾選開＋帶傳戒＋地圖沒被排除）；線上每秒 tick 自動用卷軸召王，
+    //   離線沒有「場上」可言，改成在結算裡照時間一直召。
+    function _offlineBossRingHunt(map) {
+        try {
+            if (!map || !_offlineValidHuntMap(map)) return false;
+            let on = true;
+            try {
+                let slot = (typeof currentSlot !== 'undefined') ? +currentSlot : NaN;
+                let raw = null, old = null;
+                try {
+                    if (Number.isInteger(slot) && slot >= 1) raw = localStorage.getItem('afk_bossring_on_' + slot);
+                    old = localStorage.getItem('afk_bossring_on');
+                } catch (e) {}
+                if (raw !== null) on = (raw === '1');
+                else on = (old === null) ? true : (old === '1');
+            } catch (e) { on = true; }
+            if (!on) return false;
+            if (typeof hasTeleportRing !== 'function' || !hasTeleportRing()) return false;
+            if (typeof isSiegeArea === 'function' && isSiegeArea(map)) return false;
+            if (typeof PURE_BOSS_MAPS !== 'undefined' && Array.isArray(PURE_BOSS_MAPS) && PURE_BOSS_MAPS.includes(map)) return false;
+            if (typeof KING_ROOMS !== 'undefined' && KING_ROOMS && KING_ROOMS[map]) return false;
+            if (typeof HIDDEN_AREA_PARENT !== 'undefined' && HIDDEN_AREA_PARENT && HIDDEN_AREA_PARENT[map]) return false;
+            return true;
+        } catch (e) { return false; }
+    }
+
+    // 🌪️ patch 28：算離線能召幾隻王。回傳 { total, bagScrolls, scrollPrice }；
+    //   total<=0 表示召不了（沒卷軸也買不起 → 呼叫端掉回機率抽）。
+    function _offlineBossRingPlan(pool, proofs, elapsedMs) {
+        try {
+            let price = 82;
+            try {
+                if (typeof shopPrice === 'function' && typeof DB !== 'undefined' && DB && DB.items && DB.items.scroll_teleport) price = shopPrice(DB.items.scroll_teleport.p);
+            } catch (e) {}
+            if (!(price > 0)) price = 82;
+            let bagScrolls = 0;
+            try {
+                if (typeof player !== 'undefined' && player && Array.isArray(player.inv)) {
+                    player.inv.forEach(it => { if (it && it.id === 'scroll_teleport') bagScrolls += (it.cnt || 1); });
+                }
+            } catch (e) {}
+            let gold = 0;
+            try { if (typeof player !== 'undefined' && player) gold = Math.max(0, Number(player.gold) || 0); } catch (e) {}
+            let affordable = bagScrolls + Math.floor(gold / price);
+            if (affordable <= 0) return { total: 0, bagScrolls: bagScrolls, scrollPrice: price };
+            let costs = [];
+            pool.forEach(name => {
+                let proof = proofs.find(row => row.n === name);
+                if (!proof) return;
+                costs.push(_offlineClamp(proof.avgKillMs, TICK_MS, OFFLINE_MAX_MS) + 10000);   // 實戰平均擊殺時間＋10 秒等王生成（線上 WAIT_SPAWN_TICKS＝100 tick）
+            });
+            if (!costs.length) return { total: 0, bagScrolls: bagScrolls, scrollPrice: price };
+            let avgCost = costs.reduce((a, b) => a + b, 0) / costs.length;
+            let total = Math.min(Math.floor(elapsedMs / avgCost), affordable);
+            return { total: Math.max(0, total), bagScrolls: bagScrolls, scrollPrice: price };
+        } catch (e) { return { total: 0, bagScrolls: 0, scrollPrice: 82 }; }
+    }
+
     function _offlineBossPlan(profile, normalKills, elapsedMs) {
         let result = {
-            rows: [], kills: 0, timeMs: 0, exp: 0, gold: 0, petExp: 0, allyExp: 0
+            rows: [], kills: 0, timeMs: 0, exp: 0, gold: 0, petExp: 0, allyExp: 0,
+            scrollsUsed: 0, scrollsFromBag: 0, scrollsBought: 0, scrollGoldSpent: 0   // 🌪️ patch 28
         };
         let map = profile && profile.map;
         let pool = _offlineBossPool(map);
@@ -1018,6 +1078,40 @@
         normalKills = Math.max(0, Math.floor(_offlineFinite(normalKills, 0)));
         elapsedMs = Math.max(0, Math.floor(_offlineFinite(elapsedMs, 0)));
         if (!pool.length || !proofs.length || !normalKills || !elapsedMs) return result;
+
+        // 🌪️ patch 28：傳戒自動找王離線化——條件成立時不用機率抽，改成照時間一直召王；
+        //   每隻王花實戰平均擊殺時間＋10 秒等王生成，一隻一張瞬移卷軸（背包先扣，不夠的自動買）。
+        if (_offlineBossRingHunt(map)) {
+            let ring = _offlineBossRingPlan(pool, proofs, elapsedMs);
+            if (ring && ring.total > 0) {
+                let split = _offlineSplitUniform(pool, ring.total);
+                let remainingMs = elapsedMs;
+                pool.forEach(name => {
+                    let requested = Math.max(0, Math.floor(_offlineFinite(split[name], 0)));
+                    let proof = proofs.find(row => row.n === name);
+                    if (!requested || !proof) return;
+                    let perKillMs = _offlineClamp(proof.avgKillMs, TICK_MS, OFFLINE_MAX_MS);
+                    let costMs = perKillMs + 10000;
+                    let count = Math.min(requested, Math.floor(remainingMs / costMs));
+                    if (!count) return;
+                    let spent = Math.floor(costMs * count);
+                    remainingMs = Math.max(0, remainingMs - spent);
+                    result.rows.push({ mob: proof, kills: count });
+                    result.kills += count;
+                    result.timeMs += spent;
+                    result.exp += Math.floor(proof.expPerKill * count);
+                    result.gold += Math.floor(proof.goldPerKill * count);
+                    result.petExp += Math.floor(proof.petExpPerKill * count);
+                    result.allyExp += Math.floor(proof.allyExpPerKill * count);
+                });
+                result.scrollsUsed = result.kills;
+                result.scrollsFromBag = Math.min(result.kills, ring.bagScrolls);
+                result.scrollsBought = Math.max(0, result.kills - result.scrollsFromBag);
+                result.scrollGoldSpent = result.scrollsBought * ring.scrollPrice;
+                return result;
+            }
+            // 沒卷軸也買不起 → 掉回下面機率抽（線上：沒卷軸就繼續打普怪）
+        }
 
         // 🌪️ patch 27：離線遇王機率改成與線上完全一致（js/03 spawnMob 同式：基礎 1% × 頭目遭遇率加成）
         let _bossPctMult = (typeof player !== 'undefined' && player && player.d && player.d.bossEncounterPct > 0) ? player.d.bossEncounterPct : 1;
@@ -1754,6 +1848,22 @@
             { items: {}, cards: {}, itemCount: 0, cardCount: 0 };
         let potionEarnedPaid = Math.min(gold, Math.max(0, Math.floor(survivalPlan.potionEarnedCost || 0)));
         gold = Math.max(0, gold - potionEarnedPaid);
+        // 🌪️ patch 28：傳戒自動找王離線化——扣召王用的瞬移卷軸（背包先扣，不夠的用金幣自動買；
+        //   金幣從現有金幣扣，跟藥水錢一樣在結算時一次處理，兩條真結算路徑都會存檔）。
+        if ((bossPlan.scrollsFromBag || 0) > 0 && Array.isArray(player.inv)) {
+            let left = Math.floor(bossPlan.scrollsFromBag);
+            for (let i = 0; i < player.inv.length && left > 0; i++) {
+                let it = player.inv[i];
+                if (!it || it.id !== 'scroll_teleport') continue;
+                let take = Math.min(left, it.cnt || 1);
+                it.cnt = (it.cnt || 1) - take;
+                left -= take;
+                if (it.cnt <= 0) { player.inv.splice(i, 1); i--; }
+            }
+        }
+        if ((bossPlan.scrollGoldSpent || 0) > 0) {
+            player.gold = Math.max(0, (Number(player.gold) || 0) - Math.floor(bossPlan.scrollGoldSpent));
+        }
         let safeRoom = Number.MAX_SAFE_INTEGER - Math.max(0, Number(player.gold) || 0);
         gold = Math.min(gold, Math.max(0, safeRoom));
         if ((player.lv || 1) < 100 && exp > 0) {
@@ -1794,6 +1904,9 @@
             potionUsed: survivalPlan.potionUsed,
             potionBought: survivalPlan.potionBought || 0,   // 🧪 v3.7.72 自動購買補的瓶數／花費
             potionCost: survivalPlan.potionCost || 0,
+            scrollsUsed: bossPlan.scrollsUsed || 0,   // 🌪️ patch 28 傳戒找王離線用了幾張瞬移卷軸
+            scrollsBought: bossPlan.scrollsBought || 0,
+            scrollGoldSpent: bossPlan.scrollGoldSpent || 0,
             capped: options.showModal === true && rawElapsed > OFFLINE_MAX_MS,
             exp: exp,
             gold: gold,
