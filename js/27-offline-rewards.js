@@ -1019,7 +1019,9 @@
         elapsedMs = Math.max(0, Math.floor(_offlineFinite(elapsedMs, 0)));
         if (!pool.length || !proofs.length || !normalKills || !elapsedMs) return result;
 
-        let chance = 0.001;
+        // 🌪️ patch 27：離線遇王機率改成與線上完全一致（js/03 spawnMob 同式：基礎 1% × 頭目遭遇率加成）
+        let _bossPctMult = (typeof player !== 'undefined' && player && player.d && player.d.bossEncounterPct > 0) ? player.d.bossEncounterPct : 1;
+        let chance = Math.max(0.0001, Math.min(1, 0.01 * _bossPctMult));
         if (map === 'elder_room') chance = 0.008;
         else if (typeof domBossSpawnChance === 'function' && domBossSpawnChance(map) != null) chance = Math.max(chance, domBossSpawnChance(map));
         else if (typeof utBossSpawnChance === 'function' && utBossSpawnChance(map) != null) chance = Math.max(chance, utBossSpawnChance(map));
