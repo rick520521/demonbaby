@@ -4,6 +4,11 @@
    2. 一鍵還原（驗證格式＋清單確認＋寫入失敗 100% 自動回滾）
    3. localStorage 容量分析（UTF-16 位元組 vs 5MB 配額），達 75% 自動亮起警告條
    4. 支援一鍵清理舊版修復備份快照（fb5_repair_backup_*），絕不動正式角色存檔
+   🗄️ patch 25 IndexedDB 搬家：讀寫改走 _bakGet/_bakSet/_bakRemove/_bakKeys
+   （大檔走 IndexedDB＋記憶體鏡像，小檔走 localStorage）；配額改讀
+   navigator.storage.estimate() 快取，警告門檻跟著改。還原成功後先同步把
+   髒大檔寫回 localStorage 緊急副本再讓頁面重載，否則排隊中的 IndexedDB
+   寫入會被重載殺掉。
    ========================================================================= */
 (function () {
   if (typeof window === 'undefined' || window.FullBackup) return;
@@ -38,11 +43,39 @@
     return 'other';
   }
 
+  // 🗄️ patch 25：儲存層抽象（js/48-idb-store.js 的 fableStore；沒有時退回 localStorage）
+  function _idbStore() {
+    try {
+      var st = (typeof window !== 'undefined') ? window.fableStore : null;
+      return (st && st._isIdbStore) ? st : null;
+    } catch (e) { return null; }
+  }
+  function _bakGet(k) {
+    var st = _idbStore();
+    try { return st ? st.get(k) : window.localStorage.getItem(k); } catch (e) { return null; }
+  }
+  function _bakSet(k, v) {
+    var st = _idbStore();
+    try { if (st) return st.set(k, v) !== false; window.localStorage.setItem(k, v); return true; } catch (e) { return false; }
+  }
+  function _bakRemove(k) {
+    var st = _idbStore();
+    try { if (st) st.remove(k); else window.localStorage.removeItem(k); } catch (e) {}
+  }
+  function _bakKeys() {
+    var st = _idbStore();
+    try { if (st && typeof st.keys === 'function') return st.keys(); } catch (e) {}
+    var out = [];
+    try { for (var i = 0; i < window.localStorage.length; i++) { var k = window.localStorage.key(i); if (k) out.push(k); } } catch (e) {}
+    return out;
+  }
+
   function _utf16Bytes(str) {
     return (typeof str === 'string' ? str.length : 0) * 2;
   }
 
   function fmtBytes(bytes) {
+    if (bytes >= 1024 * 1024 * 1024) return (bytes / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
     if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
     if (bytes >= 1024) return (bytes / 1024).toFixed(1) + ' KB';
     return bytes + ' B';
@@ -59,24 +92,36 @@
     };
     let totalBytes = 0;
     let totalKeys = 0;
+    // 🗄️ patch 25：已搬到 IndexedDB 時，配額改用瀏覽器預估值（快取，開面板時刷新）；
+    //    還沒估到之前不亮警告（IndexedDB 配額是 GB 級，不會像 5MB 那樣逼近）。
+    var st = _idbStore();
+    var quotaBytes = QUOTA_BYTES;
+    var quotaLabel = '5.00 MB';
+    if (st) {
+      var qc = null;
+      try { qc = (typeof st.quotaCache === 'function') ? st.quotaCache() : null; } catch (e) {}
+      if (qc && qc.quota > 0) { quotaBytes = qc.quota; quotaLabel = fmtBytes(qc.quota); }
+      else { quotaBytes = 0; quotaLabel = 'IndexedDB（預估可用空間讀取中）'; }
+    }
     try {
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (!k) continue;
-        const v = localStorage.getItem(k) || '';
+      _bakKeys().forEach(function (k) {
+        if (!k) return;
+        const v = _bakGet(k) || '';
         const sz = _utf16Bytes(k) + _utf16Bytes(v);
         totalBytes += sz;
         totalKeys++;
         const b = buckets[_classifyKey(k)] || buckets.other;
         b.bytes += sz;
         b.count++;
-      }
+      });
     } catch (e) {}
-    const ratio = totalBytes / QUOTA_BYTES;
+    const ratio = quotaBytes > 0 ? totalBytes / quotaBytes : 0;
     return {
       totalBytes,
       totalKeys,
-      quotaBytes: QUOTA_BYTES,
+      quotaBytes,
+      quotaLabel,
+      idb: !!st,
       ratio,
       pct: Math.min(100, Math.round(ratio * 1000) / 10),
       warn: ratio >= WARN_RATIO,
@@ -92,16 +137,15 @@
     let whCount = 0;
     let totalKeys = 0;
     try {
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (!_isGameStorageKey(k)) continue;
-        const v = localStorage.getItem(k);
-        if (v == null) continue;
+      _bakKeys().forEach(function (k) {
+        if (!_isGameStorageKey(k)) return;
+        const v = _bakGet(k);
+        if (v == null) return;
         entries[k] = v;
         totalKeys++;
         if (/^lineage_idle_save_\d+$/i.test(k)) slotCount++;
         else if (/warehouse/i.test(k)) whCount++;
-      }
+      });
     } catch (e) {}
     return {
       format: BACKUP_FORMAT,
@@ -166,28 +210,30 @@
       : true;
     if (!ok) return { ok: false, cancelled: true };
 
-    // 完整記憶體快照以支援 100% 失敗回滾
+    // 完整記憶體快照以支援 100% 失敗回滾（🗄️ patch 25：改走儲存層抽象，大檔進 IndexedDB）
     const beforeMap = new Map();
     const existingGameKeys = [];
     try {
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (!k) continue;
+      _bakKeys().forEach(function (k) {
+        if (!k) return;
         if (_isGameStorageKey(k)) {
           existingGameKeys.push(k);
-          beforeMap.set(k, localStorage.getItem(k));
+          beforeMap.set(k, _bakGet(k));
         }
-      }
+      });
       // 先清除舊角色／舊資料鍵，避免已刪除角色復活
-      for (const k of existingGameKeys) localStorage.removeItem(k);
-      for (const k of keys) localStorage.setItem(k, parsed.entries[k]);
+      for (const k of existingGameKeys) _bakRemove(k);
+      for (const k of keys) _bakSet(k, parsed.entries[k]);
       try { if (typeof _lzDecodeCache !== 'undefined' && _lzDecodeCache && _lzDecodeCache.clear) _lzDecodeCache.clear(); } catch (e) {}
+      // 🗄️ patch 25：還原後頁面會立即重載，排隊中的 IndexedDB 寫入會被殺掉——
+      //    先把髒大檔同步寫回 localStorage 緊急副本，下次開機驗證時再自癒進 IndexedDB。
+      try { var rst = _idbStore(); if (rst && typeof rst.emergencyFlush === 'function') rst.emergencyFlush(); } catch (e) {}
       return { ok: true, slotCnt, totalKeys: keys.length };
     } catch (e) {
       // 寫入失敗（如配額不足）：100% 回滾回原狀
       try {
-        for (const k of keys) localStorage.removeItem(k);
-        beforeMap.forEach((v, k) => { if (v != null) localStorage.setItem(k, v); });
+        for (const k of keys) _bakRemove(k);
+        beforeMap.forEach((v, k) => { if (v != null) _bakSet(k, v); });
       } catch (e2) {}
       return { ok: false, error: '還原失敗（可能是瀏覽器儲存空間不足），已自動回滾保持原存檔不變：' + (e && e.message ? e.message : String(e)) };
     }
@@ -273,7 +319,7 @@
     const barColor = u.danger ? '#ef4444' : (u.warn ? '#f59e0b' : '#22c55e');
     const statusText = u.danger
       ? '⚠️ 空間嚴重逼近上限！請立即匯出全帳號備份並清理舊修復快照。'
-      : (u.warn ? '⚠️ 存檔空間已超過 75%，建議先匯出完整備份並適度整理倉庫／快照。' : '✅ 存檔空間充裕。');
+      : (u.warn ? '⚠️ 存檔空間已超過 75%，建議先匯出完整備份並適度整理倉庫／快照。' : (u.idb ? '✅ 存檔空間充裕（已搬到 IndexedDB）。' : '✅ 存檔空間充裕。'));
 
     const rows = Object.keys(u.buckets).map((k) => {
       const b = u.buckets[k];
@@ -287,8 +333,8 @@
     body.innerHTML = `
       <div class="rounded-lg border border-slate-700 bg-slate-950/70 p-3 flex flex-col gap-2">
         <div class="flex items-center justify-between text-xs">
-          <span class="font-bold text-slate-200">本機存檔總用量（對照 5 MB 配額）</span>
-          <span class="font-bold font-mono" style="color:${barColor};">${fmtBytes(u.totalBytes)} / 5.00 MB (${u.pct}%)</span>
+          <span class="font-bold text-slate-200">${u.idb ? '存檔總用量（IndexedDB，對照瀏覽器預估可用空間）' : '本機存檔總用量（對照 5 MB 配額）'}</span>
+          <span class="font-bold font-mono" style="color:${barColor};">${fmtBytes(u.totalBytes)} / ${u.quotaLabel} (${u.pct}%)</span>
         </div>
         <div class="w-full h-2.5 rounded-full bg-slate-800 overflow-hidden border border-slate-700">
           <div style="width:${u.pct}%;height:100%;background:${barColor};transition:width .25s;"></div>
@@ -314,6 +360,13 @@
     const m = _ensureBackupModal();
     renderFullBackupModalBody();
     m.classList.remove('hidden');
+    // 🗄️ patch 25：開面板時刷新 IndexedDB 預估配額，拿到後重繪一次用量列
+    try {
+      var st = _idbStore();
+      if (st && typeof st.estimateQuota === 'function') {
+        st.estimateQuota().then(function () { try { renderFullBackupModalBody(); renderQuotaBanners(); } catch (e) {} });
+      }
+    } catch (e) {}
   }
 
   function closeFullBackupModal() {
@@ -332,7 +385,7 @@
         return;
       }
       el.classList.remove('hidden');
-      el.innerHTML = `<span>⚠️ 存檔空間已用 <b>${u.pct}%</b>（${fmtBytes(u.totalBytes)} / 5MB），建議立即備份並清理舊快照</span><button type="button" onclick="openFullBackupModal()" class="btn px-2 py-0.5 text-xs bg-amber-900 border-amber-500 text-amber-100 shrink-0">查看 / 備份</button>`;
+      el.innerHTML = `<span>⚠️ 存檔空間已用 <b>${u.pct}%</b>（${fmtBytes(u.totalBytes)} / ${u.quotaLabel}），建議立即備份並清理舊快照</span><button type="button" onclick="openFullBackupModal()" class="btn px-2 py-0.5 text-xs bg-amber-900 border-amber-500 text-amber-100 shrink-0">查看 / 備份</button>`;
     });
   }
 

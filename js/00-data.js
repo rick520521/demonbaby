@@ -96,10 +96,14 @@ var LZString = (function () {
 //   打包版(Electron)：preload.js 注入 window.fableStore（後端＝exe 同層 userdata/filestore 的真實檔案），
 //     容量只受硬碟限制，徹底繞過 Chromium localStorage ~5–10MB 配額（5000 格倉庫等大量資料不會寫不進去）。
 //   網頁版/file://：無 fableStore → 退回 localStorage，行為與舊版完全一致。
+//   IndexedDB 版(js/48-idb-store.js, patch 25)：網頁版在 <head> 先注入 IndexedDB 版 fableStore
+//     （記憶體鏡像＋非同步 IndexedDB，大檔 12 格角色＋倉庫搬過去；小設定仍走 localStorage）。
+//     它沒有 sign 方法，所以匯出／匯入維持網頁版 SIG1 可攜格式，不會被誤判成安裝版。
 //   所有持久化(存檔位/倉庫/圖鑑桶/_bak)都改走 _lsGet/_lsSet/_lsRemove。
 var _FS = (typeof window !== 'undefined' && window.fableStore) ? window.fableStore : null;
 // 🖥️ 打包版標記：在 <html> 加 .pkg-build → 套用打包專屬樣式（如下拉清單選項間隔加大·見 css/style.css）。網頁版(無 fableStore)不加→維持原樣。
-try { if (_FS && typeof document !== 'undefined' && document.documentElement) document.documentElement.classList.add('pkg-build'); } catch (e) {}
+//    IndexedDB 版 fableStore 也不是安裝版，不加（_isIdbStore 標記見 js/48-idb-store.js）。
+try { if (_FS && !_FS._isIdbStore && typeof document !== 'undefined' && document.documentElement) document.documentElement.classList.add('pkg-build'); } catch (e) {}
 var _itemTransaction = null;
 var _itemTransactionStorageBlocked = false;
 var _itemTransactionStorageError = null;

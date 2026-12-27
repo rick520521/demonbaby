@@ -739,7 +739,7 @@ async function exportSave(slot){
         alert('匯出失敗：角色、倉庫、寵物、龍之鑽石或血盟資料無法正確讀取，未產生匯出檔。');
         return;
     }
-    const desktopExport = !!_FS;
+    const desktopExport = !!_FS && typeof _FS.sign === 'function';   // 🗄️ patch 25：只有真・桌面 Host 才算安裝版匯出；IndexedDB 版 fableStore 沒有 sign，走網頁版 SIG1 可攜格式
     if(desktopExport){
         if(typeof _FS.sign !== 'function'){
             alert('匯出失敗：安裝版儲存服務未就緒，請重新啟動遊戲後再試。');
@@ -799,7 +799,7 @@ function importSave(n){
         reader.onload = function(){
             try {
             let _raw = String(reader.result || '');
-            const desktopImport = !!_FS;
+            const desktopImport = !!_FS && typeof _FS.sign === 'function';   // 🗄️ patch 25：同上，只有真・桌面 Host 才算安裝版匯入；IndexedDB 版維持網頁版 SIG1
             if(!desktopImport && _raw.startsWith('SIG2:')){
                 alert('匯入失敗：這是 Idle Lineage 安裝版匯出檔，網頁版資料與安裝版資料彼此獨立。');
                 return;
@@ -1022,7 +1022,30 @@ function loadFirstFrame(key){
     const range = CREATION_CLASS_ANIM_FRAMES[key] || CREATION_CLASS_ANIM_FRAMES.prince;
     return range[0];
 }
+// 🗄️ patch 25 IndexedDB 搬家：大檔水合是非同步，選角畫面讀 slotSummary 之前先等
+//    fableStore.ready（開機後數百毫秒內完成；降級／純 localStorage 模式立即完成）。
+//    還沒好時先開畫面放一行「載入存檔中…」，好了再重跑一次開畫面流程。
+let _loadSelectWaiting = false;
+function _loadSelectWaitForStore(onReady) {
+    try {
+        var st = (typeof window !== 'undefined') ? window.fableStore : null;
+        if (st && st.ready && !st.readyDone && typeof st.ready.then === 'function') {
+            if (_loadSelectWaiting) return true;
+            _loadSelectWaiting = true;
+            var main0 = document.getElementById('main-menu');
+            var load0 = document.getElementById('load-select-panel');
+            if (main0) main0.classList.add('hidden');
+            if (load0) load0.classList.remove('hidden');
+            var grid0 = document.getElementById('load-slot-grid');
+            if (grid0) grid0.innerHTML = '<div style="padding:24px;text-align:center;color:#fcd34d;">載入存檔中…</div>';
+            st.ready.then(function () { _loadSelectWaiting = false; try { onReady(); } catch (e) {} });
+            return true;
+        }
+    } catch (e) {}
+    return false;
+}
 function openLoadSelect(){
+    if (_loadSelectWaitForStore(function () { openLoadSelect(); })) return;
     const main = document.getElementById('main-menu');
     const create = document.getElementById('creation-panel');
     const load = document.getElementById('load-select-panel');
@@ -1035,6 +1058,7 @@ function openLoadSelect(){
     renderLoadSelect();
 }
 function loadSetPage(page){
+    if (_loadSelectWaitForStore(function () { loadSetPage(page); })) return;
     _loadLastClickSlot = 0; _loadLastClickAt = 0;
     const _pages = (typeof SAVE_PAGE_COUNT !== 'undefined') ? SAVE_PAGE_COUNT : 3;
     _loadPage = Math.max(0, Math.min(_pages - 1, (Number(page) || 1) - 1));
