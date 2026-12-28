@@ -301,6 +301,19 @@ const ROAN_RECIPES = [
     desc: '攻速 +12%、全異常抗性 +15%、常駐最終全傷害 +8%（死神支配套裝核心部件）。'
   },
   {
+    tab: 'gear', id: 'ring_dom_teleport', cnt: 1, tag: '神話戒指', gold: 350000000,
+    req: [
+      { id: 'acc_116', cnt: 1 },
+      { id: 'mat_awaken_remnant', cnt: 220 },
+      { id: 'mat_reaper_breath', cnt: 55 },
+      { id: 'sherine_crystal_relic', cnt: 100 },
+      { id: 'aden_holy_emblem', cnt: 25 },
+      { id: 'mat_aurakia_essence', cnt: 15 },
+      { id: 'mat_ken_soul_crystal', cnt: 20 }
+    ],
+    desc: '【困難升級】由傳送控制戒指昇華！背包攜帶即繼承手動瞬移必出 BOSS，並使在線與離線掛機遇王率 ×2.0；穿戴再享 AC-2、HP+120、MR+10、全命中+3。'
+  },
+  {
     tab: 'gear', id: 'blt_reaper_mythic', cnt: 1, tag: '神話腰帶', gold: 350000000,
     req: [
       { id: 'mat_awaken_remnant', cnt: 220 },
@@ -607,15 +620,23 @@ function domOnMobKilled(mob, slotIdx) {
     // 擊敗覺醒頭目：100% 必掉褪色覺醒殘渣 2~3 + 侵蝕的裂痕箱 ×1；頂樓另必掉死神的氣息 ×1~2
     player.domBossKills['aw_' + fk] = (player.domBossKills['aw_' + fk] || 0) + 1;
     let fadedCnt = 2 + Math.floor(Math.random() * 2);
+    let _isClsDom = !!(typeof player !== 'undefined' && player && player.classicMode);
+    let _allowRiftBox = (typeof isWorldDropAllowed !== 'function') || isWorldDropAllowed('item_dom_rift_box', !!mob._sherine, !!(mob._sherine && mob._sherineMad), _isClsDom);
     if (typeof gainItem === 'function') {
       gainItem('mat_faded_awaken_remnant', fadedCnt, true, true);
-      gainItem('item_dom_rift_box', 1, true, true);
+      if (_allowRiftBox) gainItem('item_dom_rift_box', 1, true, true);
+      else if (mob._sherine && !mob._sherineMad && DB.items['mat_awaken_remnant']) gainItem('mat_awaken_remnant', 1, true, true);
     }
-    let msg = `⚡【覺醒討伐必得】擊敗 <b class="text-rose-300">${mob.n}</b>，獲得【褪色覺醒的殘渣】×${fadedCnt}、【侵蝕的裂痕箱】×1`;
+    let msg = `⚡【覺醒討伐必得】擊敗 <b class="text-rose-300">${mob.n}</b>，獲得【褪色覺醒的殘渣】×${fadedCnt}` + (_allowRiftBox ? '、【侵蝕的裂痕箱】×1' : (mob._sherine ? '、【完整覺醒的殘渣】×1（開啟🔥瘋狂席琳必得【侵蝕的裂痕箱】）' : '（開啟🔮席琳可得完整殘渣、🔥瘋狂必得裂痕箱）'));
     if (cfg.isTop) {
-      let bCnt = 1 + (Math.random() < 0.5 ? 1 : 0);
-      if (typeof gainItem === 'function') gainItem('mat_reaper_breath', bCnt, true, true);
-      msg += `、【死神的氣息】×${bCnt}`;
+      let _allowBreath = (typeof isWorldDropAllowed !== 'function') || isWorldDropAllowed('mat_reaper_breath', !!mob._sherine, !!(mob._sherine && mob._sherineMad), !!(typeof player !== 'undefined' && player && player.classicMode));
+      if (_allowBreath) {
+        let bCnt = 1 + (Math.random() < 0.5 ? 1 : 0);
+        if (typeof gainItem === 'function') gainItem('mat_reaper_breath', bCnt, true, true);
+        msg += `、【死神的氣息】×${bCnt}`;
+      } else {
+        msg += '（開啟🔥瘋狂席琳可獲得神話關鍵材料【死神的氣息】）';
+      }
     }
     logSys(`<span class="text-fuchsia-300 font-bold">${msg}！</span>`);
     return;
@@ -626,8 +647,13 @@ function domOnMobKilled(mob, slotIdx) {
   if (typeof gainItem === 'function') gainItem('mat_faded_awaken_remnant', 1, true, true);
   let baseMsg = `🗼【支配討伐】擊敗 <b class="text-purple-300">${mob.n}</b>，獲得【褪色覺醒的殘渣】×1`;
   if (cfg.isTop) {
-    if (typeof gainItem === 'function') gainItem('mat_reaper_breath', 1, true, true);
-    baseMsg += '、【死神的氣息】×1';
+    let _allowBreath = (typeof isWorldDropAllowed !== 'function') || isWorldDropAllowed('mat_reaper_breath', !!mob._sherine, !!(mob._sherine && mob._sherineMad), !!(typeof player !== 'undefined' && player && player.classicMode));
+    if (_allowBreath) {
+      if (typeof gainItem === 'function') gainItem('mat_reaper_breath', 1, true, true);
+      baseMsg += '、【死神的氣息】×1';
+    } else {
+      baseMsg += '（開啟🔥瘋狂席琳可獲得神話關鍵材料【死神的氣息】）';
+    }
   }
   logSys(`<span class="text-purple-200 font-bold">${baseMsg}！</span>`);
 
@@ -837,7 +863,16 @@ function roanCanCraft(recipe) {
   if (!recipe || !DB.items[recipe.id]) return { ok: false, reason: '配方無效' };
   if ((player.gold || 0) < (recipe.gold || 0)) return { ok: false, reason: '金幣不足' };
   for (let r of _roanReq(recipe)) {
-    if (!domHasItem(r.id, r.cnt, player)) return { ok: false, reason: `缺少 ${DB.items[r.id] ? DB.items[r.id].n : r.id}` };
+    let unlockedHave = (player.inv || []).reduce((sum, it) => sum + (it && it.id === r.id && !it.lock ? (it.cnt || 1) : 0), 0);
+    if (unlockedHave < r.cnt) {
+      let itemName = DB.items[r.id] ? DB.items[r.id].n : r.id;
+      let anyInInvOrEq = (player.inv || []).some(it => it && it.id === r.id)
+        || (player.eq && Object.values(player.eq).some(e => e && e.id === r.id));
+      if (anyInInvOrEq) {
+        return { ok: false, reason: `請先將【${itemName}】卸下並解除鎖定後放於背包中再製作` };
+      }
+      return { ok: false, reason: `缺少 ${itemName}` };
+    }
   }
   return { ok: true };
 }
@@ -846,7 +881,7 @@ function roanConsumeItem(itemId, qty) {
   let left = qty;
   for (let i = player.inv.length - 1; i >= 0 && left > 0; i--) {
     let it = player.inv[i];
-    if (!it || it.id !== itemId) continue;
+    if (!it || it.id !== itemId || it.lock) continue;
     let take = Math.min(left, it.cnt || 1);
     if ((it.cnt || 1) > take) it.cnt -= take;
     else player.inv.splice(i, 1);

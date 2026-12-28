@@ -100,9 +100,10 @@ function summonAttack(sm, owner) {
         } else {
             let flatBase = cha / (sm.dmgDiv || 5);
             let flat = sm.dmgLvDiv ? Math.floor(flatBase * (1 + owner.lv / sm.dmgLvDiv)) : Math.floor(flatBase);   // 造屍術等具 dmgLvDiv：再乘上 (1+召喚者等級/dmgLvDiv)
-            let hardSkin = Math.floor(mobHardSkin(t) * (1 - (sm.hardSkinPen || 0)));
             let raw = (roll(sm.dmgDice[0], sm.dmgDice[1]) + flat + _sgb.dmg + (_teamAtk ? _teamAtk.ed : 0)) * summonDamageMult(sm, owner, false);
-            dmg = Math.max(1, Math.floor(raw) - (t.dr || 0) - hardSkin);
+            let preHs = Math.max(1, Math.floor(raw) - (t.dr || 0));
+            let smPen = (typeof getSummonPetHardPen === 'function') ? getSummonPetHardPen(owner) : 20;
+            dmg = (typeof applyHardSkinToDmg === 'function') ? applyHardSkinToDmg(preHs, t, { persistentPen: smPen, activePen: 0 }).dmg : preHs;
             dmg += traumaPhysicalBonus(t);
             t.justHit = 'normal';
             markBossPhysicalHit(t);
@@ -136,9 +137,10 @@ function summonTick(sm, clearFn, owner) {
                     let mrPen = (sm.mrPenBase || 0) + Math.floor(cha / 10);
                     pd = summonElementDamage(sm.proc.dmgDice, sm.proc.ele, t, procFlat, summonDamageMult(sm, owner, true), mrPen);
                 } else {
-                    let hardSkin = Math.floor(mobHardSkin(t) * (1 - (sm.hardSkinPen || 0)));
                     let raw = (roll(sm.proc.dmgDice[0], sm.proc.dmgDice[1]) + procFlat) * summonDamageMult(sm, owner, false);
-                    pd = Math.max(1, Math.floor(raw) - (t.dr || 0) - hardSkin);
+                    let preHsP = Math.max(1, Math.floor(raw) - (t.dr || 0));
+                    let smPenP = (typeof getSummonPetHardPen === 'function') ? getSummonPetHardPen(owner) : 20;
+                    pd = (typeof applyHardSkinToDmg === 'function') ? applyHardSkinToDmg(preHsP, t, { persistentPen: smPenP, activePen: 0 }).dmg : preHsP;
                 }
                 t.curHp -= pd; t.justHit = sm.proc.ele !== 'none' ? sm.proc.ele : 'magic';
                 logCombat(`${sm.n} 發動 ${sm.proc.name}，額外造成 ${pd} 點傷害。`, 'magic');
@@ -462,7 +464,7 @@ function castSkillInner(skId) {
         let wpn = player.eq.wpn ? DB.items[player.eq.wpn.id] : null;
         let dice = wpn ? (_t.s === 'L' ? wpn.dmgL : wpn.dmgS) : 2;
         let base = getPhysicalDmg(dice, _t, wpn, null, true, false, false, true);    // forceHeavy＋forceCrit：必中必重必爆（🛡️ v2.6.69 審計#6：爆擊改由 getPhysicalDmg 內部套用一次；原外層再乘(1+爆傷%)＝自然爆擊時重複乘算變 ×4）
-        let raw = (base.dmg || 1) + mobHardSkin(_t);                     // 無視硬皮：加回硬皮扣減量
+        let raw = (base.dmg || 1) + (typeof consumeHardSkinRefund === 'function' ? consumeHardSkinRefund(base, mobHardSkin(_t), 1.0) : mobHardSkin(_t));   // 無視硬皮：只補回主公式實際扣除的硬皮量
         let dmg = Math.max(1, Math.floor(raw * mult));   // MP 佔比倍率（必定爆擊已含於 base.dmg）
         if (_t.race === '血盟') dmg *= 2;                                 // 對血盟敵人 x2
         if (typeof egProcessMobIncomingDmg === 'function') dmg = egProcessMobIncomingDmg(_t, dmg, player, true, getWpnEle(player.eq.wpn, wpn));
@@ -897,7 +899,9 @@ function castSkillInner(skId) {
                     let _base = roll(1, dice) + _dmgB + enB + (sk.weaponFlat || 0);
                     dmg = Math.max(1, Math.floor(magicBaseDamage(_base, player.d, 0, true) * magicDamageCoef(player.d, magicAttrDefense(t, getWpnEle(player.eq.wpn, wpn)), sk.tier))) + (sk.flatBonus || 0);   // 🦴 骷髏毀壞：統一魔法公式 ×(1+幻術專屬階級/10)＋固定傷害20
                 } else {
-                    dmg = Math.max(1, roll(1, dice) + (player.d.meleeDmg || 0) + enB + (sk.weaponFlat || 0) - (t.dr || 0) - mobHardSkin(t));
+                    let _preSk = Math.max(1, roll(1, dice) + (player.d.meleeDmg || 0) + enB + (sk.weaponFlat || 0) - (t.dr || 0));
+                    let _skPen = (typeof getEntityPersistentHardPen === 'function') ? getEntityPersistentHardPen(player, player.eq.wpn, false) : 0;
+                    dmg = (typeof applyHardSkinToDmg === 'function') ? applyHardSkinToDmg(_preSk, t, { persistentPen: _skPen, activePen: 0 }).dmg : _preSk;
                 }
             } else {
                 dmg = spend;   // 心靈破壞：基礎傷害＝消耗 MP，套統一魔法公式與幻術士專屬階級，無屬性、受 MR
@@ -1055,7 +1059,7 @@ function castSkillInner(skId) {
                 let _wgCast = (typeof getWeaponGradeCombatBonus === 'function') ? getWeaponGradeCombatBonus(player.eq.wpn, player.classicMode) : null;
                 let _lrMag = (typeof lrMagicBonusParams === 'function') ? lrMagicBonusParams(player, skId, sk) : null;
                 let _ignMrTotal = ((_castWpn && _castWpn.spellIgnoreMrPct) || 0) + (typeof bossRelicIgnoreMrPct === 'function' ? bossRelicIgnoreMrPct(player) : 0) + ((_wgCast && _wgCast.isMagic && _wgCast.ignMrPct) || 0) + ((_lrMag && _lrMag.ignoreMrPct) || 0) + (typeof rsGetSpellIgnoreMrPct === 'function' ? rsGetSpellIgnoreMrPct(player) : 0) + ((t._lrGreatRevealUntil || 0) > state.ticks ? 10 : 0) + ((t._lrInvisBreakUntil || 0) > state.ticks ? 12 : 0);
-                if (_ignMrTotal > 0) effMr = Math.floor(effMr * (1 - Math.min(50, _ignMrTotal) / 100));   // 🎯 v4.59 法系無視 MR 上限由 75% 調降為 50%
+                if (_ignMrTotal > 0) effMr = (typeof applySpellIgnoreMr === 'function') ? applySpellIgnoreMr(effMr, _ignMrTotal) : Math.floor(effMr * (1 - Math.min(50, _ignMrTotal) / 100));   // 🎯 v4.61.20 統一呼叫 applySpellIgnoreMr（50% 上限）
                 let mrFactor = (_castWpn && _castWpn.spellIgnoreMr) ? 1 : mrMult(effMr);   // 🏺 v3.6.44 血祭儀式短刀：施放的傷害魔法無視目標魔法抗性
 
                 let dmgArray = sk.multiDmg || (sk.dmgDice ? [[sk.dmgDice[0], sk.dmgDice[1]]] : []);
@@ -1451,7 +1455,11 @@ function autoActions() {
     // 瞬間移動卷軸：戰鬥中出現 BOSS 時自動使用（自動使用必定為未裝備傳送控制戒指的傳送術效果）
     {
         let tChk = document.getElementById('set-teleport');
-        if (tChk && tChk.checked && mapState.mobs.some(m => m && m.boss && !m.noAutoTeleport && shouldAutoAvoidBoss(mapState.current, m)) && !isSiegeArea(mapState.current) && !PURE_BOSS_MAPS.includes(mapState.current) && !state.prideClimb && !state.oblivion && !state.riftRun && !state.storyBattle && mapState.current !== 'story_boss_arena' && (state._manualTpUntil == null || (state.ticks || 0) >= state._manualTpUntil) && !(window.AFK_BOSSRING && window.AFK_BOSSRING.huntActive && window.AFK_BOSSRING.huntActive())) {   // 🕒 手動瞬移後 5 秒內不自動瞬移/自動購買；攻城區與純BOSS房(安塔瑞斯/法利昂/巴拉卡斯)：BOSS為目標，不自動瞬移；🔧 卡瑞(noAutoTeleport)與玩家取消勾選的王(shouldAutoAvoidBoss)不觸發自動瞬移；🗼 傲慢之塔攀登中不自動瞬移；🌀 時空裂痕與主線劇情戰不自動瞬移逃離頭目
+        let _hasAvoidTarget = mapState.mobs.some(m => m && !m.noAutoTeleport && (
+            (m.boss && shouldAutoAvoidBoss(mapState.current, m)) ||
+            (player && player.bossAvoidElites && !m.boss && (m._abyssElite || m._egSpecial || m._grace || (Array.isArray(m._affixes) && m._affixes.length > 0)))
+        ));
+        if (tChk && tChk.checked && _hasAvoidTarget && !isSiegeArea(mapState.current) && !PURE_BOSS_MAPS.includes(mapState.current) && !state.prideClimb && !state.oblivion && !state.riftRun && !state.storyBattle && mapState.current !== 'story_boss_arena' && (state._manualTpUntil == null || (state.ticks || 0) >= state._manualTpUntil) && !(window.AFK_BOSSRING && window.AFK_BOSSRING.huntActive && window.AFK_BOSSRING.huntActive())) {   // 🕒 手動瞬移後 5 秒內不自動瞬移/自動購買；攻城區與純BOSS房(安塔瑞斯/法利昂/巴拉卡斯)：BOSS為目標，不自動瞬移；🔧 卡瑞(noAutoTeleport)與玩家取消勾選的王(shouldAutoAvoidBoss)不觸發自動瞬移；⚡ 勾選 bossAvoidElites 時同步迴避菁英怪（不可個別指定）；🗼 傲慢之塔攀登中不自動瞬移；🌀 時空裂痕與主線劇情戰不自動瞬移逃離頭目
             let item = player.inv.find(i => i.id === 'scroll_teleport');
             if (!item) {
                 let _tpCost = shopPrice(DB.items.scroll_teleport.p);   // 攻城獲勝 8 折亦適用
@@ -1750,11 +1758,22 @@ function renderBossAvoidModalBody() {
         </label>`;
     }).join('');
 
+    let _avoidElites = !!(player && player.bossAvoidElites);
     body.innerHTML = `
         <div class="text-xs text-slate-300 leading-relaxed">
             勾選「<b class="text-sky-300">迴避頭目(瞬移)</b>」時生效：<b>打勾＝遇見即瞬移避開</b>（預設全部打勾）；<b>取消打勾＝遇見時不瞬移、照常開打</b>。
             ${customizedCnt > 0 ? `<span class="text-amber-300">（目前已有 ${customizedCnt} 張地圖自訂照打名單）</span>` : ''}
         </div>
+        <label class="flex items-center justify-between gap-2 px-3 py-2 rounded border cursor-pointer" style="background:#171026;border-color:${_avoidElites ? 'rgba(192,132,252,0.7)' : 'rgba(71,85,105,0.6)'};">
+            <span class="flex items-center gap-2 min-w-0">
+                <input type="checkbox" class="w-4 h-4 shrink-0" ${_avoidElites ? 'checked' : ''} onchange="if(player){player.bossAvoidElites=this.checked;if(typeof saveGame==='function')saveGame();renderBossAvoidModalBody();}">
+                <span class="min-w-0">
+                    <span class="font-bold text-purple-200 block">⚡ 一併迴避菁英／特殊怪（含席琳＆瘋狂席琳）</span>
+                    <span class="text-[11px] text-slate-400 block">全域開關：遇見深淵／詞綴菁英、席琳結晶化身等特殊怪與恩賜怪即自動瞬移，不提供個別指定去留</span>
+                </span>
+            </span>
+            <span class="text-xs font-bold shrink-0" style="color:${_avoidElites ? '#d8b4fe' : '#94a3b8'};">${_avoidElites ? '🌀 全避' : '⚔️ 照打'}</span>
+        </label>
         <div class="flex items-center gap-2">
             <select id="boss-avoid-map-sel" onchange="_bossAvoidSelMap=this.value;renderBossAvoidModalBody();" class="flex-1 min-w-0 rounded px-2 py-1.5 text-sm" style="background:#020617;color:#f8fafc;border:1px solid #475569;">${opts}</select>
         </div>

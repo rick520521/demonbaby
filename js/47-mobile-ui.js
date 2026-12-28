@@ -9,6 +9,204 @@
   const MODE_KEY = 'lineage_idle_ui_mode_v1';       // 'auto' | 'mobile' | 'desktop'
   const POWERSAVE_KEY = 'lineage_idle_mob_ps_v1';   // '1' | '0'
   const BAGVIEW_KEY = 'lineage_idle_mob_baglist_v1'; // '1' (清單) | '0' (格線)
+  const MOBILE_V2_KEY = 'myth_mobile_v2';            // '0' = 緊急退回舊版手機 CSS 基座
+
+  // 🛡️ Phase 2+3 執行期緊急回退開關與共用行動端核心工具（網址加 ?mobile_v2=0 可即時停用，?mobile_v2=1 恢復）
+  (function initMobileV2Core() {
+    let qsVal = null;
+    let storedVal = null;
+    try { qsVal = new URLSearchParams(location.search || '').get('mobile_v2'); } catch (e) {}
+    try { storedVal = localStorage.getItem(MOBILE_V2_KEY); } catch (e) {}
+    if (qsVal === '0' || qsVal === '1') {
+      storedVal = qsVal; // 即使 localStorage 配額已滿（QuotaExceededError），當次仍優先以網址參數生效
+      try { localStorage.setItem(MOBILE_V2_KEY, qsVal); } catch (e) {}
+    }
+    try {
+      document.documentElement.classList.toggle('mobile-v2-off', storedVal === '0');
+    } catch (e) {}
+
+    const modalStack = [];
+    let modalObs = null;
+
+    function isEnabled() {
+      return typeof document !== 'undefined' && !document.documentElement.classList.contains('mobile-v2-off');
+    }
+
+    function isShown(el) {
+      if (!el || typeof el.getClientRects !== 'function') return false;
+      if (el.getClientRects().length === 0) return false;
+      const cs = getComputedStyle(el);
+      return cs.visibility !== 'hidden' && parseFloat(cs.opacity) > 0;
+    }
+
+    function syncKeyboard() {
+      if (typeof document === 'undefined') return;
+      if (!isEnabled()) {
+        document.documentElement.style.setProperty('--kb', '0px');
+        return;
+      }
+      const vv = window.visualViewport;
+      if (!vv) return;
+      const kb = vv.scale > 1.01 ? 0 : Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+      document.documentElement.style.setProperty('--kb', kb + 'px');
+    }
+
+    function _refreshModalObserver() {
+      if (typeof MutationObserver !== 'function') return;
+      if (modalObs) { modalObs.disconnect(); modalObs = null; }
+      if (modalStack.length === 0) return;
+      // 同時監看 class 與 style（syncModals 僅於 zIndex 實質變更時寫入，避免自我觸發循環）
+      modalObs = new MutationObserver(() => { syncModals(); });
+      modalStack.forEach((el) => {
+        if (el && el.isConnected) modalObs.observe(el, { attributes: true, attributeFilter: ['class', 'style'] });
+      });
+      if (document.body) modalObs.observe(document.body, { childList: true });
+    }
+
+    function syncModals() {
+      const enabled = isEnabled();
+      const supportsInert = typeof HTMLElement !== 'undefined' && ('inert' in HTMLElement.prototype);
+      let pruned = false;
+      for (let i = modalStack.length - 1; i >= 0; i--) {
+        const el = modalStack[i];
+        const hiddenByDisplay = !!(el && el.isConnected && getComputedStyle(el).display === 'none');
+        if (!el || !el.isConnected || el.classList.contains('hidden') || hiddenByDisplay) {
+          if (el && supportsInert) el.inert = false;
+          modalStack.splice(i, 1);
+          pruned = true;
+        }
+      }
+      modalStack.forEach((el, i) => {
+        const z = String(10250 + i * 10);
+        if (enabled && el.style.zIndex !== z) el.style.zIndex = z;
+        if (supportsInert) el.inert = enabled && (i !== modalStack.length - 1);
+      });
+      const stage = document.getElementById('app-stage');
+      if (stage && supportsInert) stage.inert = enabled && (modalStack.length > 0);
+      if (pruned || modalStack.length === 0) _refreshModalObserver();
+    }
+
+    function pushModal(el) {
+      if (!el) return;
+      if (isEnabled() && document.body && el.parentElement !== document.body) {
+        document.body.appendChild(el);
+      }
+      const idx = modalStack.indexOf(el);
+      if (idx >= 0) modalStack.splice(idx, 1);
+      modalStack.push(el);
+      syncModals();
+      _refreshModalObserver();
+    }
+
+    function popModal(el) {
+      if (!el) return;
+      const idx = modalStack.indexOf(el);
+      if (idx >= 0) modalStack.splice(idx, 1);
+      if (typeof HTMLElement !== 'undefined' && ('inert' in HTMLElement.prototype)) {
+        el.inert = false;
+      }
+      syncModals();
+      _refreshModalObserver();
+    }
+
+    function lockOverlayTouch(overlay, scrollSelector) {
+      if (!overlay || overlay.dataset.mTouchLocked === '1') return;
+      overlay.dataset.mTouchLocked = '1';
+      const sel = scrollSelector || '.m-scroll';
+      overlay.addEventListener('touchmove', function (e) {
+        if (!isEnabled() || !e.cancelable) return;
+        if (window.visualViewport && window.visualViewport.scale > 1.01) return; // 雙指放大後允許單指平移
+        if (e.touches && e.touches.length > 1) return; // 保留雙指縮放
+        const sc = e.target && typeof e.target.closest === 'function' ? e.target.closest(sel) : null;
+        if (!sc || sc.scrollHeight <= sc.clientHeight) e.preventDefault();
+      }, { passive: false });
+    }
+
+    function bindSearch(input, onSearch, opts) {
+      if (!input || typeof onSearch !== 'function') return function () {};
+      const cfg = opts || {};
+      const delay = typeof cfg.delay === 'number' ? cfg.delay : 200;
+      const maxChars = typeof cfg.maxChars === 'number' ? cfg.maxChars : 30;
+      const ac = typeof AbortController === 'function' ? new AbortController() : null;
+      const evOpt = ac ? { signal: ac.signal } : undefined;
+      let composing = false;
+      let timer = 0;
+      let last = String(input.value || '').trim();
+
+      const run = () => {
+        clearTimeout(timer);
+        if (composing) return;
+        const q = String(input.value || '').trim();
+        if (q !== last) { last = q; onSearch(q); }
+      };
+      const schedule = () => {
+        clearTimeout(timer);
+        timer = setTimeout(run, delay);
+      };
+      const clamp = () => {
+        if (maxChars <= 0) return;
+        const chars = Array.from(String(input.value || ''));
+        if (chars.length > maxChars) input.value = chars.slice(0, maxChars).join('');
+      };
+
+      const onCompStart = () => { composing = true; clearTimeout(timer); };
+      const onCompEnd = () => { composing = false; clamp(); schedule(); };
+      const onInput = (e) => {
+        if (composing || (e && e.isComposing)) return;
+        clamp();
+        schedule();
+      };
+      const onKeyDown = (e) => {
+        if (!e || e.key !== 'Enter' || composing || e.isComposing || e.keyCode === 229) return;
+        e.preventDefault();
+        run();
+      };
+
+      input.addEventListener('compositionstart', onCompStart, evOpt);
+      input.addEventListener('compositionend', onCompEnd, evOpt);
+      input.addEventListener('input', onInput, evOpt);
+      input.addEventListener('keydown', onKeyDown, evOpt);
+
+      return function unbind() {
+        clearTimeout(timer);
+        if (ac) ac.abort();
+        else {
+          input.removeEventListener('compositionstart', onCompStart);
+          input.removeEventListener('compositionend', onCompEnd);
+          input.removeEventListener('input', onInput);
+          input.removeEventListener('keydown', onKeyDown);
+        }
+      };
+    }
+
+    if (typeof window !== 'undefined' && window.visualViewport) {
+      window.visualViewport.addEventListener('resize', syncKeyboard);
+      window.visualViewport.addEventListener('scroll', syncKeyboard);
+      syncKeyboard();
+    }
+
+    window.MobileV2 = {
+      isEnabled,
+      isShown,
+      syncKeyboard,
+      pushModal,
+      popModal,
+      lockOverlayTouch,
+      bindSearch
+    };
+
+    window.setMobileV2Enabled = function (enabled) {
+      const off = !enabled;
+      if (off && typeof window.closeLineageRSkillBox === 'function') {
+        try { window.closeLineageRSkillBox(); } catch (e) {}
+      }
+      try { localStorage.setItem(MOBILE_V2_KEY, off ? '0' : '1'); } catch (e) {}
+      document.documentElement.classList.toggle('mobile-v2-off', off);
+      syncKeyboard();
+      syncModals();
+      return !off;
+    };
+  })();
 
   const _mState = {
     overrideMode: null,    // 使用者手動點擊切換時優先於網址 ?ui= 參數
@@ -23,6 +221,7 @@
     showLogFilters: false,
     inTown: false,
     built: false,
+    modeInitialized: false,
     lastNpcSig: '',
     lastMapSig: '',
     lastMapKey: '',
@@ -112,9 +311,9 @@
     const mEl = document.getElementById('mob-afk-map');
     if (mEl) {
       const mk = (typeof mapState !== 'undefined' && mapState && mapState.current) ? mapState.current : '';
-      const mn = (typeof DB !== 'undefined' && DB.maps && DB.maps[mk] && DB.maps[mk].n)
-        || (typeof DB !== 'undefined' && DB.towns && DB.towns[mk] && DB.towns[mk].n)
-        || document.getElementById('mob-stage-mapname')?.textContent
+      const mn = (typeof DB !== 'undefined' && DB.towns && DB.towns[mk] && DB.towns[mk].n)
+        || (mk ? _resolveMapDisplayName(mk) : '')
+        || document.getElementById('mob-stage-map-name')?.textContent
         || '亞丁大陸';
       mEl.textContent = `📍 ${mn}（背景掛機運作中）`;
     }
@@ -154,7 +353,13 @@
       const onSlide = () => {
         if (Number(slider.value) >= 85) { slider.value = '0'; mobExitAfkDim(); }
       };
-      const onEnd = () => { if (Number(slider.value) < 85) slider.value = '0'; };
+      const onEnd = () => {
+        if (Number(slider.value) < 85) slider.value = '0';
+        // 🎵 P1-2：iOS Safari 在 touchend／pointerup 媒體手勢授權最可靠，解鎖後補呼叫一次確保續播
+        if (!(typeof isAfkDimmed === 'function' && isAfkDimmed()) && typeof bgmResumeFromAfkDim === 'function') {
+          try { bgmResumeFromAfkDim(); } catch (e) {}
+        }
+      };
       slider.addEventListener('input', onSlide);
       slider.addEventListener('change', onEnd);
       slider.addEventListener('touchend', onEnd, { passive: true });
@@ -170,6 +375,7 @@
     ov.classList.remove('hidden');
     document.body.classList.add('mob-ps-dimmed');
     try { if (typeof _vfxClearAll === 'function') _vfxClearAll(); } catch (e) {}
+    try { if (typeof bgmPauseForAfkDim === 'function') bgmPauseForAfkDim(); } catch (e) {}
     try { if (window.PwaManager && typeof window.PwaManager.setAfkDimActive === 'function') window.PwaManager.setAfkDimActive(true); } catch (e) {}
     _psUpdateDimInfo();
   }
@@ -177,16 +383,42 @@
   function mobExitAfkDim() {
     const ov = document.getElementById('mob-afk-dim');
     if (ov) ov.classList.add('hidden');
+    const wasDimmed = !!(document.body && document.body.classList.contains('mob-ps-dimmed'));
     if (document.body) document.body.classList.remove('mob-ps-dimmed');
     try { if (window.PwaManager && typeof window.PwaManager.setAfkDimActive === 'function') window.PwaManager.setAfkDimActive(false); } catch (e) {}
     _psTouch();
+    if (!wasDimmed) return; // 🛡️ P2-5：原本就未處於黑屏時不打斷進行中動作與重繪
+    _lastMobSyncedMapKey = '';
+    // 🛡️ P2-4：各喚醒復原步驟各自獨立 try/catch，避免單一步驟例外阻斷後續重繪
     try {
-      if (typeof mapState !== 'undefined' && mapState && Array.isArray(mapState.mobs)) {
+      if (typeof window._syncVfxBaselinesAfterDim === 'function') {
+        window._syncVfxBaselinesAfterDim();
+      } else if (typeof mapState !== 'undefined' && mapState && Array.isArray(mapState.mobs)) {
         mapState.mobs.forEach(m => { if (m) m._vfxHp = m.curHp; });
       }
-      if (typeof renderMobs === 'function') renderMobs();
-      if (typeof updateUI === 'function') updateUI();
-      if (typeof renderTabs === 'function') renderTabs();
+    } catch (e) {}
+    try { if (typeof bgmResumeFromAfkDim === 'function') bgmResumeFromAfkDim(); } catch (e) {}
+    try { if (typeof renderMobs === 'function') renderMobs(); } catch (e) {}
+    try { if (typeof updateUI === 'function') updateUI(); } catch (e) {}
+    try { if (typeof renderTabs === 'function') renderTabs(true); } catch (e) {}
+    // 🛡️ P1-1：若黑屏期間發生旋轉／resize，裝備面板可能錯過尺寸重算，解鎖後補算一次嵌入式版面高度與寬度
+    try {
+      if (_mState.nav === 'char' && _mState.charSub === 'equip' && typeof setEquipmentPanelEmbedded === 'function') {
+        setEquipmentPanelEmbedded(true);
+      }
+    } catch (e) {}
+    // 🛡️ P2-3：黑屏期間 #app-stage display:none 使自動捲底無效，解鎖後對未手動鎖定的日誌補捲到底部（走 _scrollLogImmediate 套用程式捲動保護窗防誤鎖）
+    try {
+      const _scrollBottomIfUnlocked = (kind, id, locked) => {
+        if (locked) return;
+        const el = document.getElementById(id);
+        if (!el) return;
+        if (typeof _scrollLogImmediate === 'function') _scrollLogImmediate(kind, el);
+        else el.scrollTop = el.scrollHeight;
+      };
+      _scrollBottomIfUnlocked('combat', 'combat-log', typeof _combatLogLocked !== 'undefined' && _combatLogLocked);
+      _scrollBottomIfUnlocked('sys', 'sys-log', typeof _sysLogLocked !== 'undefined' && _sysLogLocked);
+      _scrollBottomIfUnlocked('world', 'world-log', typeof _worldLogLocked !== 'undefined' && _worldLogLocked);
     } catch (e) {}
   }
 
@@ -223,7 +455,7 @@
     else {
       _startAfkDimWatcher();
       if (typeof logSys === 'function') {
-        logSys('<span class="text-emerald-300 font-bold">🔋 省電模式已開啟：</span>已停用粒子／光暈／神話掃光／毛玻璃；閒置 <b>60 秒</b>無操作將自動進入黑屏省電掛機（戰鬥與掉落照常運作），向右滑動即可解鎖。');
+        logSys('<span class="text-emerald-300 font-bold">🔋 省電模式已開啟：</span>已停用粒子／光暈／神話掃光／毛玻璃；閒置 <b>60 秒</b>無操作將自動進入黑屏省電掛機（凍結動畫與音樂，戰鬥與掉落照常運作），向右滑動即可解鎖。');
       }
     }
     _refreshModeButtons();
@@ -245,6 +477,10 @@
     if (typeof document === 'undefined' || !document.body) return;
     const pref = mobGetUiPref();
     const isMob = mobShouldUseMobile();
+    const prevMob = document.body.classList.contains('ui-mobile');
+    const mobLayoutChanged = _mState.modeInitialized && prevMob !== isMob;
+    _mState.modeInitialized = true;
+
     document.body.classList.toggle('ui-mobile', isMob);
     document.body.classList.toggle('ui-desktop', !isMob && pref === 'desktop');
     document.body.classList.toggle('mob-powersave', mobIsPowerSave());
@@ -258,14 +494,18 @@
       _syncMobileBattleStage();
       _syncMobileSkillBar(true);
     }
-    if (typeof warehouseWindowIsOpen === 'function' && warehouseWindowIsOpen() && typeof renderWarehouseNPC === 'function') {
-      try { renderWarehouseNPC(document.getElementById('warehouse-window-content')); } catch (e) {}
-    }
-    const tic = document.getElementById('town-interaction-container');
-    if (tic && !tic.classList.contains('hidden') && typeof pandoraRenderMarket === 'function') {
-      const npcNm = document.getElementById('interaction-npc-name');
-      if (npcNm && /潘朵拉/.test(npcNm.textContent || '')) {
-        try { pandoraRenderMarket(document.getElementById('interaction-content')); } catch (e) {}
+    // 🛡️ Android 軟鍵盤彈出會觸發 window.resize；僅在手機／電腦版版型真正切換時才重繪倉庫與潘朵拉，避免 innerHTML 砍掉焦點輸入框導致鍵盤秒收
+    if (mobLayoutChanged) {
+      if (typeof renderTabs === 'function') { try { renderTabs(); } catch (e) {} }
+      if (typeof warehouseWindowIsOpen === 'function' && warehouseWindowIsOpen() && typeof renderWarehouseNPC === 'function') {
+        try { renderWarehouseNPC(document.getElementById('warehouse-window-content')); } catch (e) {}
+      }
+      const tic = document.getElementById('town-interaction-container');
+      if (tic && !tic.classList.contains('hidden') && typeof pandoraRenderMarket === 'function') {
+        const npcNm = document.getElementById('interaction-npc-name');
+        if (npcNm && /潘朵拉/.test(npcNm.textContent || '')) {
+          try { pandoraRenderMarket(document.getElementById('interaction-content')); } catch (e) {}
+        }
       }
     }
     _refreshModeButtons();
@@ -349,6 +589,7 @@
             </div>
             <div id="mob-tgt-badges" class="mob-tgt-badges"></div>
           </div>
+          <div id="mob-tgt-hs-slot" class="mob-tgt-hs-slot"></div>
           <div class="mob-tgt-bar">
             <div id="mob-tgt-fill" class="mob-tgt-fill" style="width:0%;"></div>
             <span id="mob-tgt-hp-txt" class="mob-tgt-hp-txt">—</span>
@@ -686,6 +927,7 @@
     _mobCloseFloatingOverlays(nav === 'battle');
     _mState.nav = nav;
     _applyMobileNavState();
+    try { if (window.XmasGiftEvent && typeof window.XmasGiftEvent.renderBanner === 'function') window.XmasGiftEvent.renderBanner(); } catch (e) {}
   }
 
   function mobSetBattleSub(sub) {
@@ -1262,9 +1504,12 @@
 
   // ---------- 5-b. 沉浸式戰場浮動地圖名（全 300+ 地圖完整中文解析）+ 鎖定目標／BOSS 大血條 ----------
   const _MOB_ST_LABELS = {
-    poison: '毒', slow: '緩', slowAtk: '緩', stun: '暈', shock: '暈',
-    freeze: '冰', stone: '石', sleep: '眠', blind: '盲', silence: '沉',
-    bleed: '血', burn: '灼', trauma: '傷', web: '網', curse: '咒'
+    freeze: '冰', stun: '暈', shock: '暈', stone: '石', sleep: '眠', paralyze: '麻',
+    bind: '縛', poison: '毒', blind: '盲', silence: '沉', magicseal: '封',
+    weaken: '弱', disease: '疾', vacuum: '空', broken: '損', slow: '緩', slowAtk: '緩',
+    mrhalf: '破魔', fragile: '脆', shatter: '裂', armorbreak: '破甲', confuse: '亂',
+    panic: '慌', guardbreak: '破防', terror: '恐', doom: '死', muddywater: '濁',
+    strawCurse: '咒', bleed: '血', burn: '灼', trauma: '傷', web: '網', curse: '咒'
   };
   const _SPECIAL_MAP_NAMES = {
     rift_battle: '時空裂痕戰場',
@@ -1288,7 +1533,14 @@
     balrog_throne: '燃燒的炎魔要塞・煉獄玉座',
     rasta_silent_hall: '沉默的拉斯塔巴德・統治迴廊',
     rasta_giltas_throne: '沉默的拉斯塔巴德・吉爾塔斯王座',
-    dom_top: '支配之塔・頂樓死神祭壇'
+    dom_top: '支配之塔・頂樓死神祭壇',
+    seals_1f: '七封印墓園 1F・烈士墓園',
+    seals_2f: '七封印墓園 2F・異端者地下墓穴',
+    seals_3f: '七封印墓園 3F・朝聖者廟宇',
+    seals_4f: '七封印墓園 4F・災星墓園',
+    seals_5f: '七封印墓園 5F・魔導封印陵',
+    seals_6f: '七封印墓園 6F・聖者與罪人迴廊',
+    seals_7f: '七封印墓園 7F・使徒廟宇前廳'
   };
 
   function _resolveMapDisplayName(curKey) {
@@ -1373,6 +1625,7 @@
     const badgesEl = document.getElementById('mob-tgt-badges');
     const fillEl = document.getElementById('mob-tgt-fill');
     const hpTxt = document.getElementById('mob-tgt-hp-txt');
+    const hsSlot = document.getElementById('mob-tgt-hs-slot');
 
     if (!t) {
       hud.classList.add('is-idle');
@@ -1380,10 +1633,19 @@
       if (bossTag) bossTag.classList.add('hidden');
       if (lvEl) lvEl.textContent = '';
       if (tName) tName.textContent = '搜尋目標中...';
-      if (badgesEl) badgesEl.innerHTML = '';
+      if (badgesEl && badgesEl.dataset.sig !== '') { badgesEl.innerHTML = ''; badgesEl.dataset.sig = ''; }
+      if (hsSlot && hsSlot.dataset.sig !== '') { hsSlot.innerHTML = ''; hsSlot.dataset.sig = ''; }
       if (fillEl) fillEl.style.width = '0%';
       if (hpTxt) hpTxt.textContent = '等待怪物出現';
       return;
+    }
+
+    if (hsSlot) {
+      const hsHtml = (typeof renderMobTargetHudHardSkin === 'function') ? renderMobTargetHudHardSkin(t) : '';
+      if (hsSlot.dataset.sig !== hsHtml) {
+        hsSlot.innerHTML = hsHtml;
+        hsSlot.dataset.sig = hsHtml;
+      }
     }
 
     hud.classList.remove('is-idle');
@@ -1401,23 +1663,28 @@
 
     if (badgesEl) {
       const sts = [];
-      if (t.statuses && typeof t.statuses === 'object') {
-        Object.keys(t.statuses).forEach(k => {
-          if ((t.statuses[k] || 0) > 0 && _MOB_ST_LABELS[k] && sts.length < 4) {
+      const stObj = (t.st && typeof t.st === 'object') ? t.st : (t.statuses && typeof t.statuses === 'object' ? t.statuses : null);
+      if (stObj) {
+        Object.keys(_MOB_ST_LABELS).forEach(k => {
+          if ((stObj[k] || 0) > 0 && sts.length < 4) {
             const lb = _MOB_ST_LABELS[k];
             if (!sts.includes(lb)) sts.push(lb);
           }
         });
       }
-      badgesEl.innerHTML = sts.map(s => `<span class="mob-tgt-st">${s}</span>`).join('');
+      const sigSt = sts.join('|');
+      if (badgesEl.dataset.sig !== sigSt) {
+        badgesEl.innerHTML = sts.map(s => `<span class="mob-tgt-st">${s}</span>`).join('');
+        badgesEl.dataset.sig = sigSt;
+      }
     }
   }
 
   // ---------- 5-c. 單手快捷主動技能與藥水／變身操作列 ----------
   function _findQuickPotItem() {
     if (typeof player === 'undefined' || !player || !Array.isArray(player.inv) || typeof DB === 'undefined' || !DB.items) return null;
-    const selPot = document.getElementById('sel-pot');
-    const prefId = selPot ? selPot.value : '';
+    const selPot = document.getElementById('set-pot');
+    const prefId = (selPot && selPot.value) || (player.config && player.config.setPot) || '';
     if (prefId) {
       const pref = player.inv.find(i => i && i.id === prefId && (i.cnt || 0) > 0);
       if (pref) return pref;
@@ -1820,22 +2087,61 @@
     _refreshModeButtons();
   }
 
-  // ---------- 7. 安全掛鉤既有 updateUI / changeMap / renderTownNPCMap ----------
+  // ---------- 7. 安全掛鉤（v4.63.3 P-1 + N-6：廢除繞過合併閘的外層 updateUI/renderMobs/applyAreaBackground 包裝，改走單一渲染後出口） ----------
+  let _lastMobSyncedMapKey = '';
+  function _mobRenderSuppressed() {
+    if (!document.body || !document.body.classList.contains('ui-mobile')) return true;
+    if (typeof state !== 'undefined' && state && state.ff) return true;
+    if (typeof catchupActive === 'function' && catchupActive()) return true;
+    if (typeof isAfkDimmed === 'function' && isAfkDimmed()) return true;
+    return false;
+  }
+
+  function _onMobilePostUpdateUI() {
+    if (_mobRenderSuppressed()) return;
+    try {
+      _syncMobileHud();
+      const mk = (typeof mapState !== 'undefined' && mapState && mapState.current) ? String(mapState.current) : '';
+      if (mk !== _lastMobSyncedMapKey) {
+        _lastMobSyncedMapKey = mk;
+        _syncMobileNpcGrid(false);
+        _syncMobileBattleStage();
+        _syncMobileSkillBar(false);
+      } else if (_mState.inTown) {
+        _syncMobileNpcGrid(false);
+      }
+    } catch (e) {}
+  }
+
+  function _onMobilePostRenderMobs() {
+    if (_mobRenderSuppressed()) return;
+    try { _syncMobileBattleStage(); } catch (e) {}
+  }
+
+  function _onMobileMapBgApplied(curMap) {
+    if (_mobRenderSuppressed()) return;
+    const mk = String(curMap || '');
+    if (mk === _lastMobSyncedMapKey) return;
+    _lastMobSyncedMapKey = mk;
+    try {
+      _syncMobileNpcGrid(false);
+      _syncMobileBattleStage();
+      _syncMobileSkillBar(false);
+    } catch (e) {}
+  }
+
   function _hookGameApis() {
-    if (typeof window.updateUI === 'function' && !window.updateUI._mobWrapped) {
-      const orig = window.updateUI;
-      window.updateUI = function () {
-        const res = orig.apply(this, arguments);
-        try { _syncMobileHud(); _syncMobileNpcGrid(false); } catch (e) {}
-        return res;
-      };
-      window.updateUI._mobWrapped = true;
-    }
+    window._onMobilePostUpdateUI = _onMobilePostUpdateUI;
+    window._onMobilePostRenderMobs = _onMobilePostRenderMobs;
+    window._onMobileMapBgApplied = _onMobileMapBgApplied;
+
     if (typeof window.renderTownNPCMap === 'function' && !window.renderTownNPCMap._mobWrapped) {
       const orig = window.renderTownNPCMap;
       window.renderTownNPCMap = function () {
         const res = orig.apply(this, arguments);
-        try { _syncMobileNpcGrid(true); } catch (e) {}
+        if (!_mobRenderSuppressed()) {
+          try { _syncMobileNpcGrid(true); } catch (e) {}
+        }
         return res;
       };
       window.renderTownNPCMap._mobWrapped = true;
@@ -1844,29 +2150,37 @@
       const orig = window.changeMap;
       window.changeMap = function () {
         const res = orig.apply(this, arguments);
-        try { _syncMobileNpcGrid(true); _syncMobileMapList(true); _syncMobileBattleStage(); _syncMobileSkillBar(true); } catch (e) {}
+        if (!_mobRenderSuppressed()) {
+          try {
+            _lastMobSyncedMapKey = (typeof mapState !== 'undefined' && mapState && mapState.current) ? String(mapState.current) : '';
+            _syncMobileNpcGrid(true);
+            _syncMobileMapList(true);
+            _syncMobileBattleStage();
+            _syncMobileSkillBar(true);
+          } catch (e) {}
+        }
         return res;
       };
       window.changeMap._mobWrapped = true;
     }
-    if (typeof window.applyAreaBackground === 'function' && !window.applyAreaBackground._mobWrapped) {
-      const orig = window.applyAreaBackground;
-      window.applyAreaBackground = function () {
-        const res = orig.apply(this, arguments);
-        try { _syncMobileNpcGrid(false); _syncMobileBattleStage(); _syncMobileSkillBar(false); } catch (e) {}
-        return res;
-      };
-      window.applyAreaBackground._mobWrapped = true;
-    }
-    if (typeof window.renderMobs === 'function' && !window.renderMobs._mobWrapped) {
-      const orig = window.renderMobs;
-      window.renderMobs = function () {
-        const res = orig.apply(this, arguments);
-        try { _syncMobileBattleStage(); } catch (e) {}
-        return res;
-      };
-      window.renderMobs._mobWrapped = true;
-    }
+    ['startGame', 'loadGame'].forEach(fnName => {
+      if (typeof window[fnName] === 'function' && !window[fnName]._mobWrapped) {
+        const orig = window[fnName];
+        window[fnName] = function () {
+          const res = orig.apply(this, arguments);
+          try {
+            _lastMobSyncedMapKey = '';
+            mobApplyUiMode();
+            if (window.XmasGiftEvent && typeof window.XmasGiftEvent.renderBanner === 'function') {
+              window.XmasGiftEvent.renderBanner();
+              setTimeout(() => { try { window.XmasGiftEvent.renderBanner(); } catch (e) {} }, 250);
+            }
+          } catch (e) {}
+          return res;
+        };
+        window[fnName]._mobWrapped = true;
+      }
+    });
   }
 
   // 匯出全域 API
@@ -1987,16 +2301,52 @@
     });
   }
 
+  window.mobToggleHardSkinTip = function (ev) {
+    if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+    const old = document.getElementById('mob-hs-tip-modal');
+    if (old) { old.remove(); return; }
+    let t = null;
+    if (typeof mapState !== 'undefined' && mapState && Array.isArray(mapState.mobs)) {
+      const cand = mapState.mobs[mapState.targetIdx];
+      if (cand && !cand._dead && (cand.curHp || 0) > 0) t = cand;
+      else t = mapState.mobs.find(m => m && !m._dead && (m.curHp || 0) > 0) || null;
+    }
+    if (!t || typeof getMobHardSkinView !== 'function' || typeof buildHardSkinTooltipText !== 'function') return;
+    const v = getMobHardSkinView(t);
+    if (!v) return;
+    const lines = buildHardSkinTooltipText(t).split('\n').map(l => `<div>${l}</div>`).join('');
+    const modal = document.createElement('div');
+    modal.id = 'mob-hs-tip-modal';
+    modal.onclick = () => modal.remove();
+    modal.innerHTML = `<div class="mob-hs-tip-card" style="--hs-b:${v.meta.border};" onclick="event.stopPropagation()">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid rgba(148,163,184,0.28);">
+        <span style="display:inline-flex;align-items:center;gap:6px;font-weight:900;font-size:14px;color:${v.meta.text};">${hardSkinIconSVG(v.meta, 16, v.stacks > 0)} ${t.n || '目標'}</span>
+        <button type="button" onclick="document.getElementById('mob-hs-tip-modal').remove()" style="min-height:32px;min-width:32px;border-radius:6px;background:#1e293b;color:#cbd5e1;border:1px solid #475569;font-weight:800;">✕</button>
+      </div>
+      ${lines}
+    </div>`;
+    document.body.appendChild(modal);
+  };
+
   function _bootMobileUi() {
     _injectModeSwitchButtons();
     _hookGameApis();
     _setupMobileBackNavGuard();
+    if (!_mState.potChangeWired && typeof document !== 'undefined') {
+      _mState.potChangeWired = true;
+      document.addEventListener('change', (ev) => {
+        if (ev && ev.target && ev.target.id === 'set-pot') _syncMobileSkillBar(true);
+      });
+    }
     mobApplyUiMode();
   }
 
   if (typeof window !== 'undefined') {
     window.addEventListener('resize', () => {
-      if (mobGetUiPref() === 'auto') mobApplyUiMode();
+      // 🛡️ 僅於自動模式且「是否為手機版型」實際改變時重套，避免 Android 軟鍵盤或網址列縮放高度誤觸發重繪
+      if (mobGetUiPref() !== 'auto') return;
+      const curMob = !!(document.body && document.body.classList.contains('ui-mobile'));
+      if (!_mState.modeInitialized || mobShouldUseMobile() !== curMob) mobApplyUiMode();
     });
     if (typeof document !== 'undefined') {
       if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _bootMobileUi);

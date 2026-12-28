@@ -77,7 +77,7 @@ function antHelperGuardReductionPercent(magicResistance) {
 // 💰 奇岩黑市重鑄詞綴 2.0（v4.4）：單一真相函式，武器／副手武器／防具飾品三處呼叫同一份邏輯。
 //   支援全部 33 種神話時代詞綴＋品階共鳴（3 神話+ 額外 +10%、3 創世或 4 神話+ 額外 +20%），並 100% 向下相容舊存檔詞綴。
 function applyReforgeAffixes(d, p, affixes, item) {
-    if (item) { item.hardSkinIgnorePct = 0; item.reforgeVampPct = 0; item.stunResist = 0; item.freezeResist = 0; item.paralyzeResist = 0; item.sleepResist = 0; }   // 每次重算先歸零，重鑄洗掉詞綴後才不會殘留舊效果
+    if (item) { item.hardSkinIgnorePct = 0; item.hardSkinPenPts = 0; item.sunderAffix = null; item.reforgeVampPct = 0; item.stunResist = 0; item.freezeResist = 0; item.paralyzeResist = 0; item.sleepResist = 0; }   // 每次重算先歸零，重鑄洗掉詞綴後才不會殘留舊效果
     if (!affixes || !Array.isArray(affixes)) return;
     let _resBonus = (typeof getReforgeResonance === 'function') ? (getReforgeResonance(affixes).bonusPct || 0) : 0;
     let _rm = 1 + _resBonus / 100;
@@ -92,9 +92,46 @@ function applyReforgeAffixes(d, p, affixes, item) {
         else if (aff.key === 'physCritRate') { let _v = sv(aff.val); d.meleeCrit += _v; d.rangedCrit += _v; }
         else if (aff.key === 'physCritDmg') { let _v = sv(aff.val); d.meleeCritDmg += _v; d.rangedCritDmg += _v; }
         else if (aff.key === 'trueDmgPierce') {
-            d.extraHit += sv(aff.val);
-            if (item) item.hardSkinIgnorePct = Math.max(item.hardSkinIgnorePct || 0, Math.min(1, ((aff.pierce || 0) * _rm) / 100));
-            if (aff.val2) d.reforgeAllDmgPct = (d.reforgeAllDmgPct || 0) + sv(aff.val2);
+            // 🛡️ 硬皮 2.0：依詞綴品階對應新表（舊存檔無痛轉換，不爆表）
+            let _tpCfg = null;
+            if (typeof REFORGE_AFFIX_POOLS !== 'undefined' && REFORGE_AFFIX_POOLS.weapon) {
+                let _tpDef = REFORGE_AFFIX_POOLS.weapon.find(x => x.key === 'trueDmgPierce');
+                if (_tpDef && aff.tier && _tpDef[aff.tier]) _tpCfg = _tpDef[aff.tier];
+            }
+            let _hitV = _tpCfg ? _tpCfg.val : Math.min(10, Number(aff.val) || 0);
+            let _penV = _tpCfg ? _tpCfg.pierce : Math.min(28, Number(aff.pierce) || 0);
+            let _dmg2 = _tpCfg ? (_tpCfg.val2 || 0) : Math.min(5, Number(aff.val2) || 0);
+            d.extraHit += sv(_hitV);
+            if (item) {
+                let _pts = Math.min(28, Math.round(_penV * _rm));
+                item.hardSkinPenPts = Math.max(item.hardSkinPenPts || 0, _pts);
+                item.hardSkinIgnorePct = item.hardSkinPenPts / 100;
+            }
+            if (_dmg2) d.reforgeAllDmgPct = (d.reforgeAllDmgPct || 0) + sv(_dmg2);
+        }
+        else if (aff.key === 'sunderStrike') {
+            let _ssCfg = null;
+            if (typeof REFORGE_AFFIX_POOLS !== 'undefined' && REFORGE_AFFIX_POOLS.weapon) {
+                let _ssDef = REFORGE_AFFIX_POOLS.weapon.find(x => x.key === 'sunderStrike');
+                if (_ssDef && aff.tier && _ssDef[aff.tier]) _ssCfg = _ssDef[aff.tier];
+            }
+            let _ch = _ssCfg ? _ssCfg.chance : (Number(aff.chance) || 20);
+            let _st = _ssCfg ? _ssCfg.stacks : (Number(aff.stacks) || 1);
+            let _cp = _ssCfg ? _ssCfg.cap : (Number(aff.cap) || 4);
+            let _ic = _ssCfg ? _ssCfg.icdTicks : (Number(aff.icdTicks) || 12);
+            let _dp = _ssCfg ? _ssCfg.dmgPct : (Number(aff.dmgPct) || 2);
+            if (item) {
+                let _prev = item.sunderAffix;
+                let _scaledDmg = sv(_dp);
+                let _ord = (typeof REFORGE_TIER_ORDER !== 'undefined') ? REFORGE_TIER_ORDER : ['genesis','mythic','gold','purple','blue','green','white'];
+                let _newRank = aff.tier ? _ord.indexOf(aff.tier) : 99;
+                let _oldRank = (_prev && _prev.tier) ? _ord.indexOf(_prev.tier) : 99;
+                if (!_prev || _newRank < _oldRank) {
+                    item.sunderAffix = { tier: aff.tier || 'white', chance: _ch, stacks: _st, cap: _cp, icdTicks: _ic, dmgPct: Math.max(_scaledDmg, (_prev && _prev.dmgPct) || 0) };
+                } else {
+                    _prev.dmgPct = Math.max(_prev.dmgPct || 0, _scaledDmg);
+                }
+            }
         }
         else if (aff.key === 'comboRate') {
             if (aff.val2) {
@@ -1200,26 +1237,8 @@ d.mr += (baseMr + bonusMr);
         let _sbB = spellbladeMeleeBonus(p._spellbladeTier);
         d.meleeDmg += _sbB; d.meleeHit += _sbB;
     }
-    // 🐉 v3.7.57 安塔瑞斯副本助戰者（僅主玩家·快照制 player.antharasHelpers）：精準=等級5%額外命中(≤20)·破壞=近/遠/魔傷/SP各5%(各≤20)·
-    //    抵抗=地抗100%(≤+30)·護衛=MR10%傷害減免(≤20%·存 p._antHelperDr·js/04 受擊點消費——⚠️獨立函式不動被 C# 包裝的 teamDmgReduceMult)
+    // 🐉 助戰者系統已移除：清空舊存檔可能殘留之 _antHelperDr，不再套用助戰增益
     p._antHelperDr = 0;
-    if (!_recomputingAlly && p.antharasHelpers) {
-        let _ah = p.antharasHelpers;
-        if (_ah.precision) d.extraHit += antHelperPrecisionBonus(_ah.precision.lv);
-        if (_ah.destroy) {
-            d.meleeDmg  += antHelperDestroyBonus(_ah.destroy.meleeDmg);
-            d.rangedDmg += antHelperDestroyBonus(_ah.destroy.rangedDmg);
-            d.magicDmg  += antHelperDestroyBonus(_ah.destroy.magicDmg);
-            d.extraMp   += antHelperDestroyBonus(_ah.destroy.sp);
-        }
-        if (_ah.resist) {
-            d.resEarth = (d.resEarth || 0) + antHelperEarthResistanceBonus(_ah.resist.resEarth);
-            d.resWater = (d.resWater || 0) + antHelperEarthResistanceBonus(_ah.resist.resWater);
-            d.resWind  = (d.resWind  || 0) + antHelperEarthResistanceBonus(_ah.resist.resWind);
-            d.resFire  = (d.resFire  || 0) + antHelperEarthResistanceBonus(_ah.resist.resFire);
-        }
-        if (_ah.guard) p._antHelperDr = antHelperGuardReductionPercent(_ah.guard.mr);
-    }
     // 🐉 v3.9 四大龍／融合魔眼與林德拜爾盔甲觸發增益（js/04 觸發·js/03 _tickExpireFields 到期重算）
     {
         let _eyeD = (p.eq && p.eq.eye) ? DB.items[p.eq.eye.id] : null;
@@ -1410,6 +1429,9 @@ d.mr += (baseMr + bonusMr);
 
 function calcStats() {   // 🔧 架構#4：對外介面不變（重算 + UI 刷新）
     recomputeStats();
+    if (!_recomputingAlly && typeof updateAllyBench === 'function') {
+        try { if (updateAllyBench()) recomputeStats(); } catch (e) {}
+    }
     applyElfBorder();
     updateUI();
     applyDollCursor();   // 🪆 魔法娃娃：依 eq.doll 更新滑鼠游標（裝/卸/載入都會經過 calcStats）
@@ -1443,6 +1465,12 @@ function bossRelicIgnoreHardSkinPct(p) {
     if (p && p._polyHardSkinIgnorePct > 0) pct = Math.min(1, pct + p._polyHardSkinIgnorePct / 100);   // 🦋 v7.9.15 天堂R 變身無視硬皮減傷
     return pct;
 }
+const SPELL_IGNMR_CAP = 56;   // 🔮 v4.62.0 全遊戲法系無視魔抗統一上限（單一真相・配合硬皮 2.0 同步調升至 56%）
+function applySpellIgnoreMr(effMr, totalPct) {
+    let base = Math.max(0, effMr || 0);
+    if (!(base > 0) || !(totalPct > 0)) return base;
+    return Math.max(0, Math.floor(base * (1 - Math.min(SPELL_IGNMR_CAP, totalPct) / 100)));
+}
 function bossRelicIgnoreMrPct(p) {
     let pct = 0;
     let rc = bossResonanceCfg(p);
@@ -1461,7 +1489,7 @@ function bossRelicIgnoreMrPct(p) {
     if (p && p.d && p.d.reforgeIgnoreMrPct > 0) pct += p.d.reforgeIgnoreMrPct;   // 💰 v4.4 黑市重鑄「虛空破魔」無視魔抗
     if (p && p.d && p.d.ancIgnoreMrPct > 0) pct += p.d.ancIgnoreMrPct;           // ✨ v4.19 遠古系「太初」無視魔抗
     if (p && p._polySpellIgnoreMrPct > 0) pct += p._polySpellIgnoreMrPct;   // 🦋 v7.9.15 天堂R 變身無視魔抗
-    return Math.min(75, pct);
+    return Math.min(SPELL_IGNMR_CAP, pct);
 }
 function bossRelicDmgTakenMult(p) {
     let m = 1.0;
@@ -1905,11 +1933,20 @@ function hasPolyRing() {
         || [player.eq.ring1, player.eq.ring2, player.eq.ring3, player.eq.ring4].some(e => e && e.id === 'acc_117')
         || (player.inv && player.inv.some(i => i && i.id === 'acc_117' && (i.cnt || 0) > 0));
 }
-// 是否持有傳送控制戒指 (acc_116)
+// 是否持有傳送控制戒指 (acc_116) 或其升級版瞬間移動支配戒指 (ring_dom_teleport)
 // 🔧 改為「背包攜帶即可觸發」：裝備中或背包內任一處有戒指都算持有，不需佔用戒指欄位
 function hasTeleportRing() {
-    return [player.eq.ring1, player.eq.ring2, player.eq.ring3, player.eq.ring4].some(e => e && e.id === 'acc_116')
-        || (player.inv && player.inv.some(i => i && i.id === 'acc_116' && (i.cnt || 0) > 0));
+    if (!player) return false;
+    const rings = player.eq ? [player.eq.ring1, player.eq.ring2, player.eq.ring3, player.eq.ring4] : [];
+    return rings.some(e => e && (e.id === 'acc_116' || e.id === 'ring_dom_teleport'))
+        || (Array.isArray(player.inv) && player.inv.some(i => i && (i.id === 'acc_116' || i.id === 'ring_dom_teleport') && (i.cnt == null || i.cnt > 0)));
+}
+// 💍 v4.61.06 是否持有瞬間移動支配戒指 (ring_dom_teleport)：背包攜帶或穿戴皆可發動，多顆不疊加
+function hasDomTeleportRing() {
+    if (!player) return false;
+    const rings = player.eq ? [player.eq.ring1, player.eq.ring2, player.eq.ring3, player.eq.ring4] : [];
+    return rings.some(e => e && e.id === 'ring_dom_teleport')
+        || (Array.isArray(player.inv) && player.inv.some(i => i && i.id === 'ring_dom_teleport' && (i.cnt == null || i.cnt > 0)));
 }
 // 傳送：清空當前怪物並重置生怪排程；forceBoss=true 時讓下一次生怪必定為 BOSS
 function doTeleport(forceBoss) {

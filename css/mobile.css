@@ -2356,12 +2356,16 @@ body.ui-mobile .mob-wh-controls {
 }
 body.ui-mobile .mob-wh-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
 }
 body.ui-mobile .mob-wh-catbtn {
   flex: 1 1 0;
-  padding: 5px 4px;
+  min-width: 0;
+  white-space: nowrap;
+  padding: 5px 2px;
+  font-size: 11px;
   border-radius: 6px;
   border: 1px solid #334155;
   background: #172033;
@@ -2760,6 +2764,8 @@ body.ui-mobile .mob-ps-dimnow {
   font-weight: 700;
   cursor: pointer;
 }
+/* 🌙 v4.63.3 (P-5)：黑屏省電期間隱藏底層舞台，徹底凍結所有 CSS 關鍵幀動畫、drop-shadow 與 GPU 重繪（#mob-afk-dim 直接掛載於 document.body 不受影響） */
+body.mob-ps-dimmed #app-stage { display: none !important; }
 #mob-afk-dim {
   position: fixed;
   inset: 0;
@@ -3098,3 +3104,186 @@ body.ui-mobile #mob-stage-map-name {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* =========================================================================
+   🛡️ Phase 2 手機版 UI 共用基座（v4.61.11-p2）
+   ・所有全域增強規則皆受 html:not(.mobile-v2-off) 保護，網址加 ?mobile_v2=0 可即時退回舊行為
+   ・僅於手機雙 UI 主版生效，純電腦版完全不載入此檔案
+   ========================================================================= */
+:root {
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  --nav-h: calc(56px + var(--safe-b));
+  --kb: 0px;
+}
+
+/* --- 共用三層彈窗捲動模板（供階段 3 與新彈窗採用，零 inline !important 衝突；嚴格避開 .hidden 避免蓋過關閉狀態） --- */
+html:not(.mobile-v2-off) .m-overlay.hidden {
+  display: none;
+}
+html:not(.mobile-v2-off) .m-overlay:not(.hidden) {
+  position: fixed;
+  inset: 0;
+  z-index: 10250;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(12px, var(--safe-t)) max(10px, var(--safe-r))
+           max(12px, var(--safe-b), var(--kb)) max(10px, var(--safe-l));
+}
+html:not(.mobile-v2-off) .m-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  width: 100%;
+  max-width: 672px;
+  max-height: 100%;
+  box-sizing: border-box;
+}
+html:not(.mobile-v2-off) .m-head {
+  flex: 0 0 auto;
+}
+html:not(.mobile-v2-off) .m-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y pinch-zoom;
+}
+html:not(.mobile-v2-off) .m-tap {
+  min-width: 44px;
+  min-height: 44px;
+  touch-action: manipulation;
+}
+html:not(.mobile-v2-off) .selectable {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* --- 橫向矮螢幕安全區保護 --- */
+@media (orientation: landscape) and (max-height: 500px) {
+  html:not(.mobile-v2-off) .m-overlay:not(.hidden) {
+    padding-top: max(6px, var(--safe-t));
+    padding-bottom: max(6px, var(--safe-b), var(--kb));
+  }
+  html:not(.mobile-v2-off) body.ui-mobile #mobile-top-hud,
+  html:not(.mobile-v2-off) body.ui-mobile #mobile-bottom-nav {
+    padding-left: max(8px, var(--safe-l));
+    padding-right: max(8px, var(--safe-r));
+  }
+}
+
+/* --- iOS 防自動放大（未指定大字級的表單欄位至少 16px，避免縮小 text-lg/xl 以上欄位）與防雙擊縮放 --- */
+html:not(.mobile-v2-off) body.ui-mobile :is(input, select, textarea):not(.text-lg):not(.text-xl):not(.text-2xl):not(.text-3xl) {
+  font-size: 16px;
+}
+html:not(.mobile-v2-off) body.ui-mobile :is(button, [role="button"], .tappable) {
+  touch-action: manipulation;
+}
+
+/* --- 無障礙：系統開啟「減少動態效果」時降載過場與重複動畫 --- */
+@media (prefers-reduced-motion: reduce) {
+  html:not(.mobile-v2-off) body.ui-mobile *,
+  html:not(.mobile-v2-off) body.ui-mobile *::before,
+  html:not(.mobile-v2-off) body.ui-mobile *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+/* ==================== 🛡️ 硬皮 2.0：手機版舞台極簡盾徽 ＋ #mob-target-hud 硬皮條與破甲層數列 ==================== */
+/* 手機舞台僅留極簡純盾牌圓徽章，BOSS 硬皮大條統一收束在下方 #mob-target-hud 血條上方 */
+body.ui-mobile #battle-view .mob-boss-hs-slot { display: none !important; }
+body.ui-mobile #battle-view .mob-hp-bar-boss .mob-hp-track-boss { width: 64px; height: 5px; }
+body.ui-mobile #battle-view .mob-hp-bar-boss .mob-hp-txt-boss { display: none; }
+
+body.ui-mobile #mob-tgt-hs-slot:empty { display: none; }
+body.ui-mobile .mob-tgt-hs-wrap {
+  display: flex; flex-direction: column; gap: 3px;
+  cursor: pointer; padding: 2px 0;
+  min-height: 36px; justify-content: center;
+}
+body.ui-mobile .mob-tgt-hs-bar {
+  position: relative; height: 15px; border-radius: 4px;
+  background: var(--hs-bg, rgba(30,41,59,.95));
+  border: 1px solid var(--hs-b, #94a3b8); overflow: hidden;
+}
+body.ui-mobile .mob-tgt-hs-bar.is-fort { border-width: 1.5px; }
+body.ui-mobile .mob-tgt-hs-track { position: absolute; inset: 0; opacity: 0.45; }
+body.ui-mobile .mob-tgt-hs-fill { height: 100%; background: var(--hs-grad, linear-gradient(90deg,#64748b,#cbd5e1)); transition: width 0.14s linear; }
+body.ui-mobile .mob-tgt-hs-cut {
+  position: absolute; top: 0; height: 100%;
+  background: repeating-linear-gradient(45deg, #fde047, #fde047 3px, #78350f 3px, #78350f 6px);
+  opacity: 0.95;
+}
+body.ui-mobile .mob-tgt-hs-floor {
+  position: absolute; top: 0; bottom: 0; width: 2px;
+  background: #ffffff; box-shadow: 0 0 4px #ffffff;
+}
+body.ui-mobile .mob-tgt-hs-ol {
+  position: relative; z-index: 2; height: 100%;
+  display: flex; align-items: center; justify-content: space-between; padding: 0 5px;
+  font-size: 10px; font-weight: 800; color: #ffffff; text-shadow: 0 1px 2px #000;
+}
+body.ui-mobile .mob-tgt-hs-ol-l { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+body.ui-mobile .mob-tgt-hs-ol-r { color: #fde047; font-variant-numeric: tabular-nums; white-space: nowrap; }
+body.ui-mobile .mob-tgt-sunder {
+  display: flex; align-items: center; justify-content: space-between; gap: 4px;
+  padding: 1px 2px; font-size: 9.5px;
+}
+body.ui-mobile .mob-ts-l { display: inline-flex; align-items: center; gap: 4px; }
+body.ui-mobile .mob-ts-lbl { color: #cbd5e1; font-weight: 800; }
+body.ui-mobile .mob-ts-cnt { color: #f8fafc; font-weight: 800; font-variant-numeric: tabular-nums; }
+body.ui-mobile .mob-ts-cnt em { font-style: normal; color: #fde047; }
+body.ui-mobile .mob-ts-r { display: inline-flex; align-items: center; gap: 5px; font-weight: 800; white-space: nowrap; }
+body.ui-mobile .mob-ts-fl { color: #fda4af; font-size: 9px; }
+body.ui-mobile .mob-ts-tm { color: #fcd34d; font-variant-numeric: tabular-nums; }
+
+/* 手機硬皮詳情彈窗（嚴格遵守高層級 z-index 10250 與觸控避讓規範） */
+#mob-hs-tip-modal {
+  position: fixed; inset: 0; z-index: 10250;
+  display: flex; align-items: center; justify-content: center;
+  padding: 16px; background: rgba(2, 6, 23, 0.72);
+}
+#mob-hs-tip-modal .mob-hs-tip-card {
+  width: min(340px, 92vw);
+  padding: 14px 16px; border-radius: 12px;
+  background: #0f172a; color: #f1f5f9;
+  border: 1.5px solid var(--hs-b, #fbbf24);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.75);
+  font-size: 12.5px; line-height: 1.65;
+}
+
+/* 🚀 v4.63.10：iOS / Android 背包與倉庫長列表 GPU 圖層減量（停用無限 drop-shadow 與偽元素閃光動畫，改輕量靜態光暈＋畫面外跳過繪製） */
+body.ui-mobile :is(#tab-items, #tab-weapons, #tab-armors) .classic-inventory-viewport *,
+body.ui-mobile :is(#tab-items, #tab-weapons, #tab-armors) .classic-inventory-viewport *::before,
+body.ui-mobile :is(#tab-items, #tab-weapons, #tab-armors) .classic-inventory-viewport *::after,
+body.ui-mobile #warehouse-window *,
+body.ui-mobile #warehouse-window *::before,
+body.ui-mobile #warehouse-window *::after {
+  animation: none !important;
+}
+body.ui-mobile :is(#tab-items, #tab-weapons, #tab-armors, #warehouse-window) .classic-icon-box:has(.relic-glow)::before,
+body.ui-mobile :is(#tab-items, #tab-weapons, #tab-armors, #warehouse-window) .classic-icon-box:has(.relic-glow)::after,
+body.ui-mobile :is(#tab-items, #tab-weapons, #tab-armors, #warehouse-window) .classic-icon-box:has(.mythic-glow)::before {
+  content: none !important;
+}
+body.ui-mobile :is(#tab-items, #tab-weapons, #tab-armors, #warehouse-window) :is(.relic-glow, .mythic-glow, .legend-glow, .hero-glow, .rare-glow, .uncommon-glow) { filter: none; }
+body.ui-mobile :is(#tab-items, #tab-weapons, #tab-armors, #warehouse-window) img.relic-glow:not(.rs-stone-frame) { box-shadow: 0 0 6px rgba(56, 189, 248, 0.65); }
+body.ui-mobile :is(#tab-items, #tab-weapons, #tab-armors, #warehouse-window) img.mythic-glow { box-shadow: 0 0 7px rgba(255, 94, 126, 0.7); }
+body.ui-mobile :is(#tab-items, #tab-weapons, #tab-armors, #warehouse-window) img.legend-glow { box-shadow: 0 0 6px rgba(217, 138, 4, 0.65); }
+body.ui-mobile :is(#tab-items, #tab-weapons, #tab-armors, #warehouse-window) img.hero-glow { box-shadow: 0 0 6px rgba(192, 132, 252, 0.65); }
+/* 避免 iOS 點擊後 hover 殘留導致整格套用 filter */
+body.ui-mobile .classic-inventory-viewport > .list-item:hover { filter: none; }
+@supports (content-visibility: auto) {
+  body.ui-mobile:not(.mob-bag-list) :is(#tab-items, #tab-weapons, #tab-armors) .classic-inventory-viewport > .list-item {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 84px;
+  }
+}
+

@@ -454,7 +454,7 @@
 
     function _offlineValidHuntMap(map) {
         if (!map || String(map).indexOf('town_') === 0) return false;
-        if (/^antharas_(?:nest_[123]|lair)$/.test(String(map))) return false;   // 🐉 v3.7.61 安塔瑞斯副本禁止離線掛機
+        if (/^(?:antharas|fafurion|lindvior|valakas|halpas|aurakia)_(?:nest_[123]|lair(?:_raid)?)$/.test(String(map))) return false;   // 🐉 六大龍每日副本禁止離線掛機（原僅擋安塔瑞斯，補齊其餘 5 龍）
         // 🏰 v3.7.91 城戰 V2 戰場禁止離線掛機（用戶指示：攻城區一律不可離線）。
         //   ⚠️ 這兩行不是多餘的：`siege_v2_*` 目前沒註冊進 DB.maps，先前是「靠下面那道 DB.maps 檢查
         //   間接擋住」——哪天有人把戰場登記進 DB.maps（例如補出怪池），這道閘就會無聲打開。
@@ -1327,6 +1327,12 @@
         else if (typeof utBossSpawnChance === 'function' && utBossSpawnChance(map) != null) chance = Math.max(chance, utBossSpawnChance(map));
         else if (typeof cpBossSpawnChance === 'function' && cpBossSpawnChance(map) != null) chance = Math.max(chance, cpBossSpawnChance(map));
         else if (typeof aqwkBossSpawnChance === 'function' && aqwkBossSpawnChance(map) != null) chance = Math.max(chance, aqwkBossSpawnChance(map));
+        // 💍 v4.61.06 瞬間移動支配戒指：背包攜帶即於離線掛機同步享被動遇王率 ×2.0（不影響長老之室；上限保護不壓低既有高機率地圖）
+        let domTeleportActive = (map !== 'elder_room' && typeof hasDomTeleportRing === 'function' && hasDomTeleportRing());
+        if (domTeleportActive) {
+            chance = Math.min(Math.max(chance, 0.08), chance * 2.0);
+        }
+        result.domTeleportActive = domTeleportActive;
         let encounters = _offlineBinomial(normalKills, chance);
         if (!encounters) return result;
         let split = _offlineSplitUniform(pool, encounters);
@@ -1372,9 +1378,34 @@
         return used;
     }
 
-    // 🧪 v3.7.72 / v7.9.12「藥水不足自動買至100」納入離線續戰力：
+    const OFFLINE_MAX_POT_PER_MIN = 60;   // 藥水冷卻 cds.pot=1 每秒遞減一次（js/03:732），物理最高 60 瓶／分
+
+    function _offlinePotionAvgBaseHeal(id) {
+        if (!id) return 0;
+        if (id === 'new_item_141') return 75.5;
+        let d = (typeof DB !== 'undefined' && DB.items) ? DB.items[id] : null;
+        if (!d) return 0;
+        let vmin = Number(d.valMin), vmax = Number(d.valMax);
+        if (vmin > 0 && vmax >= vmin) return (vmin + vmax) / 2;
+        return Math.max(0, Number(d.val) || 0);
+    }
+
+    function _offlineConfiguredPotionId() {
+        if (typeof player === 'undefined' || !player) return '';
+        let cfg = player.config || {};
+        let want = cfg.setPot;
+        if (want === undefined && typeof document !== 'undefined') {
+            let sel = document.getElementById('set-pot');
+            want = sel ? sel.value : '';
+        }
+        want = want ? String(want) : '';
+        if (!want || want === 'new_item_141' || !_offlineHealingPotionId(want)) return '';
+        return want;
+    }
+
+    // 🧪 v3.7.72 / v7.9.12 / v4.63.0 (B-3 方案 B)「藥水不足自動買至100」納入離線續戰力：
     //    除了離線開始時身上的金幣，一併計入「離線打怪預估可賺金幣 × (1 - OFFLINE_GOLD_RESERVE_PCT)」；
-    //    若採樣藥水與目前設定 setPot 不同，缺貨後改以 setPot 接續自動購買，避免一瓶不買而斷水暴斃。
+    //    potionId 已於 _offlineSurvivalPlan 統一對齊目前設定藥水（#set-pot），庫存、補量耗速與自動購買單價三者完全一致。
     function _offlineAutoBuyPotionPlan(potionId, earnedGoldBudget) {
         let plan = { unitPrice: 0, canBuy: 0, buyId: potionId ? String(potionId) : '' };
         if (!potionId || typeof player === 'undefined' || !player) return plan;
@@ -1385,16 +1416,8 @@
             enabled = !!(el && el.checked);
         }
         if (!enabled) return plan;
-        let want = cfg.setPot;
-        if (want === undefined && typeof document !== 'undefined') {
-            let sel = document.getElementById('set-pot');
-            want = sel ? sel.value : '';
-        }
         let buyId = String(potionId);
-        if (want && String(want) !== buyId) {
-            if (_offlineHealingPotionId(want)) buyId = String(want);
-            else return plan;
-        }
+        if (buyId === 'new_item_141' || !_offlineHealingPotionId(buyId)) return plan;
         let d = typeof DB !== 'undefined' && DB.items ? DB.items[buyId] : null;
         if (!d) return plan;
         let unit = typeof shopPrice === 'function' ? shopPrice(d.p) : Number(d.p) || 0;   // 攻城獲勝 8 折同樣適用
@@ -1429,7 +1452,26 @@
         let potionHealing = Math.min(healing, Math.max(0, survival.potionHealPerMin));
         let nonPotionHealing = Math.max(0, healing - potionHealing);
         let potionRate = Math.max(0, survival.potionPerMin);
-        let potionId = survival.potionId;
+        let sampledPotId = survival.potionId;
+        let potionId = sampledPotId;
+        // 🧪 v4.63.0 (B-3 方案 B)：離線前切換設定藥水時，整段離線結算改用新設定藥水的庫存、補量換算耗速（受每秒 1 瓶冷卻上限約束）與單價
+        let configuredPotId = _offlineConfiguredPotionId();
+        if (configuredPotId && sampledPotId && configuredPotId !== sampledPotId && potionRate > 0) {
+            let oldBase = _offlinePotionAvgBaseHeal(sampledPotId);
+            let newBase = _offlinePotionAvgBaseHeal(configuredPotId);
+            if (oldBase > 0 && newBase > 0) {
+                let neededRate = potionRate * (oldBase / newBase);
+                let maxRate = Math.max(OFFLINE_MAX_POT_PER_MIN, potionRate);
+                if (neededRate > maxRate) {
+                    potionHealing = potionHealing * (maxRate / neededRate);
+                    healing = nonPotionHealing + potionHealing;
+                    potionRate = maxRate;
+                } else {
+                    potionRate = neededRate;
+                }
+                potionId = configuredPotId;
+            }
+        }
         let potionStock = potionId ? _offlineInventoryCount(potionId) : 0;
         let maxEarnedGold = Math.max(0, Number(profile && profile.goldPerMin) || 0) * (combatMs / 60000);
         // 🧪 v3.7.72 / v7.9.12 自動購買納入續戰力：有效庫存＝背包存量＋（離線起始與掛網預估金幣 ÷ 單價）
@@ -1669,9 +1711,12 @@
     function _offlineRollTable(mob, kills, table, mult, loot, relicMult) {
         let entries = table && table[mob.n];
         if (!Array.isArray(entries)) return;
+        let organPool = (typeof FOUR_DRAGON_ORGAN_POOLS !== 'undefined' && FOUR_DRAGON_ORGAN_POOLS[mob.n]) ? new Set(FOUR_DRAGON_ORGAN_POOLS[mob.n]) : null;
         entries.forEach(entry => {
             let id = entry && entry[0], d = id && DB.items[id];
             if (!d || _offlineTrialItem(id)) return;
+            if (organPool && organPool.has(id)) return;   // 🐉 四大龍器官改走通關必抽池，離線表不得以 28.6% 顯示值獨立結算
+            if (typeof isWorldDropAllowed === 'function' && !isWorldDropAllowed(id, !!mob.sherine, !!(mob.sherine && mob.sherineMad), !!(player && player.classicMode))) return;   // 🌍 v4.62.1 離線同步三世界神話掉落分流
             let _wgDrop = (typeof worldWeaponDropRateMult === 'function') ? worldWeaponDropRateMult(id, !!mob.sherine, !!(mob.sherine && mob.sherineMad)) : 1;
             let _rx2 = relicMult ? _offlineRelicDropMult(id) : 1;
             let chance = (typeof calcHardcoreGradedDropRate === 'function')
@@ -1736,8 +1781,7 @@
                 _offlineGainItem('mat_blackstone3', _offlineBinomial(kills, Math.min(1, 0.005 * classic * party)), mob, loot);
                 _offlineGainItem('mat_blackstone4', _offlineBinomial(kills, Math.min(1, 0.001 * classic * party)), mob, loot);
             }
-            let oreRates = { '石頭高崙':1, '鋼鐵高崙':1, '侏儒':0.5, '侏儒戰士':0.5, '黑騎士':0.5, '哈柏哥布林':0.5, '蜥蜴人':0.5 };
-            if (oreRates[mob.n]) _offlineGainItem('mat_silverore', _offlineBinomial(kills, Math.min(1, oreRates[mob.n] * classic * party)), mob, loot);
+            // ⛏️ 銀礦石（mat_silverore）已於 v4.61.16 移入 MOB_DROPS，由上方標準離線表統一結算
             if (player.inv.some(i => i.id === 'item_dk_insignia') && typeof mapRegionOf === 'function' && mapRegionOf(map) === 'rastabad') {
                 _offlineGainItem('mat_holy_relic', _offlineBinomial(kills, Math.min(1, 0.001 * classic * party)), mob, loot);
             }
@@ -1752,8 +1796,8 @@
                 typeof AREA_BONUS_ITEMS !== 'undefined') {
                 let worldTree = Array.isArray(player.skills) && player.skills.includes('sk_elf_worldtree');
                 AREA_BONUS_ITEMS.forEach(id => {
-                    let baseRate = id === 'new_item_195' ? (worldTree ? 0.30 : 0.20) : (worldTree ? 0.03 : 0.02);
-                    _offlineGainItem(id, _offlineBinomial(kills, Math.min(1, baseRate * dropMult * OFFLINE_DROP_X100)), mob, loot);   // 🟣 珠珠自訂：離線區域加成 ×100 同步線上
+                    let baseRate = id === 'new_item_195' ? (worldTree ? 0.06 : 0.04) : (worldTree ? 0.03 : 0.02);
+                    _offlineGainItem(id, _offlineBinomial(kills, Math.min(1, baseRate * dropMult * OFFLINE_DROP_X100)), mob, loot);   // 🟣 珠珠自訂：離線區域加成 ×10 同步線上（基底取上游 v4.61.15/16 校準值）
                 });
             }
             if (mob.sherine && !(player && player.classicMode)) {
@@ -1814,20 +1858,88 @@
         return loot;
     }
 
+    // 💎 v4.63.6 離線報告物品價值分級：高價值／高稀有度優先排最前，同階依單價→數量排序
+    function _offlineLootValueScore(id, cardTier) {
+        if (cardTier > 0) {
+            return cardTier >= 3 ? 820 : (cardTier === 2 ? 610 : 410);
+        }
+        let d = (typeof DB !== 'undefined' && DB.items) ? DB.items[id] : null;
+        if (!d) return 100;
+        let sid = String(id || '');
+        let name = String(d.n || '');
+        if (d.mythic) return 1000;
+        if (d.relicStone) {
+            let meta = (typeof RELIC_STONE_META !== 'undefined' && RELIC_STONE_META[id]) ? RELIC_STONE_META[id] : null;
+            let tier = meta ? (meta.tier || 1) : 1;
+            return tier >= 4 ? 980 : (tier === 3 ? 910 : (tier === 2 ? 790 : 710));
+        }
+        let wg = (d.type === 'wpn' && !d.isArrow && typeof getWeaponGrade === 'function') ? getWeaponGrade({ id: id, en: 0 }) : null;
+        if (d.legend || wg === 'legend') return 920;
+        if (d.relic || d.relicBaseId !== undefined) return 880;
+        if (sid === 'sherine_crystal' || name === '席琳結晶' || d.isElixir || /^elixir_/i.test(sid) || /萬能藥|幼龍蛋|神話/.test(name)) return 860;
+        if (d.slot === 'doll') return 840;
+        if (d.type === 'book' || d.grantSkill || d.skillId) {
+            let g = typeof getSkillBookGrade === 'function' ? getSkillBookGrade(d) : (d.grade || '');
+            if (g === '唯一' || g === '神話') return 970;
+            if (g === '傳說') return 900;
+            if (g === '英雄') return 800;
+            if (g === '稀有') return 640;
+            if (g === '高級') return 520;
+            return 450;
+        }
+        if (wg === 'hero') return 810;
+        if (d.isAnc || d.isB) return 720;
+        if (wg === 'rare') return 630;
+        if (d.type === 'acc') return 600;
+        if (d.type === 'scr') return 580;
+        if (wg === 'uncommon') return 540;
+        if ((d.type === 'wpn' && !d.isArrow) || d.type === 'arm') return 500;
+        if (d.type === 'mat') return (Number(d.p) || 0) >= 10000 ? 560 : 340;
+        if (d.isArrow || d.type === 'use') return 200;
+        return 300;
+    }
+
+    function _offlineLootUnitPrice(id, cardTier) {
+        if (cardTier > 0) return cardTier >= 3 ? 500000 : (cardTier === 2 ? 100000 : 10000);
+        let d = (typeof DB !== 'undefined' && DB.items) ? DB.items[id] : null;
+        return Math.max(0, Number(d && d.p) || 0);
+    }
+
+    function _offlineLootCmp(a, b) {
+        return (b.score - a.score) || (b.unitPrice - a.unitPrice) || (b.count - a.count) || a.name.localeCompare(b.name);
+    }
+
     function _offlineLootHtml(result) {
-        let itemRows = Object.keys(result.items || {}).map(id => ({
-            name: (typeof DB !== 'undefined' && DB.items && DB.items[id] && DB.items[id].n) || id,
-            count: result.items[id]
-        })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+        let itemRows = Object.keys(result.items || {}).map(id => {
+            let d = (typeof DB !== 'undefined' && DB.items) ? DB.items[id] : null;
+            let colorCls = '';
+            try { if (typeof getItemColor === 'function') colorCls = getItemColor({ id: id, en: 0 }) || ''; } catch (e) {}
+            return {
+                name: (d && d.n) || id,
+                count: result.items[id],
+                score: _offlineLootValueScore(id, 0),
+                unitPrice: _offlineLootUnitPrice(id, 0),
+                colorCls: colorCls,
+                cardTier: 0
+            };
+        });
         let tierName = { 1: '普卡', 2: '銀卡', 3: '金卡' };
         let cardRows = Object.keys(result.cards || {}).map(key => {
             let cut = key.indexOf('|'), tier = Number(key.slice(0, cut)), name = key.slice(cut + 1);
-            return { name: name + ' ' + (tierName[tier] || '卡片'), count: result.cards[key] };
-        }).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-        let rows = itemRows.concat(cardRows);
+            return {
+                name: name + ' ' + (tierName[tier] || '卡片'),
+                count: result.cards[key],
+                score: _offlineLootValueScore('', tier),
+                unitPrice: _offlineLootUnitPrice('', tier),
+                colorCls: tier >= 3 ? 'text-yellow-300 font-bold' : (tier === 2 ? 'text-slate-200 font-bold' : 'text-sky-300'),
+                cardTier: tier
+            };
+        });
+        let rows = itemRows.concat(cardRows).sort(_offlineLootCmp);
         if (!rows.length) return '<div style="color:#64748b;">本次未取得怪物掉落物。</div>';
         let shown = rows.slice(0, 16).map(row =>
-            '<div style="display:flex;justify-content:space-between;gap:12px;"><span>' + _offlineEsc(row.name) +
+            '<div style="display:flex;justify-content:space-between;gap:12px;"><span' +
+            (row.colorCls ? ' class="' + _offlineEsc(row.colorCls) + '"' : '') + '>' + _offlineEsc(row.name) +
             '</span><b style="color:#fef08a;">× ' + row.count.toLocaleString() + '</b></div>').join('');
         if (rows.length > 16) shown += '<div style="color:#94a3b8;">其餘 ' + (rows.length - 16) + ' 種已收入背包／圖鑑</div>';
         return shown;
@@ -1851,14 +1963,19 @@
     }
 
     function _offlineCatchupGainRows(loot) {
-        let rows = [];
+        let entries = [];
         Object.keys(loot.items || {}).forEach(id => {
             let count = Math.max(0, Math.floor(_offlineFinite(loot.items[id], 0)));
             if (!count) return;
             let def = typeof DB !== 'undefined' && DB.items ? DB.items[id] : null;
+            let name = (def && def.n) || id;
             let color = 'text-yellow-200';
             try { if (typeof getItemColor === 'function') color = getItemColor({ id: id, en: 0 }); } catch (e) {}
-            rows.push('<span class="' + color + ' font-bold">' + _offlineEsc((def && def.n) || id) + ' ×' + count.toLocaleString() + '</span>');
+            entries.push({
+                name: name, count: count,
+                score: _offlineLootValueScore(id, 0), unitPrice: _offlineLootUnitPrice(id, 0),
+                html: '<span class="' + color + ' font-bold">' + _offlineEsc(name) + ' ×' + count.toLocaleString() + '</span>'
+            });
         });
         let tierName = { 1: '普卡', 2: '銀卡', 3: '金卡' };
         Object.keys(loot.cards || {}).forEach(key => {
@@ -1868,11 +1985,16 @@
             let id = '';
             try { if (typeof cardId === 'function') id = cardId(name, tier); } catch (e) {}
             let def = id && typeof DB !== 'undefined' && DB.items ? DB.items[id] : null;
-            let color = 'text-sky-200';
+            let label = (def && def.n) || (name + ' ' + (tierName[tier] || '卡片'));
+            let color = tier >= 3 ? 'text-yellow-300' : (tier === 2 ? 'text-slate-200' : 'text-sky-200');
             try { if (id && typeof getItemColor === 'function') color = getItemColor({ id: id, en: 0 }); } catch (e) {}
-            rows.push('<span class="' + color + ' font-bold">' + _offlineEsc((def && def.n) || (name + ' ' + (tierName[tier] || '卡片'))) + ' ×' + count.toLocaleString() + '</span>');
+            entries.push({
+                name: label, count: count,
+                score: _offlineLootValueScore('', tier), unitPrice: _offlineLootUnitPrice('', tier),
+                html: '<span class="' + color + ' font-bold">' + _offlineEsc(label) + ' ×' + count.toLocaleString() + '</span>'
+            });
         });
-        return rows;
+        return entries.sort(_offlineLootCmp).map(e => e.html);
     }
 
     function _offlineShowSummary(result) {
@@ -1896,6 +2018,7 @@
                     '<span>獲得金幣</span><b style="color:#fde047;">' + result.gold.toLocaleString() + '</b>' +
                     '<span>擊殺怪物</span><b style="color:#c4b5fd;">' + result.kills.toLocaleString() + '</b>' +
                     (result.bossKills > 0 ? '<span>擊殺頭目</span><b style="color:#fca5a5;">' + result.bossKills.toLocaleString() + '</b>' : '') +
+                    ((typeof hasDomTeleportRing === 'function' && hasDomTeleportRing()) ? '<span>💍 支配戒指</span><b style="color:#38bdf8;">被動遇王率 ×2.0 生效中</b>' : '') +
                     '<span>掉落物品</span><b style="color:#fef08a;">' + result.itemCount.toLocaleString() + '</b>' +
                     '<span>怪物卡片</span><b style="color:#93c5fd;">' + result.cardCount.toLocaleString() + '</b>' +
                     (result.potionUsed > 0 ? '<span>消耗藥水</span><b style="color:#fda4af;">' + _offlineEsc(potionName) + ' × ' + result.potionUsed.toLocaleString() + '</b>' : '') +
@@ -2822,17 +2945,34 @@
     setInterval(function () { try { updateOfflineReadyHint(); } catch (e) {} }, 1000);
     try { updateOfflineReadyHint(); } catch (e) {}
 
-    // 💓 v4.46 即時 checkpoint：切換藥水／血量門檻／自動購買／掛機輔助開關的瞬間立刻補寫一次，避免 12 秒內強關 App 吃到舊設定
+    // 💓 v4.46 / v4.62.9 (B-3) 即時 checkpoint：切換藥水／血量門檻／自動購買／掛機輔助開關的瞬間立刻同步 player.config 並補寫一次，避免 12 秒內強關 App 吃到舊設定
     if (typeof document !== 'undefined' && !window._offlineQuickCpWired) {
         window._offlineQuickCpWired = true;
-        var _quickCpIds = [
-            'set-pot-type', 'set-hp-pot', 'set-auto-buy-pot', 'set-auto-buy-arrow',
-            'set-haste', 'set-brave', 'set-blue', 'set-cautious', 'set-elfcookie',
-            'set-poly', 'set-magicbarrier', 'set-teleport'
-        ];
+        var _quickCpConfigMap = {
+            'set-pot': 'setPot',
+            'set-hp-pot': 'setHpPot',
+            'set-auto-buy-pot': 'setAutoBuyPot',
+            'set-auto-buy-arrow': 'setAutoBuyArrow',
+            'set-haste': 'setHaste',
+            'set-brave': 'setBrave',
+            'set-blue': 'setBlue',
+            'set-cautious': 'setCautious',
+            'set-elfcookie': 'setElfcookie',
+            'set-poly': 'setPoly',
+            'set-magicbarrier': 'setMagicbarrier',
+            'set-teleport': 'setTeleport'
+        };
         document.addEventListener('change', function (ev) {
             var t = ev && ev.target;
-            if (!t || !t.id || _quickCpIds.indexOf(t.id) < 0) return;
+            if (!t || !t.id || !Object.prototype.hasOwnProperty.call(_quickCpConfigMap, t.id)) return;
+            if (typeof _uiConfigReady !== 'undefined' && !_uiConfigReady) return;
+            try {
+                if (typeof player !== 'undefined' && player && player.cls) {
+                    if (!player.config || typeof player.config !== 'object') player.config = {};
+                    var cfgKey = _quickCpConfigMap[t.id];
+                    player.config[cfgKey] = (t.type === 'checkbox') ? !!t.checked : t.value;
+                }
+            } catch (e) {}
             try { offlineTouchHeartbeat(true); } catch (e) {}
         }, true);
     }

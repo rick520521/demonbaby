@@ -10,7 +10,7 @@
 (function () {
   if (typeof window === 'undefined' || window.PwaManager) return;
 
-  const PWA_VERSION = 'v4.59e-dismantle-wiki';
+  const PWA_VERSION = 'v4.64.3';
   const WAKELOCK_KEY = 'myth_pwa_wakelock';
   const RELOAD_GUARD_KEY = 'myth_pwa_sw_reloaded_at';
   const BOOT_AT = Date.now();
@@ -20,6 +20,9 @@
   let _waitingWorker = null;
   let _updateReady = false;
   let _applyingUpdate = false;
+  let _acceptedUpdate = false;
+  let _controllerReloaded = false;
+  let _reloadReason = null; // 'boot' | 'manual' | 'force'
   let _notifiedUpdateInGame = false;
   let _lastUpdateCheckAt = 0;
 
@@ -192,24 +195,201 @@
     }
   }
 
-  // ---------- 4. Service Worker 註冊與靜默安全更新 ----------
-  function _applyWaitingUpdate(reason) {
-    if (!_waitingWorker || _applyingUpdate || !_safeCanAutoReload()) return false;
-    _applyingUpdate = true;
-    _markAutoReload();
+  // ---------- 4. 統一安全存檔沖刷（flushSave）與 Service Worker 安全更新 ----------
+  function _isSlotStolen() {
     try {
-      if (_isInActiveGame() && typeof saveGame === 'function') saveGame();
-    } catch (e) {}
-    if (reason === 'town' && typeof logSys === 'function') {
-      try { logSys('<span class="text-sky-300 font-bold">✨ 偵測到新版本，已安全存檔並自動切換至最新版…</span>'); } catch (e) {}
-    }
+      return typeof window.ownsSlot === 'function' && typeof currentSlot !== 'undefined' && currentSlot && !window.ownsSlot(currentSlot);
+    } catch (e) { return false; }
+  }
+
+  function _saveNowSync() {
+    if (_isSlotStolen()) return 'stale_skip';
+    if (typeof _itemTransaction !== 'undefined' && _itemTransaction) return 'busy';
+    if (!_isInActiveGame()) return 'ok';
+    // 死亡期間 saveGame 刻意略過寫入（保留最後存活存檔），不視為存檔失敗
+    if (typeof player !== 'undefined' && player && player.dead) return 'ok';
     try {
-      _waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+      if (typeof _petRosterDirty !== 'undefined' && _petRosterDirty && typeof petRosterSave === 'function') {
+        if (petRosterSave() === false) return 'fail';
+      }
+      if (typeof saveGame === 'function') {
+        if (saveGame() === false) return 'fail';
+      }
+      return 'ok';
     } catch (e) {
-      _applyingUpdate = false;
+      return 'fail';
+    }
+  }
+
+  async function flushSave() {
+    const syncRes = _saveNowSync();
+    if (syncRes === 'stale_skip') return { ok: true, reason: 'stale_skip' };
+    if (syncRes === 'busy') return { ok: false, reason: 'in_transaction' };
+    if (syncRes === 'fail') return { ok: false, reason: 'save_error' };
+    if (!_isInActiveGame() || (typeof player !== 'undefined' && player && player.dead)) {
+      return { ok: true, reason: 'not_in_game' };
+    }
+
+    // 等待 IndexedDB 影子存檔完成寫入（最多 800ms，絕不卡死重載流程）
+    try {
+      if (window.SaveShadow && typeof window.SaveShadow.recordSlot === 'function' && typeof currentSlot !== 'undefined' && currentSlot && typeof player !== 'undefined' && player) {
+        await Promise.race([
+          Promise.resolve(window.SaveShadow.recordSlot(currentSlot, {
+            name: player.name,
+            cls: player.cls,
+            lv: player.lv,
+            gold: player.gold
+          })).catch(() => {}),
+          new Promise((r) => setTimeout(r, 800))
+        ]);
+      }
+    } catch (e) {}
+    return { ok: true };
+  }
+
+  function _getLiveWaitingWorker() {
+    if (_reg && _reg.waiting && _reg.waiting.state === 'installed') {
+      _waitingWorker = _reg.waiting;
+      return _waitingWorker;
+    }
+    if (_waitingWorker && _waitingWorker.state === 'installed') {
+      return _waitingWorker;
+    }
+    _waitingWorker = null;
+    if (_updateReady) {
+      _updateReady = false;
+      refreshUI();
+    }
+    return null;
+  }
+
+  function _buildCacheBustUrl() {
+    try {
+      const u = new URL(location.href);
+      u.searchParams.set('_upd', String(Date.now()));
+      return u.href;
+    } catch (e) {
+      const base = (location.href || './index.html').split('#')[0].split('?')[0];
+      return base + '?_upd=' + Date.now();
+    }
+  }
+
+  function _abortReload() {
+    _acceptedUpdate = false;
+    _applyingUpdate = false;
+    _reloadReason = null;
+  }
+
+  function _commitReload(busyTries) {
+    if (_controllerReloaded || !_acceptedUpdate) return;
+    // boot 靜默更新在 await 期間若玩家已進遊戲，立即放棄重載，絕不打斷遊玩
+    if (_reloadReason === 'boot' && _isInActiveGame()) {
+      _abortReload();
+      return;
+    }
+    const r = _saveNowSync();
+    if (r === 'busy') {
+      const n = (busyTries || 0) + 1;
+      if (n <= 15) {
+        setTimeout(() => _commitReload(n), 300);
+        return;
+      }
+      _abortReload();
+      if (_reloadReason !== 'boot' && typeof alert === 'function') {
+        alert('目前交易或分解尚未結束，已取消重載。請稍後再手動套用更新。');
+      }
+      return;
+    }
+    if (r === 'fail') {
+      const reason = _reloadReason;
+      _abortReload();
+      if (reason !== 'boot' && typeof alert === 'function') {
+        alert('重載前最終存檔失敗，已取消更新。請先手動存檔或匯出備份！');
+      }
+      return;
+    }
+    _controllerReloaded = true;
+    // 🔧 v4.61.23 使用帶 _upd 時間戳的 location.replace 穿透 GitHub Pages 10 分鐘 HTTP 快取與瀏覽器 disk cache
+    try {
+      location.replace(_buildCacheBustUrl());
+    } catch (e) {
+      location.reload();
+    }
+  }
+
+  function _waitActivatedFallback(worker, tries) {
+    if (_controllerReloaded || !_acceptedUpdate) return;
+    const isManual = (_reloadReason === 'manual' || _reloadReason === 'force');
+    if (!worker) {
+      if (isManual) _commitReload(0);
+      else _abortReload();
+      return;
+    }
+    if (worker.state === 'activated') {
+      _commitReload(0);
+      return;
+    }
+    // 🔧 v4.61.23 手動更新若 worker 已變 redundant 或逾時（最多等 5 秒），改為強制帶參數重整，絕不靜默無反應
+    if (worker.state === 'redundant' || (tries || 0) >= (isManual ? 5 : 15)) {
+      if (isManual) _commitReload(0);
+      else _abortReload();
+      return;
+    }
+    setTimeout(() => _waitActivatedFallback(worker, (tries || 0) + 1), 1000);
+  }
+
+  async function _applyWaitingUpdate(reason) {
+    const worker = _getLiveWaitingWorker();
+    if (!worker || _applyingUpdate) return false;
+    if (reason === 'boot' && !_safeCanAutoReload()) return false;
+    _applyingUpdate = true;
+    _reloadReason = reason;
+
+    const saved = await flushSave();
+    if (!saved.ok) {
+      _abortReload();
+      if (reason !== 'boot') {
+        const msg = saved.reason === 'in_transaction'
+          ? '目前正在進行交易或分解結算，請稍候完成後再套用更新。'
+          : '更新前自動存檔失敗，已取消重載。請先手動存檔或匯出備份！';
+        if (typeof alert === 'function') alert(msg);
+      }
       return false;
     }
+    if (reason === 'boot' && _isInActiveGame()) {
+      _abortReload();
+      return false;
+    }
+
+    _waitingWorker = worker;
+    _acceptedUpdate = true;
+    _markAutoReload();
+    if (reason === 'manual' && typeof logSys === 'function') {
+      try { logSys('<span class="text-sky-300 font-bold">✨ 已完成安全存檔，正在切換至最新版本…</span>'); } catch (e) {}
+    }
+    try {
+      worker.postMessage({ type: 'SKIP_WAITING' });
+    } catch (e) {
+      if (reason === 'manual' || reason === 'force') {
+        _commitReload(0);
+        return true;
+      }
+      _abortReload();
+      return false;
+    }
+    // 僅在 worker 確實進入 activated 狀態時才 fallback 重載；手動更新最多 5 秒兜底強制重載
+    setTimeout(() => _waitActivatedFallback(worker, 0), 1500);
     return true;
+  }
+
+  async function applyPendingUpdate(skipConfirm) {
+    const worker = _getLiveWaitingWorker();
+    if (!worker) return false;
+    if (!skipConfirm && typeof confirm === 'function') {
+      const ok = confirm('偵測到新版本已就緒！\n將先自動安全存檔再重新載入最新版（絕不刪除存檔、免重抓既有圖檔），是否立即更新？');
+      if (!ok) return false;
+    }
+    return _applyWaitingUpdate('manual');
   }
 
   function _handleWaitingWorker(worker) {
@@ -218,7 +398,7 @@
     _updateReady = true;
     refreshUI();
 
-    // 2.B：若尚未進入遊戲（登入頁）或剛開 Wiki，直接靜默安全切換至新版；戰鬥中絕不打斷
+    // 若尚未進入遊戲（登入頁）或剛開 Wiki，直接靜默安全切換至新版；遊戲／戰鬥中絕不自動重整打斷
     if (!_isInActiveGame()) {
       _applyWaitingUpdate('boot');
     }
@@ -232,7 +412,7 @@
     if (!_isInTown()) return false;
     if (!_notifiedUpdateInGame && typeof logSys === 'function') {
       _notifiedUpdateInGame = true;
-      try { logSys('<span class="text-sky-300 font-bold">✨ 偵測到新版本已就緒：</span>不會自動重整中斷掛機，您可隨時重新整理或於「設定」手動套用最新版。'); } catch (e) {}
+      try { logSys('<span class="text-sky-300 font-bold">✨ 偵測到新版本已就緒：</span>不會自動重整中斷掛機，您可隨時於「更多 → 有新版・點此更新」安全套用最新版。'); } catch (e) {}
     }
     return false;
   }
@@ -257,15 +437,37 @@
     return false;
   }
 
-  async function forceCheckAndResetCache() {
-    const ok = typeof confirm === 'function'
-      ? confirm('確定要清除程式快取並重新載入最新版嗎？\n（只會清除程式與圖示快取，絕對不會刪除您的角色存檔）')
-      : true;
-    if (!ok) return;
+  async function forceCheckAndResetCache(skipConfirm) {
+    if (_applyingUpdate) return false;
+    // 若新版 Service Worker 已就緒，優先走輕量安全切換（不清空 10,000 筆圖檔快取）
+    const existingWaiting = _getLiveWaitingWorker();
+    if (existingWaiting) {
+      return applyPendingUpdate(!!skipConfirm);
+    }
 
-    try {
-      if (_isInActiveGame() && typeof saveGame === 'function') saveGame();
-    } catch (e) {}
+    const ok = skipConfirm
+      ? true
+      : (typeof confirm === 'function'
+        ? confirm('確定要清除程式快取並重新載入最新版嗎？\n（僅清除程式與殼層快取，保留已快取的圖檔／圖示與您的角色存檔）')
+        : true);
+    if (!ok) return false;
+
+    _applyingUpdate = true;
+    _reloadReason = 'force';
+
+    const saved = await flushSave();
+    if (!saved.ok) {
+      _abortReload();
+      const msg = saved.reason === 'in_transaction'
+        ? '目前正在進行交易或分解結算，請稍候完成後再重整。'
+        : '清快取前自動存檔失敗，已取消操作。請先手動存檔或匯出備份！';
+      if (typeof alert === 'function') alert(msg);
+      return false;
+    }
+
+    if (typeof logSys === 'function') {
+      try { logSys('<span class="text-sky-300 font-bold">🔄 已完成安全存檔，正在清除舊程式快取並重新載入最新版（保留圖檔與圖示快取）…</span>'); } catch (e) {}
+    }
 
     try {
       if (_reg && _reg.active) {
@@ -273,26 +475,54 @@
           const ch = new MessageChannel();
           const t = setTimeout(resolve, 1500);
           ch.port1.onmessage = () => { clearTimeout(t); resolve(); };
-          try { _reg.active.postMessage({ type: 'CLEAR_CACHES' }, [ch.port2]); }
+          try { _reg.active.postMessage({ type: 'CLEAR_CODE_CACHES' }, [ch.port2]); }
           catch (e) { clearTimeout(t); resolve(); }
         });
       }
       if (typeof caches !== 'undefined' && caches.keys) {
         const keys = await caches.keys();
-        await Promise.all(keys.filter((k) => k.startsWith('myth-lineage-')).map((k) => caches.delete(k)));
+        await Promise.all(
+          keys
+            .filter((k) => k.startsWith('myth-lineage-shell-') || k.startsWith('myth-lineage-code-'))
+            .map((k) => caches.delete(k))
+        );
       }
       if (_reg) {
         await _reg.update().catch(() => {});
-        if (_reg.waiting) {
-          _waitingWorker = _reg.waiting;
-          _markAutoReload();
-          _reg.waiting.postMessage({ type: 'SKIP_WAITING' });
-          setTimeout(() => location.reload(), 600);
-          return;
+        // 🔧 v4.61.23 若新 SW 剛開始安裝（installing），最多等 4 秒待其進入 installed；否則解除舊 SW 讓下一頁乾淨抓新版
+        if (!_reg.waiting && _reg.installing) {
+          await new Promise((resolve) => {
+            const nw = _reg.installing;
+            if (!nw) { resolve(); return; }
+            const t = setTimeout(resolve, 4000);
+            const onState = () => {
+              if (nw.state === 'installed' || nw.state === 'activated' || nw.state === 'redundant') {
+                clearTimeout(t);
+                nw.removeEventListener('statechange', onState);
+                resolve();
+              }
+            };
+            nw.addEventListener('statechange', onState);
+          });
         }
+        const w = _getLiveWaitingWorker();
+        if (w) {
+          _waitingWorker = w;
+          _acceptedUpdate = true;
+          _markAutoReload();
+          try {
+            w.postMessage({ type: 'SKIP_WAITING' });
+            setTimeout(() => _waitActivatedFallback(w, 0), 1500);
+            return true;
+          } catch (e) {}
+        }
+        // 舊 SW 若無法直接切換，先 unregister 避免重載時又被舊 SW 攔截吐舊殼層
+        try { await _reg.unregister(); _reg = null; } catch (e) {}
       }
     } catch (e) {}
-    location.reload();
+    _acceptedUpdate = true;
+    _commitReload(0);
+    return true;
   }
 
   async function initServiceWorker() {
@@ -305,16 +535,13 @@
     const swUrl = new URL(IS_WIKI ? '../sw.js' : './sw.js', location.href).href;
     const scopeUrl = new URL(IS_WIKI ? '../' : './', location.href).href;
 
-    let controllerReloaded = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (controllerReloaded) return;
-      if (!_applyingUpdate) return;
-      controllerReloaded = true;
-      location.reload();
+      if (_controllerReloaded || !_acceptedUpdate) return;
+      _commitReload(0);
     });
 
     try {
-      const reg = await navigator.serviceWorker.register(swUrl, { scope: scopeUrl });
+      const reg = await navigator.serviceWorker.register(swUrl, { scope: scopeUrl, updateViaCache: 'none' });
       _reg = reg;
 
       if (reg.waiting && navigator.serviceWorker.controller) {
@@ -379,7 +606,7 @@
       //   看到「SW 未接管」時，關掉重開一次（或點「檢查更新/清快取」再重開）就會重試安裝。
       const swControlled = ('serviceWorker' in navigator) && !!navigator.serviceWorker.controller;
       const swTxt = _updateReady
-        ? '｜✨ 新版本已就緒（下次進安全區自動更新）'
+        ? '｜✨ 新版本已就緒（點上方「有新版・點此更新」安全套用）'
         : (_reg ? (swControlled ? '｜📶 離線快取就緒・SW 控制中' : '｜⚠️ SW 未接管・圖片不會進快取') : '');
       stEl.textContent = st.label + swTxt;
     }
@@ -416,13 +643,15 @@
     isWakeLockSupported: () => _wakeSupported,
     isWakeLockEnabled: isWakeLockUserEnabled,
     isWakeLockActive: () => !!_wakeSentinel,
-    isUpdateReady: () => _updateReady,
+    isUpdateReady: () => !!_getLiveWaitingWorker(),
     toggleWakeLock,
     setAfkDimActive,
     syncWakeLock,
     getStorageStatus,
     triggerInstall,
     onReturnToTown,
+    flushSave,
+    applyPendingUpdate,
     checkForUpdate,
     forceCheckAndResetCache,
     refreshUI

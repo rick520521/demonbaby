@@ -17,14 +17,17 @@ const WH_NO_STORE = ['item_dk_insignia','item_mastery_proof',   // 🚫 v3.2.17 
     'item_ant_fruit','item_ant_branch','item_ant_bark','item_elmore_heart','item_time_orb','item_wyvern_blood',
     'new_item_207','new_item_226','new_item_225','item_cyclops_blood','new_item_219','new_item_234',
     'item_demon_search','item_demon_spy','item_yeti_heart','item_soulfire_ash',
-    'new_item_197','new_item_211','item_lost_soul','mat_flame_sword','mat_flame_eye','mat_flame_claw','mat_flame_heart'];   // 🚫 禁止存入倉庫（現行陣列內容）：死亡騎士之印記、精通之證、傲慢之塔傳送符(11~91F)、各村莊搜索狀/信件等劇情道具、沙哈之箭、🔥50級試煉任務道具＋全部試煉道具。
+    'new_item_197','new_item_211','item_lost_soul','mat_flame_sword','mat_flame_eye','mat_flame_claw',
+    'item_fencer_emblem','item_fencer_crest','item_fencer_oath'];   // 🚫 禁止存入倉庫（現行陣列內容）：死亡騎士之印記、精通之證、傲慢之塔傳送符(11~91F)、各村莊搜索狀/信件等劇情道具、沙哈之箭、🔥50級試煉任務道具＋全部試煉道具（含劍士 3 件）。（炎魔之心 mat_flame_heart 兼作終局製作／強化材料，開放存倉）
     //    （🗑️ 已不在此列：四種項圈＝v3.2.17 隨項圈系統移除、🎴卡片/裝備收集冊＝v3.5.87 移除 DB 定義、潘朵拉抽獎卷＝v3.5.49 隨舊抽獎機移除）
 // 倉庫分類過濾（武器 / 防具 / 道具）：存入、取出共用同一個下拉清單
 let _whFilter = 'weapon';
 let _whQtyInput = '';   // 🔧 倉庫存取「數量」共用輸入（取代 prompt()；空字串或 0 ＝整疊全部）。以模組變數保存→面板每次重繪後數值不流失
+let _whGoldInput = '1000';   // 💰 倉庫金幣存取輸入暫存：面板重繪時保留使用者已輸入金額，不被重置回 1000
 let _whSearchInput = '';   // 🔎 倉庫搜尋暫態：2 字以上啟用跨分類模糊篩選，不寫入存檔
 function _whQtyVal(){ let v = parseInt(_whQtyInput, 10); return (v > 0) ? v : 0; }   // 0 ＝全部
 function whSetQty(v){ _whQtyInput = (v == null) ? '' : String(v); }   // 由輸入框 oninput 呼叫（用具名函式而非 inline 指派 lexical let，與 whSetFilter 同模式·穩定）
+function whSetGoldAmt(v){ _whGoldInput = (v == null) ? '' : String(v).replace(/[^\d]/g, ''); }
 function _whEscAttr(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
 function _whStripHtml(s){ return String(s || '').replace(/<[^>]*>/g, ''); }
 function _whSearchNorm(s){ return String(s || '').toLowerCase().replace(/[\s\u3000\-\_\/\\'"`~!@#$%^&*()[\]{}|:;,.，。！？、＋+=＝<>《》「」『』【】（）]/g, ''); }
@@ -78,11 +81,30 @@ function whClearSearch(){ _whComposing = false; _whSearchDirty = false; whSetSea
 //    又因面板每次重繪都會換掉輸入框元素，直接掛在元素上會隨重繪失效 → 改在 document 委派一次（composition 事件會冒泡），永久有效。
 document.addEventListener('compositionstart', e => { if (e.target && e.target.id === 'wh-search-input') whSearchCompStart(); });
 document.addEventListener('compositionend', e => { if (e.target && e.target.id === 'wh-search-input') whSearchCompEnd(e.target.value, e.target.selectionStart); });
+function whIsMaterial(id){
+    let d = DB.items[id];
+    if(!d) return false;
+    if(d.type === 'wpn' || d.type === 'arm' || d.type === 'acc') return false;
+    if(d.type === 'relicstone' || d.relicStone || d.eff === 'card' || d.type === 'skillbk') return false;
+    if(d.type === 'scroll' || /^scroll_/.test(id)) return false;
+    if(d.type === 'quest' || /^quest_/.test(id)) return false;
+    if(!_whCraftMatIds) _whBuildCraftMatIds();
+    return !!(_whCraftMatIds[id] || /^mat_/.test(id) || d.type === 'etc' || d.type === 'mat' || d.type === 'gem' || id === 'item_relic_shard');
+}
+function whMaterialSubCat(id){
+    let d = DB.items[id];
+    if(!d) return 'etc';
+    if(d.type === 'gem' || /寶石|鑽石|紅寶石|藍寶石|綠寶石/.test(d.n || '')) return 'gem';
+    if(!_whCraftMatIds) _whBuildCraftMatIds();
+    if(_whCraftMatIds[id] || /^mat_/.test(id) || d.type === 'mat' || id === 'item_relic_shard') return 'craft';
+    return 'etc';
+}
 function whCategory(id){
     let d = DB.items[id];
     if(!d) return 'item';
     if(d.type === 'wpn') return 'weapon';                       // 武器
     if(d.type === 'arm' || d.type === 'acc') return 'armor';    // 防具（含飾品）
+    if(whIsMaterial(id)) return 'material';                     // 材料（製作原料／寶石／etc）
     return 'item';                                              // 其餘皆道具
 }
 function whSetFilter(v){ _whFilter = v; _whSubFilter = ''; _whRelicTier = 'all'; _whRelicSlot = 'all'; renderWarehouseNPC(document.getElementById('interaction-content')); }   // 切主分類→重置子分類與遺物石篩選
@@ -144,11 +166,14 @@ function whItemSubCat(id){
     if(_whCraftMatIds[id] || /^mat_/.test(id) || d.type === 'etc' || id === 'item_relic_shard') return 'craft';   // type:'etc' 幾乎全為製作材料(聖地遺物/黑血痕/黑魔法粉/遺物碎片等)
     return 'other';
 }
-// 子分類下拉選項（依主分類動態給）：武器/防具用圖鑑類型；道具用自訂七類（含遺物石）
+// 子分類下拉選項（依主分類動態給）：武器/防具用圖鑑類型；道具分六類；材料分製作原料/寶石/其他材料
 function whSubCatOptions(){
     if(_whFilter === 'item') return [
         { key:'relicstone', name:'遺物石' }, { key:'card', name:'卡片' }, { key:'skill', name:'技能' },
-        { key:'craft', name:'製作' }, { key:'quest', name:'任務' }, { key:'scroll', name:'卷軸' }, { key:'other', name:'其他' }
+        { key:'quest', name:'任務' }, { key:'scroll', name:'卷軸' }, { key:'other', name:'其他' }
+    ];
+    if(_whFilter === 'material') return [
+        { key:'craft', name:'製作原料' }, { key:'gem', name:'寶石' }, { key:'etc', name:'其他材料' }
     ];
     let grp = (_whFilter === 'weapon') ? ['武器'] : ['防具','飾品'];   // 防具主分類涵蓋圖鑑的「防具」+「飾品」部位
     let options = (typeof EQUIP_CATEGORIES !== 'undefined' ? EQUIP_CATEGORIES : []).filter(c => grp.indexOf(c.group) >= 0).map(c => ({ key:c.key, name:c.name }));
@@ -159,6 +184,9 @@ function whSubCatOptions(){
 function whMatchFilter(id){
     if(whCategory(id) !== _whFilter) return false;
     if(!_whSubFilter) return true;
+    if(_whFilter === 'material') {
+        return whMaterialSubCat(id) === _whSubFilter;
+    }
     if(_whFilter === 'item') {
         if (whItemSubCat(id) !== _whSubFilter) return false;
         if (_whSubFilter === 'relicstone' && (_whRelicTier !== 'all' || _whRelicSlot !== 'all')) {
@@ -236,6 +264,10 @@ function loadWarehouse(){
     }
 }
 function saveWarehouse(w){
+    if (typeof ownsSlot === 'function' && typeof currentSlot !== 'undefined' && currentSlot && !ownsSlot(currentSlot)) {
+        if (typeof _handleSlotStolen === 'function') _handleSlotStolen();
+        return false;
+    }
     let key = whKey();
     // 潘朵拉失敗回滾使用獨立深複本，並在回寫前重讀倉庫；此時沿用剛讀出的快照。
     let snapshot = (w && _whSnapshots.get(w)) || _whLastSnapshot;
@@ -600,8 +632,9 @@ function whWithdraw(uidv, qty){
 function whGold(dir){
     // 🏦 縱深守衛：倉庫只能在安全區使用（浮動視窗曾可被帶進狩獵區；closeNpcInteraction 已補關閉，這裡再擋一層）
     if (typeof mapState === 'undefined' || !mapState.current || !String(mapState.current).startsWith('town_')) { if (typeof logSys === 'function') logSys('<span class="text-red-400">離開安全區後無法使用倉庫。</span>'); return; }
-    let amt = parseInt(document.getElementById('wh-gold-amt').value) || 0;
-    if(amt <= 0) return;
+    let raw = String(_whGoldInput == null ? '' : _whGoldInput).replace(/[\s,]/g, '').trim();
+    let amt = /^\d+$/.test(raw) ? Number(raw) : 0;
+    if(!Number.isSafeInteger(amt) || amt <= 0){ if (typeof logSys === 'function') logSys('<span class="text-amber-300">請輸入正整數金幣金額。</span>'); return; }
     let w = loadWarehouse();
     let _txn = whTxnSnapshot();
     if(dir === 'in'){ amt = Math.min(amt, player.gold); player.gold -= amt; w.gold = (w.gold||0) + amt; }
@@ -838,7 +871,7 @@ function renderWarehouseNPC(div){
                     <button type="button" class="mob-wh-gold-toggle" onclick="whMobToggleGold()">💰 金幣存取 ${_whMobGoldOpen ? '▴' : '▾'}</button>
                 </div>
                 <div class="mob-wh-gold-drawer${_whMobGoldOpen ? '' : ' hidden'}">
-                    <input id="wh-gold-amt" type="number" min="1" value="1000" class="flex-1 min-w-0 bg-slate-900 border border-slate-600 text-center text-white rounded h-8 text-sm">
+                    <input id="wh-gold-amt" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="輸入金幣金額" value="${_whEscAttr(_whGoldInput)}" onfocus="try{this.select();}catch(e){}" oninput="var c=this.value.replace(/[^\\d]/g,'');if(c!==this.value)this.value=c;whSetGoldAmt(c)" class="flex-1 min-w-0 bg-slate-900 border border-slate-600 text-center text-white rounded h-8 text-sm">
                     <button type="button" onclick="whGold('in')" class="btn px-3 text-xs font-bold h-8 bg-cyan-800 border-cyan-500 text-cyan-50">存入 ▶</button>
                     <button type="button" onclick="whGold('out')" class="btn px-3 text-xs font-bold h-8 bg-amber-800 border-amber-500 text-amber-50">◀ 取出</button>
                 </div>
@@ -849,9 +882,10 @@ function renderWarehouseNPC(div){
             </div>
             <div class="mob-wh-controls">
                 <div class="mob-wh-row">
-                    <button type="button" class="mob-wh-catbtn${_whFilter==='weapon'?' active':''}" onclick="whSetFilter('weapon')">⚔️ 武器</button>
-                    <button type="button" class="mob-wh-catbtn${_whFilter==='armor'?' active':''}" onclick="whSetFilter('armor')">🛡️ 防具</button>
-                    <button type="button" class="mob-wh-catbtn${_whFilter==='item'?' active':''}" onclick="whSetFilter('item')">🧪 道具</button>
+                    <button type="button" class="mob-wh-catbtn${_whFilter==='weapon'?' active':''}" onclick="whSetFilter('weapon')">⚔️武器</button>
+                    <button type="button" class="mob-wh-catbtn${_whFilter==='armor'?' active':''}" onclick="whSetFilter('armor')">🛡️防具</button>
+                    <button type="button" class="mob-wh-catbtn${_whFilter==='item'?' active':''}" onclick="whSetFilter('item')">🧪道具</button>
+                    <button type="button" class="mob-wh-catbtn${_whFilter==='material'?' active':''}" onclick="whSetFilter('material')">🧱材料</button>
                     <select onchange="whSetSubFilter(this.value)" class="mob-wh-subsel" aria-label="細分類">
                         <option value="">全分類</option>
                         ${subOptsHtml}
@@ -861,7 +895,7 @@ function renderWarehouseNPC(div){
                 <div class="mob-wh-row">
                     <input id="wh-search-input" type="search" placeholder="🔍 搜尋(2字+)" value="${_whEscAttr(_whSearchInput)}" oninput="whSetSearch(this.value, this.selectionStart, event)" class="mob-wh-search">
                     ${_whSearchInput ? '<button type="button" onclick="whClearSearch()" class="mob-wh-actbtn bg-slate-700 border border-slate-500 text-slate-200">清</button>' : ''}
-                    <input id="wh-qty-amt" type="number" min="1" placeholder="全數" value="${_whQtyInput}" oninput="whSetQty(this.value)" class="mob-wh-qty" title="存取數量（留空＝全部）">
+                    <input id="wh-qty-amt" type="number" inputmode="numeric" min="1" placeholder="全數" value="${_whEscAttr(_whQtyInput)}" oninput="whSetQty(this.value)" class="mob-wh-qty" title="存取數量（留空＝全部）">
                     <button type="button" onclick="whToggleBatchMode()" id="btn-wh-batch-toggle" class="mob-wh-actbtn ${_whBatchMode ? 'bg-emerald-800 border border-emerald-400 text-emerald-100' : 'bg-slate-800 border border-slate-500 text-slate-200'}">${_whBatchMode ? '☑批次中' : '☐批次'}</button>
                     <button type="button" onclick="whOneClickDeposit()" class="mob-wh-actbtn bg-cyan-900 border border-cyan-500 text-cyan-100">📥一鍵存</button>
                     <button type="button" onclick="sortWarehouse()" class="mob-wh-actbtn bg-blue-900 border border-blue-500 text-blue-100">↕整理</button>
@@ -886,7 +920,7 @@ function renderWarehouseNPC(div){
         <div class="text-slate-300 text-sm leading-relaxed">將物品或金幣存入倉庫，<b class="text-amber-300">所有存檔角色共用</b>。點背包物品＝存入；點倉庫物品＝取出（依下方<b class="text-amber-300">數量</b>欄取出／存入；留空＝整疊全部）。已裝備或鎖定中的物品無法存入（需先解鎖）。</div>
         <div class="flex items-center gap-2 bg-slate-800/60 border border-slate-600 rounded p-3 text-sm flex-wrap">
             <span>金幣　背包：<span class="text-yellow-400 font-bold">${player.gold}</span>　倉庫：<span class="text-yellow-400 font-bold">${w.gold||0}</span></span>
-            <input id="wh-gold-amt" type="number" min="1" value="1000" class="w-24 bg-slate-900 border border-slate-600 text-center text-white rounded h-8 ms-auto">
+            <input id="wh-gold-amt" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="金額" value="${_whEscAttr(_whGoldInput)}" onfocus="try{this.select();}catch(e){}" oninput="var c=this.value.replace(/[^\\d]/g,'');if(c!==this.value)this.value=c;whSetGoldAmt(c)" class="w-28 bg-slate-900 border border-slate-600 text-center text-white rounded h-8 ms-auto">
             <button onclick="whGold('in')" class="btn px-4 text-sm font-bold h-8 inline-flex items-center justify-center" style="background: linear-gradient(135deg, #0c4a5e 0%, #0e7490 28%, #0a3d4d 52%, #11657e 76%, #093440 100%); color: #a5f3fc; border-color: #0891b2;">存入 ▶</button>
             <button onclick="whGold('out')" class="btn px-4 text-sm font-bold h-8 inline-flex items-center justify-center" style="background: linear-gradient(135deg, #6b2a10 0%, #b3490e 28%, #5a230e 52%, #9a3e0c 76%, #4a1d0c 100%); color: #fed7aa; border-color: #c2410c;">◀ 取出</button>
         </div>
@@ -896,8 +930,9 @@ function renderWarehouseNPC(div){
                 <option value="weapon" ${_whFilter==='weapon'?'selected':''}>武器</option>
                 <option value="armor" ${_whFilter==='armor'?'selected':''}>防具</option>
                 <option value="item" ${_whFilter==='item'?'selected':''}>道具</option>
+                <option value="material" ${_whFilter==='material'?'selected':''}>材料</option>
             </select>
-            <select onchange="whSetSubFilter(this.value)" class="bg-slate-900 border border-slate-600 text-white rounded py-1 px-2 text-sm" title="細分類：武器/防具依圖鑑類型，道具分卡片/技能/製作/任務/卷軸/其他">
+            <select onchange="whSetSubFilter(this.value)" class="bg-slate-900 border border-slate-600 text-white rounded py-1 px-2 text-sm" title="細分類：武器/防具依圖鑑類型，道具分遺物石/卡片/技能/任務/卷軸/其他，材料分製作原料/寶石/其他材料">
                 <option value="">全部</option>
                 ${whSubCatOptions().map(o => `<option value="${o.key}" ${_whSubFilter===o.key?'selected':''}>${o.name}</option>`).join('')}
             </select>
@@ -906,7 +941,7 @@ function renderWarehouseNPC(div){
             <input id="wh-search-input" type="search" placeholder="輸入 2 字以上" value="${_whEscAttr(_whSearchInput)}" oninput="whSetSearch(this.value, this.selectionStart, event)" title="輸入 2 字以上時，跨分類模糊搜尋背包與倉庫物品（支援注音等中文輸入法）" class="w-44 bg-slate-900 border border-slate-600 text-white rounded h-8 px-2">
             ${_whSearchInput ? '<button onclick="whClearSearch()" class="btn px-3 text-xs font-bold h-8 inline-flex items-center justify-center" title="清除搜尋">清除</button>' : ''}
             <span class="text-slate-300 font-bold ms-2">數量：</span>
-            <input id="wh-qty-amt" type="number" min="1" placeholder="全部" value="${_whQtyInput}" oninput="whSetQty(this.value)" title="存入／取出的數量；留空或 0 ＝整疊全部（不再使用跳出式輸入框）" class="w-20 bg-slate-900 border border-slate-600 text-center text-white rounded h-8">
+            <input id="wh-qty-amt" type="number" inputmode="numeric" min="1" placeholder="全部" value="${_whEscAttr(_whQtyInput)}" oninput="whSetQty(this.value)" title="存入／取出的數量；留空或 0 ＝整疊全部（不再使用跳出式輸入框）" class="w-20 bg-slate-900 border border-slate-600 text-center text-white rounded h-8">
             <button onclick="whToggleBatchMode()" id="btn-wh-batch-toggle" class="btn px-3 text-sm font-bold h-8 inline-flex items-center justify-center ms-auto whitespace-nowrap shrink-0 ${_whBatchMode ? 'bg-emerald-800 border-emerald-400 text-emerald-100' : 'bg-slate-800 border-slate-500 text-slate-200'}" title="切換批次勾選模式：可一次勾選多項存入或取出">${_whBatchMode ? '☑ 批次模式：開' : '☐ 批次模式'}</button>
             <button onclick="whOneClickDeposit()" class="btn px-4 text-sm font-bold h-8 inline-flex items-center justify-center whitespace-nowrap shrink-0" style="background: linear-gradient(135deg, #0c4a5e 0%, #0e7490 28%, #0a3d4d 52%, #11657e 76%, #093440 100%); color: #a5f3fc; border-color: #0891b2; white-space: nowrap;" title="把背包中與倉庫現有物品（詞綴+名字+強化值完全相同）的物品自動存入；鎖定物品不動">一鍵存入</button>
             <button onclick="sortWarehouse()" class="btn px-4 text-sm font-bold h-8 inline-flex items-center justify-center whitespace-nowrap shrink-0" style="background: linear-gradient(135deg, #1e3a5f 0%, #2563eb 28%, #16294a 52%, #1d4ed8 76%, #101f38 100%); color: #bfdbfe; border-color: #3b82f6; white-space: nowrap;" title="依背包一鍵排列的相同規則整理倉庫物品">一鍵排列</button>
@@ -1294,33 +1329,33 @@ function doLachesisSplit(slotKey) {
 //   狀態：player.trialQ[key] = 0/undefined 未接取、1 進行中、2 已完成（完成後無法再接取、道具不再掉落）。
 //   掉落閘＝js/01 trialDropBlocked → trialItemActive；100% 掉落＝js/05 掉落迴圈 trialForced100。
 const TRIAL_Q = {
-    knight15:   { cls:'knight',   lv:15, npc:'瑞奇',         reqs:[['new_item_196',1],['new_item_198',1],['new_item_206',1]], rewards:['arm_53'] },
-    knight30:   { cls:'knight',   lv:30, npc:'甘特',         reqs:[['new_item_144',1],['new_item_208',1]], rewards:['wpn_redknight','shd_redknight'] },
-    knight45:   { cls:'knight',   lv:45, npc:'馬沙',         reqs:[['item_nightvision',1],['item_ancientkey',1]], rewards:['acc_134'] },
-    mage15:     { cls:'mage',     lv:15, npc:'詹姆',         reqs:[['new_item_204',1],['new_item_205',1],['new_item_203',1]], rewards:['arm_115'] },
-    mage30:     { cls:'mage',     lv:30, npc:'塔拉斯',       reqs:[['new_item_214',1],['new_item_212',1]], rewards:['wpn_crystalwand'] },
-    mage45:     { cls:'mage',     lv:45, npc:'塔拉斯',       reqs:[['new_item_240',1]], rewards:['wpn_manawand','arm_89'] },
-    elf15:      { cls:'elf',      lv:15, npc:'歐斯',         reqs:[['new_item_199',1],['new_item_200',1],['new_item_201',1],['new_item_202',1]], rewards:['arm_50','arm_51'] },
-    elf30:      { cls:'elf',      lv:30, npc:'迷幻森林之母', reqs:[['new_item_213',1]], rewards:['bk_elf_summon','arm_85'] },
-    elf45:      { cls:'elf',      lv:45, npc:'馬沙',         reqs:[['item_blueflute',1],['item_ancientkey',1]], rewards:['arm_102','bk_elf_summon2'] },   // 🔧 v3.1.23 修：原 acc_guardian/bk_elf_wisdom 從未定義→整個馬沙介面崩潰。還原參考版正確獎勵＝保護者手套(arm_102)＋精靈水晶(召喚強力屬性精靈)(bk_elf_summon2)
-    dark15:     { cls:'dark',     lv:30, npc:'倫得',         reqs:[['item_death_oath',1]], rewards:['arm_shadowglove'] },   // 🔁 v3.1.39 需求等級與 dark30 交換（15→30·NPC倫得/獎勵暗影手套/需求死亡誓約不變）
-    dark30:     { cls:'dark',     lv:15, npc:'康',           reqs:[['item_orc_elder_head',1]], rewards:['arm_shadowmask'] },   // 🔁 v3.1.39 需求等級與 dark15 交換（30→15·NPC康/獎勵暗影面具/需求妖魔長老之首不變）
-    dark45:     { cls:'dark',     lv:45, npc:'布魯迪卡',     reqs:[['item_yeti_head',1]], rewards:['arm_shadowboots'] },
-    illusion15: { cls:'illusion', lv:15, npc:'希蓮恩',       reqs:[['item_ant_fruit',1],['item_ant_branch',1],['item_ant_bark',1]], rewards:['wpn_illu_wand','mem_cube_burn'] },
-    illusion30: { cls:'illusion', lv:30, npc:'希蓮恩',       reqs:[['item_elmore_heart',1]], rewards:['shd_illu_book','mem_cube_shock'] },
-    illusion45: { cls:'illusion', lv:45, npc:'希蓮恩',       reqs:[['item_time_orb',1]], rewards:['clk_illu'] },
-    warrior15:  { cls:'warrior',  lv:15, npc:'多文',         reqs:[['new_item_207',1]], rewards:['wpn_warrior_trial_axe','bk_warrior_dualaxe'] },
-    warrior30:  { cls:'warrior',  lv:30, npc:'多文',         reqs:[['new_item_226',1],['new_item_225',1]], rewards:['clk_warrior_corps','bk_warrior_roar'] },
-    warrior45:  { cls:'warrior',  lv:45, npc:'多文',         reqs:[['item_cyclops_blood',1]], rewards:['hlm_warrior_corps'] },
-    dragon15:   { cls:'dragon',   lv:15, npc:'普洛凱爾',     reqs:[['item_demon_search',3]], rewards:['wpn_dragon_2h','bk_dragon_armor'] },
-    dragon30:   { cls:'dragon',   lv:30, npc:'普洛凱爾',     reqs:[['item_demon_spy',1]], rewards:['armguard_dragonscale','bk_dragon_bloodlust'] },
-    dragon45:   { cls:'dragon',   lv:45, npc:'普洛凱爾',     reqs:[['item_yeti_heart',10]], rewards:['clk_dragon'] },
-    royal15:    { cls:'royal',    lv:15, npc:'甘特',         reqs:[['new_item_197',1]], rewards:['clk_royal_red','bk_royal_precise'] },
-    royal30:    { cls:'royal',    lv:30, npc:'甘特',         reqs:[['new_item_211',1]], rewards:['clk_royal_majesty','bk_royal_callally'] },
-    royal45:    { cls:'royal',    lv:45, npc:'馬沙',         reqs:[['item_lost_soul',1]], rewards:['acc_royal_guard'] },
-    fencer15:   { cls:'fencer',   lv:15, npc:'甘特',         reqs:[['item_fencer_emblem',1]], rewards:['wpn_fencer_trial_rapier','bk_fencer_damascus'], hint:'擊殺「黑騎士」（銀騎士村周邊／說話之島港口）或「骷髏鬥士」（龍之谷／龍之谷地監 1~4 樓）' },
-    fencer30:   { cls:'fencer',   lv:30, npc:'甘特',         reqs:[['item_fencer_crest',1]],  rewards:['clk_fencer_duelist','bk_fencer_pantera'],       hint:'擊殺「地獄犬」（古魯丁地監 4~7 樓／奇岩地監 4 樓／沙漠地監 4 樓）或「夏洛伯」（古魯丁／奇岩周邊／古魯丁地監 2 樓）' },
-    fencer45:   { cls:'fencer',   lv:45, npc:'甘特',         reqs:[['item_fencer_oath',1]],   rewards:['hlm_fencer_lion','bk_fencer_phantom'],          hint:'擊殺「獨眼巨人」（奇岩周邊）或「騎士范德」（傲慢之塔 91~100 樓）' },
+    knight15:   { cls:'knight',   lv:15, npc:'瑞奇',         reqs:[['new_item_196',1],['new_item_198',1],['new_item_206',1]], rewards:['arm_53'], hint:'「古老的交易文件／黑騎士的誓約」→ 黑騎士（銀騎士地區／說話之島港口）；「龍龜甲」→ 龍龜（銀騎士地區／鏡子森林）' },
+    knight30:   { cls:'knight',   lv:30, npc:'甘特',         reqs:[['new_item_144',1],['new_item_208',1]], rewards:['wpn_redknight','shd_redknight'], hint:'「夏洛伯之爪」→ 夏洛伯（說話之島／古魯丁／奇岩／鏡子森林等）；「蛇女之鱗」→ 蛇女（海音／鏡子森林／地下通道1~3樓）' },
+    knight45:   { cls:'knight',   lv:45, npc:'馬沙',         reqs:[['item_nightvision',1],['item_ancientkey',1]], rewards:['acc_134'], hint:'「夜之視野」→ 強盜頭目（奇岩）；「古代鑰匙」→ 鋼鐵高崙（歐瑞雪原／水晶洞穴1~2樓／國境要塞／象牙塔4~5樓）' },
+    mage15:     { cls:'mage',     lv:15, npc:'詹姆',         reqs:[['new_item_204',1],['new_item_205',1],['new_item_203',1]], rewards:['arm_115'], hint:'「食屍鬼的指甲／牙齒」→ 食屍鬼（古魯丁／古魯丁地監1~7樓／風木地監）；「骷髏頭」→ 骷髏（說話之島／古魯丁地監1~5樓等）' },
+    mage30:     { cls:'mage',     lv:30, npc:'塔拉斯',       reqs:[['new_item_214',1],['new_item_212',1]], rewards:['wpn_crystalwand'], hint:'「不死族的鑰匙」→ 骷髏（說話之島／古魯丁地監1~5樓等）；「不死族的骨頭」→ 骷髏神射手／骷髏警衛（龍之谷／龍之谷地監1~4樓）' },
+    mage45:     { cls:'mage',     lv:45, npc:'塔拉斯',       reqs:[['new_item_240',1]], rewards:['wpn_manawand','arm_89'], hint:'「變形怪的血」→ 變形怪／變形怪首領（鏡子森林）' },
+    elf15:      { cls:'elf',      lv:15, npc:'歐斯',         reqs:[['new_item_199',1],['new_item_200',1],['new_item_201',1],['new_item_202',1]], rewards:['arm_50','arm_51'], hint:'都達瑪拉／甘地妖魔（妖精森林周邊／妖魔森林／眠龍洞穴2樓）；那魯加／阿吐巴妖魔（妖精森林周邊／妖魔森林／眠龍洞穴3樓）' },
+    elf30:      { cls:'elf',      lv:30, npc:'迷幻森林之母', reqs:[['new_item_213',1]], rewards:['bk_elf_summon','arm_85'], hint:'「受詛咒的精靈書」→ 希爾黛斯（伊娃王國／遺忘之島途中）' },
+    elf45:      { cls:'elf',      lv:45, npc:'馬沙',         reqs:[['item_blueflute',1],['item_ancientkey',1]], rewards:['arm_102','bk_elf_summon2'], hint:'「藍色長笛」→ 黑暗精靈（妖魔森林／龍之谷／奇岩／奇岩地監4樓）；「古代鑰匙」→ 鋼鐵高崙（歐瑞雪原／水晶洞穴1~2樓／象牙塔4~5樓）' },   // 🔧 v3.1.23 修：原 acc_guardian/bk_elf_wisdom 從未定義→整個馬沙介面崩潰。還原參考版正確獎勵＝保護者手套(arm_102)＋精靈水晶(召喚強力屬性精靈)(bk_elf_summon2)
+    dark15:     { cls:'dark',     lv:30, npc:'倫得',         reqs:[['item_death_oath',1]], rewards:['arm_shadowglove'], hint:'「死亡誓約」→ 強盜（奇岩）' },   // 🔁 v3.1.39 需求等級與 dark30 交換（15→30·NPC倫得/獎勵暗影手套/需求死亡誓約不變）
+    dark30:     { cls:'dark',     lv:15, npc:'康',           reqs:[['item_orc_elder_head',1]], rewards:['arm_shadowmask'], hint:'「妖魔長老首級」→ 妖魔法師（銀騎士地區／妖精森林周邊／妖魔森林／古魯丁／風木）' },   // 🔁 v3.1.39 需求等級與 dark15 交換（30→15·NPC康/獎勵暗影面具/需求妖魔長老之首不變）
+    dark45:     { cls:'dark',     lv:45, npc:'布魯迪卡',     reqs:[['item_yeti_head',1]], rewards:['arm_shadowboots'], hint:'「雪怪首級」→ 雪怪（歐瑞／歐瑞雪原／水晶洞穴1~3樓／國境要塞）' },
+    illusion15: { cls:'illusion', lv:15, npc:'希蓮恩',       reqs:[['item_ant_fruit',1],['item_ant_branch',1],['item_ant_bark',1]], rewards:['wpn_illu_wand','mem_cube_burn'], hint:'「污濁安特的水果／樹枝／樹皮」→ 污染的安特（妖精森林周邊／眠龍洞穴1~3樓）' },
+    illusion30: { cls:'illusion', lv:30, npc:'希蓮恩',       reqs:[['item_elmore_heart',1]], rewards:['shd_illu_book','mem_cube_shock'], hint:'「艾爾摩將軍之心」→ 艾爾摩將軍（歐瑞／歐瑞雪原／艾爾摩激戰地）' },
+    illusion45: { cls:'illusion', lv:45, npc:'希蓮恩',       reqs:[['item_time_orb',1]], rewards:['clk_illu'], hint:'「完成的時間水晶球」→ 熔岩高崙（火龍窟）' },
+    warrior15:  { cls:'warrior',  lv:15, npc:'多文',         reqs:[['new_item_207',1]], rewards:['wpn_warrior_trial_axe','bk_warrior_dualaxe'], hint:'「生命的卷軸」→ 石頭高崙（沉默洞穴／銀騎士／說話之島／古魯丁／沙漠／肯特等）' },
+    warrior30:  { cls:'warrior',  lv:30, npc:'多文',         reqs:[['new_item_226',1],['new_item_225',1]], rewards:['clk_warrior_corps','bk_warrior_roar'], hint:'「被偷的戒指」→ 強盜（奇岩）；「被偷的項鍊」→ 強盜頭目（奇岩）' },
+    warrior45:  { cls:'warrior',  lv:45, npc:'多文',         reqs:[['item_cyclops_blood',1]], rewards:['hlm_warrior_corps'], hint:'「獨眼巨人的血」→ 獨眼巨人（奇岩）' },
+    dragon15:   { cls:'dragon',   lv:15, npc:'普洛凱爾',     reqs:[['item_demon_search',3]], rewards:['wpn_dragon_2h','bk_dragon_armor'], hint:'「妖魔搜索文件」→ 甘地妖魔（妖精森林周邊／妖魔森林／眠龍洞穴2樓）' },
+    dragon30:   { cls:'dragon',   lv:30, npc:'普洛凱爾',     reqs:[['item_demon_spy',1]], rewards:['armguard_dragonscale','bk_dragon_bloodlust'], hint:'「妖魔密使首領間諜書」→ 蛇女（海音／鏡子森林／地下通道1~3樓／遺忘之島途中）' },
+    dragon45:   { cls:'dragon',   lv:45, npc:'普洛凱爾',     reqs:[['item_yeti_heart',10]], rewards:['clk_dragon'], hint:'「雪怪之心」→ 雪怪（歐瑞／歐瑞雪原／水晶洞穴1~3樓／國境要塞）' },
+    royal15:    { cls:'royal',    lv:15, npc:'甘特',         reqs:[['new_item_197',1]], rewards:['clk_royal_red','bk_royal_precise'], hint:'「搜索狀」→ 黑騎士搜索隊（古魯丁）' },
+    royal30:    { cls:'royal',    lv:30, npc:'甘特',         reqs:[['new_item_211',1]], rewards:['clk_royal_majesty','bk_royal_callally'], hint:'「村民的遺物」→ 巨大兵蟻（沙漠／螞蟻洞窟1~2樓）' },
+    royal45:    { cls:'royal',    lv:45, npc:'馬沙',         reqs:[['item_lost_soul',1]], rewards:['acc_royal_guard'], hint:'「失去光明的靈魂」→ 紅鬼魂／鬼魂（象牙塔6~8樓）' },
+    fencer15:   { cls:'fencer',   lv:15, npc:'甘特',         reqs:[['item_fencer_emblem',1]], rewards:['wpn_fencer_trial_rapier','bk_fencer_damascus'], hint:'擊殺「黑騎士」（銀騎士地區／說話之島港口）或「骷髏鬥士」（龍之谷／龍之谷地監 1~4 樓）' },
+    fencer30:   { cls:'fencer',   lv:30, npc:'甘特',         reqs:[['item_fencer_crest',1]],  rewards:['clk_fencer_duelist','bk_fencer_pantera'],       hint:'擊殺「地獄犬」（風木地監／古魯丁地監 4~7 樓／奇岩地監 4 樓／沙漠地監 4 樓）或「夏洛伯」（說話之島／古魯丁／奇岩／鏡子森林等）' },
+    fencer45:   { cls:'fencer',   lv:45, npc:'甘特',         reqs:[['item_fencer_oath',1]],   rewards:['hlm_fencer_lion','bk_fencer_phantom'],          hint:'擊殺「獨眼巨人」（奇岩）或「騎士范德」（傲慢之塔 91~100 樓）' },
 };
 const TRIAL_ITEM_Q = {};   // 試煉道具 id → 所屬試煉 key 陣列（古代鑰匙＝knight45+elf45 共用）
 Object.keys(TRIAL_Q).forEach(k => TRIAL_Q[k].reqs.forEach(p => { (TRIAL_ITEM_Q[p[0]] = TRIAL_ITEM_Q[p[0]] || []).push(k); }));
@@ -1333,7 +1368,7 @@ const TRIAL50_ITEM = {
     mat_flame_sword:   { cls:['knight','fencer'], ex:1 },
     mat_flame_claw:    { cls:'elf',      ex:1 },
     mat_flame_eye:     { cls:'mage',     ex:1 },
-    mat_flame_heart:   { cls:'royal',    ex:1 },
+    // mat_flame_heart 兼作古代魔神製作、煉獄印記提煉與神話強化材料，不再鎖定為王族 50 級試煉專屬（仍可交付王族 50 試煉）
     item_fallen_key:   { cls:'dark',     ex:1 }
 };
 function trialQState(key) { return (player && player.trialQ && player.trialQ[key]) || 0; }
@@ -1584,35 +1619,35 @@ function renderDarkTrial(div, npcId) {
 // ===== 🔥 各職業 50 級試煉系統（迪嘉勒廷＝騎士/妖精/法師；布魯迪卡＝黑暗妖精）=====
 const TRIAL_50_CFG = {
     knight: { npc: '迪嘉勒廷',
-        stages: [ {id:'item_dantes_letter', nm:'丹特斯的召書', cnt:1, hint:'擊殺黑暗妖精將軍'},
-                  {id:'item_elf_whisper', nm:'精靈的私語', cnt:10, hint:'擊殺精靈墓穴的怪物'} ],
-        exMat:'mat_flame_sword', exMatNm:'炎魔之劍', rewards:[{id:'wpn_blackflame_sword',nm:'黑燄之劍'},{id:'bot_courage',nm:'勇氣長靴'}] },
+        stages: [ {id:'item_dantes_letter', nm:'丹特斯的召書', cnt:1, hint:'於大洞穴隱遁者村莊地區／拉斯塔巴德正門／魔獸訓練場擊殺「黑暗妖精將軍」'},
+                  {id:'item_elf_whisper', nm:'精靈的私語', cnt:10, hint:'於「精靈墓穴」擊殺任意怪物'} ],
+        exMat:'mat_flame_sword', exMatNm:'炎魔之劍', exHint:'於「魔族神殿」擊殺「炎魔的惡魔」', rewards:[{id:'wpn_blackflame_sword',nm:'黑燄之劍'},{id:'bot_courage',nm:'勇氣長靴'}] },
     elf: { npc: '迪嘉勒廷',
-        stages: [ {id:'item_ancient_book', nm:'古代黑妖之秘笈', cnt:1, hint:'擊殺巨大兵蟻'},
-                  {id:'item_sealed_intel', nm:'密封的情報書', cnt:1, hint:'於大洞穴隱遁者村莊地區擊殺魔族暗殺團'} ],
-        exMat:'mat_flame_claw', exMatNm:'炎魔之爪', rewards:[{id:'wpn_redflame_bow',nm:'赤焰之弓'},{id:'wpn_redflame_sword',nm:'赤焰之劍'},{id:'bot_sephia',nm:'賽菲亞長靴'}] },
+        stages: [ {id:'item_ancient_book', nm:'古代黑妖之秘笈', cnt:1, hint:'於沙漠／螞蟻洞窟 1~2 樓擊殺「巨大兵蟻」'},
+                  {id:'item_sealed_intel', nm:'密封的情報書', cnt:1, hint:'於大洞穴隱遁者村莊地區擊殺「魔族暗殺團」'} ],
+        exMat:'mat_flame_claw', exMatNm:'炎魔之爪', exHint:'於「魔族神殿」擊殺「炎魔的惡魔」', rewards:[{id:'wpn_redflame_bow',nm:'赤焰之弓'},{id:'wpn_redflame_sword',nm:'赤焰之劍'},{id:'bot_sephia',nm:'賽菲亞長靴'}] },
     mage: { npc: '迪嘉勒廷',
-        stages: [ {id:'item_spy_report', nm:'間諜報告書', cnt:1, hint:'於大洞穴隱遁者村莊地區擊殺魔族暗殺團'} ],
-        exMat:'mat_flame_eye', exMatNm:'炎魔之眼', rewards:[{id:'wpn_mana_orb',nm:'瑪那水晶球'},{id:'bot_mana',nm:'瑪那長靴'}] },
+        stages: [ {id:'item_spy_report', nm:'間諜報告書', cnt:1, hint:'於大洞穴隱遁者村莊地區擊殺「魔族暗殺團」'} ],
+        exMat:'mat_flame_eye', exMatNm:'炎魔之眼', exHint:'於「魔族神殿」擊殺「炎魔的惡魔」', rewards:[{id:'wpn_mana_orb',nm:'瑪那水晶球'},{id:'bot_mana',nm:'瑪那長靴'}] },
     royal: { npc: '迪嘉勒廷',
-        stages: [ {id:'item_royal_order', nm:'調職命令書', cnt:1, hint:'擊殺小惡魔'} ],
-        exMat:'mat_flame_heart', exMatNm:'炎魔之心', rewards:[{id:'wpn_golden_scepter',nm:'黃金權杖'},{id:'bot_divine_will',nm:'神意長靴'}] },
+        stages: [ {id:'item_royal_order', nm:'調職命令書', cnt:1, hint:'於「傲慢之塔 21~30 樓」擊殺「小惡魔」'} ],
+        exMat:'mat_flame_heart', exMatNm:'炎魔之心', exHint:'「魔族神殿」炎魔的惡魔，或「地下神廟・炎魔要塞／煉獄玉座」怪物與頭目（全職業皆可掉落・可存倉）', rewards:[{id:'wpn_golden_scepter',nm:'黃金權杖'},{id:'bot_divine_will',nm:'神意長靴'}] },
     dark: { npc: '布魯迪卡',
-        stages: [ {id:'item_chaos_key', nm:'混沌鑰匙', cnt:1, hint:'擊殺黑暗棲林者'} ],
-        exMat:'item_fallen_key', exMatNm:'墮落鑰匙', rewards:[{id:'wpn_death_finger',nm:'死亡之指'}] },
+        stages: [ {id:'item_chaos_key', nm:'混沌鑰匙', cnt:1, hint:'於大洞穴隱遁者村莊地區／魔族神殿／格蘭肯神殿．長老之室擊殺「黑暗棲林者」'} ],
+        exMat:'item_fallen_key', exMatNm:'墮落鑰匙', exHint:'於「魔族神殿」擊殺「墮落的司祭（一～五階）」', rewards:[{id:'wpn_death_finger',nm:'死亡之指'}] },
     // 🔥 v3.0.78 統一：幻術士/戰士/龍騎士 50 級試煉併入本表（原自訂流程移除；trialStage 2=最終兌換階段·loadGame 已遷移舊 demonTempleOpen 存檔）
     illusion: { npc: '希蓮恩',
-        stages: [ {id:'mat_rift_shard', nm:'時空裂痕碎片', cnt:100, hint:'底比斯地區怪物掉落'} ],
-        exMat:'item_wyvern_blood', exMatNm:'翼龍之血', exMatCnt:5, rewards:[{id:'wpn_qigu_sapphire',nm:'藍寶石奇古獸'}] },
+        stages: [ {id:'mat_rift_shard', nm:'時空裂痕碎片', cnt:100, hint:'於「底比斯」地區擊殺怪物掉落'} ],
+        exMat:'item_wyvern_blood', exMatNm:'翼龍之血', exMatCnt:5, exHint:'於「遺忘之島」擊殺「遺忘之島飛龍」', rewards:[{id:'wpn_qigu_sapphire',nm:'藍寶石奇古獸'}] },
     warrior: { npc: '多文',
-        stages: [ {id:'new_item_219', nm:'神秘魔杖', cnt:5, hint:'接取後擊殺指定怪物必定掉落'} ],
-        exMat:'new_item_234', exMatNm:'神秘慎重藥水', rewards:[{id:'wpn_master_axe',nm:'大匠的斧頭'}] },
+        stages: [ {id:'new_item_219', nm:'神秘魔杖', cnt:5, hint:'於龍之谷地監 4~6 樓／傲慢之塔 11~20 樓擊殺「思克巴」或「思克巴女皇」'} ],
+        exMat:'new_item_234', exMatNm:'神秘慎重藥水', exHint:'於「魔族神殿」擊殺「墮落的司祭（一～三階）」', rewards:[{id:'wpn_master_axe',nm:'大匠的斧頭'}] },
     dragon: { npc: '普洛凱爾',
-        stages: [ {id:'mat_rift_shard', nm:'時空裂痕碎片', cnt:100, hint:'底比斯地區怪物掉落'} ],
-        exMat:'item_soulfire_ash', exMatNm:'靈魂之火灰燼', rewards:[{id:'wpn_chain_annihilator',nm:'消滅者鎖鏈劍'}] },
+        stages: [ {id:'mat_rift_shard', nm:'時空裂痕碎片', cnt:100, hint:'於「底比斯」地區擊殺怪物掉落'} ],
+        exMat:'item_soulfire_ash', exMatNm:'靈魂之火灰燼', exHint:'於「傲慢之塔 41~50 樓」擊殺「火焰之靈魂(紅)」', rewards:[{id:'wpn_chain_annihilator',nm:'消滅者鎖鏈劍'}] },
     fencer: { npc: '甘特',
-        stages: [ {id:'mat_rift_shard', nm:'時空裂痕碎片', cnt:100, hint:'底比斯地區怪物掉落'} ],
-        exMat:'mat_flame_sword', exMatNm:'炎魔之劍', exHint:'於魔族神殿擊殺「炎魔的惡魔」', rewards:[{id:'wpn_azure_rune_sword',nm:'蒼藍符文細劍'},{id:'bk_fencer_hellfire',nm:'劍士之書(地獄火)'}] }
+        stages: [ {id:'mat_rift_shard', nm:'時空裂痕碎片', cnt:100, hint:'於「底比斯」地區擊殺怪物掉落'} ],
+        exMat:'mat_flame_sword', exMatNm:'炎魔之劍', exHint:'於「魔族神殿」擊殺「炎魔的惡魔」', rewards:[{id:'wpn_azure_rune_sword',nm:'蒼藍符文細劍'},{id:'bk_fencer_hellfire',nm:'劍士之書(地獄火)'}] }
 };
 function build50TrialHTML(npcName) {
     let cfg = TRIAL_50_CFG[player.cls];
@@ -1633,7 +1668,7 @@ function build50TrialHTML(npcName) {
     // 🔥 v3.0.78：最終兌換改「一次性·全拿」（trialStage = 階段數+2 ＝已完成；魔族神殿維持開放）
     if (st >= nStages + 2) return h + `<span class="text-emerald-400">✅ 50 級試煉已全數完成（每個角色僅能完成一次）。魔族神殿永久對你開放。</span></div>`;
     let need = cfg.exMatCnt || 1, have = questCountId(cfg.exMat);
-    h += `魔族神殿已對你開放。<br>最終試煉：交付 <b class="text-red-300">${cfg.exMatNm}</b> × ${need}（持有 ${Math.min(have, need)}/${need}·接取階段中擊殺指定怪物必定掉落·達需求即停）${cfg.exHint ? `<br><span class="text-amber-200/90 text-xs">🎯 指定怪物：${cfg.exHint}</span>` : ''}<br>一次性換取全部獎勵：${cfg.rewards.map(r => `<b class="text-sky-300">${r.nm}</b>`).join('＋')}`;
+    h += `魔族神殿已對你開放。<br>最終試煉：交付 <b class="text-red-300">${cfg.exMatNm}</b> × ${need}（持有 ${Math.min(have, need)}/${need}${cfg.exMat === 'mat_flame_heart' ? '·正常機率掉落' : '·接取階段中擊殺指定怪物必定掉落·達需求即停'}）${cfg.exHint ? `<br><span class="text-amber-200/90 text-xs">🎯 指定怪物：${cfg.exHint}</span>` : ''}<br>一次性換取全部獎勵：${cfg.rewards.map(r => `<b class="text-sky-300">${r.nm}</b>`).join('＋')}`;
     h += `</div>`;
     if (have < need) { let _lkEx = lockedCountId(cfg.exMat); return h + `<div class="px-4 pb-4 text-red-400 text-sm">需要 ${need} 個 ${cfg.exMatNm} 才能完成試煉。${_lkEx > 0 ? `<span class="text-slate-400">（另有 ${_lkEx} 個已上鎖不計）</span>` : ''}</div>`; }   // 🔒 v3.5.87　⚡ v3.5.89 收成區域變數（原本同行呼叫兩次）
     h += `<div class="p-4"><div class="flex flex-wrap gap-2">`;
