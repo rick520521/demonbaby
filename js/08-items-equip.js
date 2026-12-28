@@ -1015,18 +1015,20 @@ function useItem(u, silent = false, keepModal = false) {
     //    現行強化唯一入口＝ showEnhanceOptions / doEnhance。
     } else if (d.type === 'skillbk') {
         let sd = DB.skills[d.sk];
-        let reqLv = skillReqLv(sd, d.sk);   // 🏅 集中化：含魔導精通特例（妖精可學四項法師法術）
-        if(reqLv === undefined) { logSys(`你的職業無法學習「${sd.n}」。`); return; }
-        if(player.lv < reqLv) { logSys(`等級不足，需要等級 ${reqLv} 才能學習「${sd.n}」。`); return; }
-        
-        // 👇 補上這兩行：確保屬性相符才能吃水晶！
-        if(sd.reqEle && player.elfEle !== sd.reqEle) { logSys(`屬性不符，無法學習「${sd.n}」。`); return; }
-        if(sd.reqEleAny && !player.elfEle) { logSys(`尚未選擇屬性，無法學習「${sd.n}」。`); return; }
-        // 🔒 v5.4 天堂R 前置技能門檻：進化被動與高階技能須先習得前置基礎技能
-        if(sd.reqSkill && !player.skills.includes(sd.reqSkill)) {
-            let _reqSkName = (DB.skills[sd.reqSkill] && DB.skills[sd.reqSkill].n) || sd.reqSkill;
-            logSys(`<span class="text-amber-300">前置技能不足：學習「${sd.n}」前須先學會「${_reqSkName}」。</span>`);
-            return;
+        if (window.QuickLearn && typeof window.QuickLearn.blockReason === 'function') {
+            let _qlReason = window.QuickLearn.blockReason(d.sk);
+            if (_qlReason) { logSys(_qlReason); return; }
+        } else {
+            let reqLv = skillReqLv(sd, d.sk);   // 🏅 集中化：含魔導精通特例（妖精可學四項法師法術）
+            if(reqLv === undefined) { logSys(`你的職業無法學習「${sd.n}」。`); return; }
+            if(player.lv < reqLv) { logSys(`等級不足，需要等級 ${reqLv} 才能學習「${sd.n}」。`); return; }
+            if(sd.reqEle && player.elfEle !== sd.reqEle) { logSys(`屬性不符，無法學習「${sd.n}」。`); return; }
+            if(sd.reqEleAny && !player.elfEle) { logSys(`尚未選擇屬性，無法學習「${sd.n}」。`); return; }
+            if(sd.reqSkill && !player.skills.includes(sd.reqSkill)) {
+                let _reqSkName = (DB.skills[sd.reqSkill] && DB.skills[sd.reqSkill].n) || sd.reqSkill;
+                logSys(`<span class="text-amber-300">前置技能不足：學習「${sd.n}」前須先學會「${_reqSkName}」。</span>`);
+                return;
+            }
         }
 
         if(!player.skills.includes(d.sk)) {
@@ -1217,6 +1219,8 @@ function fencerEquipOk(d, id) {
 }
 function checkCanEquip(item) {
     let equipId = item.id, d = DB.items[equipId];
+    // 💎 v4.63.6 遺物石為鑲嵌用寶石，不可直接作為角色或傭兵裝備穿戴
+    if (d && d.relicStone) return false;
     // 固定遺物變體沿原裝備的完整判定（含具名／ID 例外）；舊手工遺物仍維持 req 規則。
     if (d && d.relicBaseId !== undefined) {
         let baseId = d.relicBaseId, base = typeof baseId === 'string' && DB.items[baseId];
@@ -1328,6 +1332,24 @@ function equipItem(item) {
     //    player.d 仍計入盾牌加成」的殘缺狀態（且不呼叫 calcStats/renderTabs/closeModal）。
     let invItem = player.inv.find(i => i.uid === item.uid);
     if (!invItem) { logSys('<span class="text-slate-400">該物品已不在背包中。</span>'); closeModal(); renderTabs(); return; }
+    // 💎 v4.63.6 遺物石全身唯一防呆阻止（選項 A）：穿戴前檢查該裝備是否與身上「不會被自動卸下」的其他部位同名衝突
+    if (typeof rsCheckEquipDuplicateStones === 'function' && Array.isArray(invItem.relicStones) && invItem.relicStones.length) {
+        let _rsExclSlots = [slot];
+        if (slot === 'wpn' && effTwoHanded(d, item.id) && player.eq.shield && !(DB.items[player.eq.shield.id] && DB.items[player.eq.shield.id].armguard)) _rsExclSlots.push('shield');
+        else if (slot === 'shield' && !d.armguard && player.eq.wpn && DB.items[player.eq.wpn.id] && effTwoHanded(DB.items[player.eq.wpn.id], player.eq.wpn.id)) _rsExclSlots.push('wpn');
+        if (slot === 'offwpn' && player.eq.shield) _rsExclSlots.push('shield');
+        else if (slot === 'shield' && player.eq.offwpn) _rsExclSlots.push('offwpn');
+        if (slot === 'wpn' && player.eq.offwpn && typeof warriorDualWieldWpnOk === 'function' && !warriorDualWieldWpnOk(item.id)) _rsExclSlots.push('offwpn');
+        let _rsDup = rsCheckEquipDuplicateStones(invItem, _rsExclSlots);
+        if (!_rsDup.ok) {
+            if (typeof rsShowEquipConflictModal === 'function') rsShowEquipConflictModal(invItem, _rsDup.conflicts);
+            if (typeof logSys === 'function' && _rsDup.conflicts && _rsDup.conflicts[0]) {
+                let _c0 = _rsDup.conflicts[0];
+                logSys(`<span class="text-rose-300 font-bold">🚫 無法裝備【${d.n}】：</span>遺物石【${_c0.stoneName}】與身上【${_c0.otherSlotLabel}・${_c0.otherHostName}】同名衝突，請先至奇岩歐林拆石後再穿戴。`);
+            }
+            return;
+        }
+    }
     // 雙手武器（弓 / w2h）無法與盾牌並存：裝雙手武器自動卸盾、裝盾自動卸雙手武器
     // 🛡️ 臂甲（armguard）例外：可與雙手武器並用，故不互相卸下（仍與盾牌共用副手欄、自然互斥）
     if (slot === 'wpn' && effTwoHanded(d, item.id) && player.eq.shield && !DB.items[player.eq.shield.id].armguard) {
@@ -1417,6 +1439,53 @@ function consume(item) {
     renderTabs();
 }
 
+// 💰 v4.61.22 商店扣款輔助：優先扣角色身上金幣，不足時自動由共同倉庫補扣；支援失敗回滾
+function _shopPayGold(cost) {
+    cost = Math.max(0, Math.floor(Number(cost) || 0));
+    let onHand = Math.max(0, Number(player.gold) || 0);
+    if (onHand >= cost) {
+        player.gold = onHand - cost;
+        return { ok: true, fromHand: cost, fromWh: 0 };
+    }
+    if (typeof loadWarehouse !== 'function' || typeof saveWarehouse !== 'function') {
+        return { ok: false, reason: '金幣不足。' };
+    }
+    let w = loadWarehouse();
+    if (typeof _whLoadOk !== 'undefined' && !_whLoadOk) {
+        return { ok: false, reason: '<span class="text-red-400">共同倉庫讀取失敗，請先確認倉庫資料再購買。</span>' };
+    }
+    let whGold = Math.max(0, Number(w.gold) || 0);
+    if (onHand + whGold < cost) {
+        return { ok: false, reason: '金幣不足（身上與共同倉庫合計仍不足）。' };
+    }
+    let fromWh = cost - onHand;
+    w.gold = whGold - fromWh;
+    if (!saveWarehouse(w)) {
+        return { ok: false, reason: '<span class="text-red-400">共同倉庫扣款失敗，購買已取消。</span>' };
+    }
+    player.gold = 0;
+    return { ok: true, fromHand: onHand, fromWh: fromWh };
+}
+function _shopRefundGold(pay) {
+    if (!pay || !pay.ok) return;
+    if (pay.fromHand > 0) player.gold = (Number(player.gold) || 0) + pay.fromHand;
+    if (pay.fromWh > 0 && typeof loadWarehouse === 'function' && typeof saveWarehouse === 'function') {
+        try {
+            let w = loadWarehouse();
+            if (typeof _whLoadOk === 'undefined' || _whLoadOk) {
+                w.gold = (Number(w.gold) || 0) + pay.fromWh;
+                saveWarehouse(w);
+            }
+        } catch (e) {}
+    }
+}
+function _shopRefreshWarehouseIfOpen() {
+    if (typeof renderWarehouseNPC !== 'function') return;
+    if (typeof warehouseWindowIsOpen === 'function' && warehouseWindowIsOpen()) {
+        renderWarehouseNPC(document.getElementById('warehouse-window-content'));
+    }
+}
+
 function buyItem(id, qty) {
     if (!id || typeof DB === 'undefined' || !DB.items || !DB.items[id]) { logSys('<span class="text-red-400">找不到此商品資料，無法購買。</span>'); return; }
     qty = Math.max(1, Math.floor(Number(qty) || 1));   // 數量正規化，至少 1
@@ -1427,38 +1496,44 @@ function buyItem(id, qty) {
                : null;
     if (bundle) {
         let cost = shopPrice(bundle.unit) * qty;
-        if (player.gold < cost) { logSys(`金幣不足。`); return; }
-        player.gold -= cost;
+        let pay = _shopPayGold(cost);
+        if (!pay.ok) { logSys(pay.reason); return; }
         let _gi = gainItem(id, bundle.amount * qty, true, true);
         if (!_gi) {
-            player.gold += cost;
+            _shopRefundGold(pay);
             logSys(`<span class="text-red-400">購買 ${bundle.n} 失敗（已達持有上限或發放失敗），已退回 ${cost.toLocaleString()} 金幣。</span>`);
             updateUI();
+            if (pay.fromWh > 0) _shopRefreshWarehouseIfOpen();
             return;
         }
-        logSys(`購買了 ${bundle.n} (${(bundle.amount * qty).toLocaleString()}${bundle.suffix})。`);
+        let whNote = pay.fromWh > 0 ? `（自共同倉庫補扣 ${pay.fromWh.toLocaleString()} 金幣）` : '';
+        logSys(`購買了 ${bundle.n} (${(bundle.amount * qty).toLocaleString()}${bundle.suffix})${whNote}。`);
         if (typeof renderTabs === 'function') renderTabs(true);
         updateUI();
         if (typeof saveGame === 'function') saveGame();
+        if (pay.fromWh > 0) _shopRefreshWarehouseIfOpen();
         return;
     }
 
     // 一般物品：單價 p × 數量
     let p = shopPrice(DB.items[id].p || 0);
     let cost = p * qty;
-    if (player.gold < cost) { logSys(`金幣不足。`); return; }
-    player.gold -= cost;
+    let pay = _shopPayGold(cost);
+    if (!pay.ok) { logSys(pay.reason); return; }
     let _gi = gainItem(id, qty, true, true);
     if (!_gi) {
-        player.gold += cost;
+        _shopRefundGold(pay);
         logSys(`<span class="text-red-400">購買 ${DB.items[id].n} 失敗（已達持有上限或發放失敗），已退回 ${cost.toLocaleString()} 金幣。</span>`);
         updateUI();
+        if (pay.fromWh > 0) _shopRefreshWarehouseIfOpen();
         return;
     }
-    logSys(`購買了 ${DB.items[id].n}${qty > 1 ? ` ×${qty}` : ''}。`);
+    let whNote = pay.fromWh > 0 ? `（自共同倉庫補扣 ${pay.fromWh.toLocaleString()} 金幣）` : '';
+    logSys(`購買了 ${DB.items[id].n}${qty > 1 ? ` ×${qty}` : ''}${whNote}。`);
     if (typeof renderTabs === 'function') renderTabs(true);
     updateUI();
     if (typeof saveGame === 'function') saveGame();
+    if (pay.fromWh > 0) _shopRefreshWarehouseIfOpen();
 }
 
 let activeScroll = null;
@@ -2328,7 +2403,7 @@ function renderStatusEffects() {
 }
 
 function _updateUIImpl() {
-    if(state.ff) return; // 補跑期間不刷新畫面
+    if (state.ff || (typeof isAfkDimmed === 'function' && isAfkDimmed())) return; // 補跑／黑屏省電期間不刷新畫面
     updatePrideFloorIndicator();   // 🗼 攀登中右上角顯示目前樓層（背景補跑後回到前景時同步）
     try { if (typeof updateMercRoleHint === 'function') updateMercRoleHint(); } catch (e) {}   // 🧑‍🤝‍🧑 v3.7.84 「目前擔任隊員中」提示（受僱/解散由其他分頁造成→靠這裡每輪自動同步）
     try { renderPandoraBanner(); } catch (e) {}   // 🔧 潘朵拉黑市稀有商品公告橫幅
@@ -2535,6 +2610,9 @@ function _updateUIImpl() {
     if (typeof renderStatPointBreakdown === 'function') renderStatPointBreakdown();   // 📊 v4.43 A11：能力點數來源分解（始／升／藥／總）
     if (typeof renderRelicStoneSummary === 'function') renderRelicStoneSummary();   // 💎 已裝備遺物石加成總覽
     if (typeof storyRenderTracker === 'function') storyRenderTracker(false);   // 📜 v4.15 主線進度追蹤條同步
+    if (typeof window !== 'undefined' && typeof window._onMobilePostUpdateUI === 'function') {
+        try { window._onMobilePostUpdateUI(); } catch (e) {}
+    }
 }
 
 let _statBreakdownSig = '';

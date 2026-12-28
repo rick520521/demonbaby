@@ -123,10 +123,14 @@ const TOWN_BG_1920 = {
     town_elder_council: '長老會議廳'   // 🌑 v3.3.33 黑暗妖精聖地樞紐安全區
 };
 function mapDisplayName(v) { for (let _c in MAP_CATEGORIES) { let _e = MAP_CATEGORIES[_c].find(x => x.v === v); if (_e) return _e.t; } return null; }
+let _lastAppliedAreaBg = null;
 function applyAreaBackground() {
-    let cur = mapState.current, cat = mapCategoryOf(cur);
-    let ov = a => `linear-gradient(rgba(15,23,42,${a}), rgba(15,23,42,${a}))`;
+    let cur = mapState.current;
     let bv = document.getElementById('battle-view');
+    // 🚀 v4.63.3 (N-6 / P2-2)：_updateUIImpl 每拍皆會呼叫 applyAreaBackground；地圖鍵未變動時於 mapCategoryOf 前即 O(1) 早退
+    if (bv && _lastAppliedAreaBg === cur && bv.dataset && bv.dataset.areaBgApplied === cur) return;
+    let cat = mapCategoryOf(cur);
+    let ov = a => `linear-gradient(rgba(15,23,42,${a}), rgba(15,23,42,${a}))`;
     if (bv && cur.startsWith('town_')) {   // 🏙️ v2.6.0：安全區(town_)戰鬥框恆隱藏、絕不套狩獵背景。必須清掉 area-fit/has-bg——否則 CSS `#battle-view.area-fit{display:flex}`(1,1,0) 會蓋過 `.hidden`(0,1,0) 使隱藏的戰鬥框又顯示、露出與安全區同名的狩獵圖(如象牙塔/傲慢之塔安全區顯示名＝有同名 assets/area/<名>.jpg)。
         bv.style.backgroundImage = ''; bv.style.backgroundSize = ''; bv.classList.remove('area-fit'); bv.classList.remove('has-bg'); bv.classList.remove('dom-tower-bg'); bv.classList.remove('ut-temple-bg'); bv.classList.remove('balrog-fort-bg'); bv.classList.remove('sandworm-bg'); bv.classList.remove('zeros-bg'); bv.classList.remove('rasta-silent-bg');
     } else if (bv) {
@@ -157,6 +161,11 @@ function applyAreaBackground() {
         // 🏘️ v3.2.84 城鎮改地圖式 NPC 後，場景背景改由 #town-npc-map(800×450·自帶 _townMapBg) 承載
         //   → town-view 不再鋪舊的半透明底圖與 has-bg 圓角框（移除城鎮舊 assets/background 底圖與框架，只保留新區域）
         tv.style.backgroundImage = ''; tv.classList.remove('has-bg');
+    }
+    _lastAppliedAreaBg = cur;
+    if (bv && bv.dataset) bv.dataset.areaBgApplied = cur;
+    if (typeof window !== 'undefined' && typeof window._onMobileMapBgApplied === 'function') {
+        try { window._onMobileMapBgApplied(cur); } catch (e) {}
     }
 }
 function applyElfBorder() {
@@ -471,6 +480,71 @@ function _roleFingerprint(p){
     let owner = p.enSeed || ('es' + _seedHash((p.name || '') + '|' + (p.cls || '') + '|lz').toString(36));
     return String(owner) + '|' + String(p._roleEpoch || 'legacy');
 }
+// 🚀 v4.63.2 (P-2)：角色存檔身分指紋快取（以 localStorage 原始字串與解壓後簽章原文雙層核對）
+//    字串一變立即重解重驗簽，絕不弱化刪角、簽章竄改與跨分頁保護；命中時免主執行緒重做 LZ／_saveUnwrap／JSON.parse。
+const _roleSaveMetaCache = new Map();
+const _ROLE_SAVE_META_MAX = 24;
+function _roleSaveMetaPut(key, entry){
+    if(_roleSaveMetaCache.size >= _ROLE_SAVE_META_MAX && !_roleSaveMetaCache.has(key)){
+        let firstKey = _roleSaveMetaCache.keys().next().value;
+        if(firstKey !== undefined) _roleSaveMetaCache.delete(firstKey);
+    }
+    _roleSaveMetaCache.set(key, entry);
+}
+function _roleSeedSaveMeta(key, wrapped, fp){
+    if(!key || typeof wrapped !== 'string' || !wrapped || !fp) return;
+    try {
+        let raw = _lsGet(key);
+        if(raw == null) return;
+        let matches = (raw === wrapped) || (raw.slice(0, 4) === 'LZ1:' && _lzGet(key) === wrapped);
+        if(!matches) return;
+        let signed = (wrapped.slice(0, 5) === 'SIG1:' || wrapped.slice(0, 5) === 'SIG2:');
+        _roleSaveMetaPut(key, { raw: raw, text: wrapped, exists: true, signed: signed, ok: true, validPlayer: true, fp: fp });
+    } catch(e){}
+}
+function _roleReadSaveMeta(slot, strict){
+    let key = 'lineage_idle_save_' + slot;
+    let raw = strict ? _lsGetStrict(key) : _lsGet(key);
+    if(raw == null){
+        _roleSaveMetaCache.delete(key);
+        return { exists: false, signed: false, ok: true, validPlayer: false, fp: '' };
+    }
+    if(strict && typeof raw !== 'string'){
+        let err = new Error('Invalid stored value: ' + key);
+        if(typeof _itemTransactionFail === 'function') _itemTransactionFail(_itemTransaction, err);
+        throw err;
+    }
+    let hit = _roleSaveMetaCache.get(key);
+    if(hit && hit.raw === raw) return hit;
+    let text = strict ? _lzGetStrict(key) : _lzGet(key);
+    if(text == null){
+        _roleSaveMetaCache.delete(key);
+        return { exists: false, signed: false, ok: true, validPlayer: false, fp: '' };
+    }
+    if(hit && hit.text === text){
+        let updated = { raw: raw, text: text, exists: hit.exists, signed: hit.signed, ok: hit.ok, validPlayer: hit.validPlayer, fp: hit.fp };
+        _roleSaveMetaPut(key, updated);
+        return updated;
+    }
+    let u = _saveUnwrap(text);
+    if(!u || !u.payload){
+        return { exists: true, signed: !!(u && u.signed), ok: !!(u && u.ok), validPlayer: false, fp: '' };
+    }
+    if(u.signed && !u.ok){
+        return { exists: true, signed: true, ok: false, validPlayer: false, fp: '' };
+    }
+    try {
+        let d = JSON.parse(u.payload);
+        let validPlayer = !!(d && d.p && typeof d.p === 'object' && !Array.isArray(d.p) && d.p.cls);
+        let fp = validPlayer ? _roleFingerprint(d.p) : '';
+        let entry = { raw: raw, text: text, exists: true, signed: !!u.signed, ok: !!u.ok, validPlayer: validPlayer, fp: fp };
+        if(validPlayer) _roleSaveMetaPut(key, entry);
+        return entry;
+    } catch(e){
+        if(strict) throw e;
+        return { exists: true, signed: !!u.signed, ok: !!u.ok, validPlayer: false, fp: '' };
+    }
+}
 function _roleReadSavePlayer(slot){
     try {
         let u = _saveUnwrap(_lzGet('lineage_idle_save_' + slot));
@@ -489,13 +563,78 @@ function _rolePruneSessions(reg, now){
     for(let id in reg) if(!reg[id] || now - (Number(reg[id].ts) || 0) > ROLE_SESSION_TTL_MS) delete reg[id];
     return reg;
 }
+const SLOT_OWNER_PREFIX = 'myth_slot_owner_';
+let _slotStolenNotified = false;
+function _slotOwnerKey(slot){ return SLOT_OWNER_PREFIX + String(slot || currentSlot || 1); }
+function claimSlotOwner(slot){
+    _slotStolenNotified = false;
+    try { const b = document.getElementById('slot-owner-stolen-banner'); if (b) b.remove(); } catch(e) {}
+    try {
+        const stg = document.getElementById('app-stage');
+        if (stg && 'inert' in HTMLElement.prototype) stg.inert = false;
+    } catch(e) {}
+    try { localStorage.setItem(_slotOwnerKey(slot), _roleSessionId); } catch(e) {}
+}
+function ownsSlot(slot){
+    try {
+        const o = localStorage.getItem(_slotOwnerKey(slot));
+        return !o || o === _roleSessionId;
+    } catch(e) { return true; }
+}
+function _handleSlotStolen(){
+    if (typeof state !== 'undefined' && state) state.running = false;
+    if (typeof stopGameTimers === 'function') { try { stopGameTimers(); } catch(e) {} }
+    if (!_slotStolenNotified && typeof logSys === 'function') {
+        _slotStolenNotified = true;
+        try { logSys('<span class="text-amber-300 font-bold">⚠️ 此角色存檔槽已在另一個分頁開啟：</span>本分頁已停止掛機與存檔寫入，請切換至最新分頁或重新整理。'); } catch(e) {}
+    }
+    if (typeof document !== 'undefined' && document.body && !document.getElementById('slot-owner-stolen-banner')) {
+        // 全螢幕阻擋層 + #app-stage.inert 徹底封鎖操作，防止舊分頁存取共用倉庫造成物品複製或遺失
+        const bar = document.createElement('div');
+        bar.id = 'slot-owner-stolen-banner';
+        bar.setAttribute('role', 'alertdialog');
+        bar.setAttribute('aria-modal', 'true');
+        bar.style.cssText = 'position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;background:rgba(6,10,18,0.88);backdrop-filter:blur(4px);color:#fef3c7;text-align:center;';
+        const card = document.createElement('div');
+        card.style.cssText = 'max-width:360px;width:100%;padding:20px 18px;border-radius:12px;background:rgba(120,53,15,0.96);border:1px solid #f59e0b;box-shadow:0 16px 40px rgba(0,0,0,0.75);';
+        card.innerHTML = '<div style="font-size:16px;font-weight:800;margin-bottom:8px;">⚠️ 此存檔槽已在另一個分頁開啟</div><div style="font-size:13px;line-height:1.6;color:#fde68a;">為避免舊分頁覆蓋最新進度或造成倉庫物品異常，本分頁已停止掛機並鎖定所有操作。</div>';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = '🔄 重新載入此分頁';
+        btn.style.cssText = 'margin-top:14px;min-height:44px;padding:0 18px;border-radius:8px;border:1px solid #fbbf24;background:#d97706;color:#fff;font-weight:700;font-size:14px;cursor:pointer;';
+        btn.onclick = function () { location.reload(); };
+        card.appendChild(btn);
+        bar.appendChild(card);
+        document.body.appendChild(bar);
+        try {
+            const stg = document.getElementById('app-stage');
+            if (stg && 'inert' in HTMLElement.prototype) stg.inert = true;
+            btn.focus();
+        } catch(e) {}
+    }
+}
+if (typeof window !== 'undefined') {
+    window.claimSlotOwner = claimSlotOwner;
+    window.ownsSlot = ownsSlot;
+    window._handleSlotStolen = _handleSlotStolen;
+    window.addEventListener('storage', function (ev) {
+        if (!ev || !ev.key || !ev.newValue) return;
+        const gs = document.getElementById('game-screen');
+        const inGame = !!(gs && !gs.classList.contains('hidden') && typeof player !== 'undefined' && player && player.cls);
+        if (!inGame) return;
+        if (ev.key === _slotOwnerKey(currentSlot) && ev.newValue !== _roleSessionId) {
+            _handleSlotStolen();
+        }
+    });
+}
 function _roleSessionForget(){
+    // 注意：刻意不刪除 myth_slot_owner_<slot>，保留最後接手者 ID，避免舊分頁在接手者關閉後重新取得寫入權而覆蓋較新存檔
     let reg = _rolePruneSessions(_roleReadObject(ROLE_SESSION_REGISTRY_KEY));
     if(reg[_roleSessionId]) { delete reg[_roleSessionId]; _roleWriteObject(ROLE_SESSION_REGISTRY_KEY, reg); }
 }
 function _roleSessionHeartbeat(){
     let gs = document.getElementById('game-screen');
-    let active = !!(typeof state !== 'undefined' && state.running && player && player.cls && gs && !gs.classList.contains('hidden'));
+    let active = !!(typeof state !== 'undefined' && state.running && player && player.cls && gs && !gs.classList.contains('hidden') && ownsSlot(currentSlot));
     let reg = _rolePruneSessions(_roleReadObject(ROLE_SESSION_REGISTRY_KEY));
     if(active) reg[_roleSessionId] = { ts:Date.now(), slot:currentSlot, fp:_roleFingerprint(player), name:player.name || '未命名' };
     else delete reg[_roleSessionId];
@@ -520,8 +659,14 @@ function _roleSaveAllowed(){
     if(!fp) return false;
     let guards = _roleReadObject(ROLE_DELETED_GUARD_KEY);
     if(guards[fp]) return false;
-    let stored = _roleReadSavePlayer(currentSlot);
-    return !stored || _roleFingerprint(stored) === fp;
+    let strict = (typeof _itemTransaction !== 'undefined' && !!_itemTransaction);
+    let meta;
+    try { meta = _roleReadSaveMeta(currentSlot, strict); }
+    catch(e){
+        if(strict) throw e;
+        return true;   // 🛡️ F-2：非 strict 路徑維持舊 _roleReadSavePlayer 語意，避免簽章器例外中斷戰鬥迴圈，交由寫入端 try/catch 回報
+    }
+    return !meta.exists || !meta.validPlayer || meta.fp === fp;
 }
 setInterval(_roleSessionHeartbeat, 2000);
 // 🔄 登入畫面徽章活刷：只重算徽章、原地增刪 span——不整頁重繪（不打斷選取與立繪動畫），存檔面資料用 _loadSlotMeta 快取。
@@ -549,16 +694,38 @@ setInterval(function(){
 //    自動存檔是每 5 分鐘一次 → 關分頁最多會吐掉 5 分鐘進度。
 //    __fb5CloseFlush＝繞過下方 saveGame 的「補跑期間延後存檔」閘（背景節流喚醒間 _tickDebt 常 ≥100ms，
 //    不繞過＝最終進度不落地）。旗標名沿用 v3.7.31，由此處設定與清除。
-function _flushSaveNow(){
+let _lastFlushSaveOkAt = 0;
+let _lastFlushSaveSlot = null;
+let _lastFlushSaveTick = -1;
+function _resetFlushSaveDedupe(){
+    _lastFlushSaveOkAt = 0;
+    _lastFlushSaveTick = -1;
+}
+function _flushSaveNow(force){
     let gs = typeof document !== 'undefined' ? document.getElementById('game-screen') : null;
-    if(!gs || gs.classList.contains('hidden')) return; // 🛡️ 選角畫面不觸發存檔刷新，避免抹除離線快照
-    if(typeof player === 'undefined' || !player || !player.cls || typeof saveGame !== 'function') return;
+    if(!gs || gs.classList.contains('hidden')) return false; // 🛡️ 選角畫面不觸發存檔刷新，避免抹除離線快照
+    if(typeof player === 'undefined' || !player || !player.cls || typeof saveGame !== 'function') return false;
+    let now = Date.now();
+    let slotKey = (typeof currentSlot !== 'undefined') ? currentSlot : 1;
+    let curTick = (typeof state !== 'undefined' && state && typeof state.ticks === 'number') ? state.ticks : -1;
+    // 🚀 v4.63.2 (B-2 / F-1)：僅於同一次隱藏連發（前次 flush 成功、1 秒內、同槽位且遊戲 tick 未前進）免重寫；切回前景即清空去重狀態，絕不漏存新進度亦絕不略過 _roleSessionForget()
+    if(!force && _lastFlushSaveOkAt > 0 && _lastFlushSaveSlot === slotKey && _lastFlushSaveTick === curTick && now >= _lastFlushSaveOkAt && (now - _lastFlushSaveOkAt) <= 1000) return true;
     if(typeof window !== 'undefined') window.__fb5CloseFlush = true;
-    try { saveGame(); } catch(e) {}
+    let ok = false;
+    try { ok = (saveGame() === true); } catch(e) { ok = false; }
     finally { if(typeof window !== 'undefined') window.__fb5CloseFlush = false; }
+    if(ok) {
+        _lastFlushSaveOkAt = now;
+        _lastFlushSaveSlot = slotKey;
+        _lastFlushSaveTick = curTick;
+        // 🚀 關頁／切背景存檔後立刻派發待壓縮明文到 Worker（不枯等 10 秒防抖），若瀏覽器仍強殺則由下次開機 _recompressIdlePlaintextSaves 補壓
+        try { if(typeof _flushPendingLzCompressions === 'function') _flushPendingLzCompressions(); } catch(e) {}
+    }
+    return ok;
 }
 if(typeof document !== 'undefined' && document.addEventListener)
-    document.addEventListener('visibilitychange', function(){ if(document.hidden) _flushSaveNow(); });
+    document.addEventListener('visibilitychange', function(){ if(document.hidden) _flushSaveNow(); else _resetFlushSaveDedupe(); });
+if(typeof window !== 'undefined') window.addEventListener('pageshow', _resetFlushSaveDedupe);
 if(typeof window !== 'undefined') window.addEventListener('beforeunload', function(){ _flushSaveNow(); _roleSessionForget(); });
 if(typeof window !== 'undefined') window.addEventListener('pagehide', function(){ _flushSaveNow(); _roleSessionForget(); });   // beforeunload 在背景分頁被關閉時常不觸發；bfcache 還原後心跳 2 秒內自動重新註冊
 
@@ -1127,7 +1294,7 @@ function returnToCharacterSelect(){
     if (typeof window.offlinePrepareCharacterSelect === 'function') {
         window.offlinePrepareCharacterSelect();
     } else {
-        _flushSaveNow();
+        _flushSaveNow(true);
     }
     if (typeof resetWorldChannelSession === 'function') resetWorldChannelSession();
     if (typeof storyResetSession === 'function') storyResetSession();
@@ -2177,6 +2344,7 @@ function startGame() {
     document.getElementById('creation-screen').classList.add('hidden');
     document.getElementById('game-screen').classList.remove('hidden');
     document.body.classList.add('game-bg-dim');   // 正式遊戲後：背景淡化
+    claimSlotOwner(currentSlot);
     if (typeof mercLedgerPurgeSlot === 'function') { try { mercLedgerPurgeSlot(currentSlot); } catch (e) {} }   // 🩹 v3.0.108 新角色覆蓋此存檔位→清除前一個角色的待領傭兵經驗（新角色不繼承）
     if (typeof petReleaseSlotAssignments === 'function') { try { petReleaseSlotAssignments(currentSlot); } catch (e) { console.warn('pet slot ownership cleanup', e); } }   // 🐾 覆蓋角色時，舊角色出戰寵物回保管，避免卡在不存在的角色名下
     
@@ -2383,7 +2551,7 @@ function normalizeFacingRefsForSave() {
         delete m._faceTgt;
     });
 }
-function saveStateJson() {
+function saveStateJson(opts) {
     normalizeFacingRefsForSave();
     // Facing references are normalized above. Avoid a replacer callback for every field in
     // the save, which becomes noticeably expensive for large inventories and companion data.
@@ -2391,14 +2559,32 @@ function saveStateJson() {
     let savedPlayer = { ...player };
     if (player.summonsV2 && player.summonsV2.length) savedPlayer.summonsV2 = [];
     if (player.guardsV2 && player.guardsV2.length) savedPlayer.guardsV2 = [];
-    let savedMap = { ...mapState, mobs: ((mapState && mapState.mobs) || []).map(m => {
-        if (!m) return m;
-        let savedMob = { ...m };
-        delete savedMob._threat;
-        delete savedMob._threatT;
-        delete savedMob._ironGuardTaunt;
-        return savedMob;
-    }) };
+    let savedMap;
+    if (opts && opts.safeDeathRevive) {
+        // 🛡️ v4.63.1 (N-5)：死亡結算後只將「安全區存活版」寫入存檔副本，絕不改動記憶體中的死亡狀態（仍保留原地復活／祈求復活按鈕）
+        savedPlayer.dead = false;
+        savedPlayer.hp = Math.max(1, Math.floor(Number(player.mhp || player.maxHp) || 1));
+        savedPlayer.mp = Math.max(0, Math.floor(Number(player.mmp || player.maxMp || player.mp) || 0));
+        savedPlayer.statuses = { stun: 0, freeze: 0, stone: 0, poison: 0, poisonDmg: 0, poisonTick: 0, burn: 0, burnDmg: 0, burnTick: 0, scald: 0, scaldDmg: 0, scaldTick: 0, bleed: 0, bleedDmg: 0, bleedTick: 0, sleep: 0, silence: 0, paralyze: 0, magicseal: 0, armorBreak: 0, slowAtk: 0, cleave: 0, evilAura: 0 };
+        savedPlayer.summon = null;
+        savedPlayer.charmed = null;
+        savedPlayer.hots = {};
+        savedPlayer.manualCd = {};
+        if (savedPlayer.offlineHunt && typeof savedPlayer.offlineHunt === 'object') {
+            savedPlayer.offlineHunt = { ...savedPlayer.offlineHunt, eligible: false, map: '', mapName: '' };
+        }
+        let safeTown = (typeof getHomeTown === 'function') ? getHomeTown() : 'town_silver_knight';
+        savedMap = { ...mapState, current: safeTown, mobs: [] };
+    } else {
+        savedMap = { ...mapState, mobs: ((mapState && mapState.mobs) || []).map(m => {
+            if (!m) return m;
+            let savedMob = { ...m };
+            delete savedMob._threat;
+            delete savedMob._threatT;
+            delete savedMob._ironGuardTaunt;
+            return savedMob;
+        }) };
+    }
     return JSON.stringify({ v: SAVE_VERSION, p: savedPlayer, ms: savedMap, ticks: state.ticks });
 }
 // 🤝 v3.8.2 受僱中角色「經驗只增不減」防護（用戶指定）：擔任傭兵的角色被鎖在安全區、無法自行掛機打怪，
@@ -2473,17 +2659,15 @@ function runItemTransaction(label, action) {
     let restore = _snapshotItemTransactionObjects([player, mapState, _audit, MISC_ITEM_CAT, MISC_CAT_ITEMS]);
     let flags = [_craftBlessCount, _lockMergeOff, _tradLootCtx, _noAffixCtx, _forceBless, _forceSherineSet, _vfxLootCtx];
     let result, completed = false;
+    let txSaveKey = null, txSaveWrapped = null;
     _itemTransaction = tx;
     _vfxLootCtx = false;
     try {
         if (_itemTransactionStorageBlocked) _itemTransactionAbort('儲存資料尚待復原');
-        let storedRaw = _lzGetStrict('lineage_idle_save_' + currentSlot);
-        if (storedRaw != null) {
-            let stored = _saveUnwrap(storedRaw);
-            if (stored.signed && !stored.ok) _itemTransactionAbort('角色存檔校驗失敗');
-            let data = JSON.parse(stored.payload);
-            if (!data || !data.p || typeof data.p !== 'object' || Array.isArray(data.p) || !data.p.cls)
-                _itemTransactionAbort('角色存檔無法完整讀取');
+        let storedMeta = _roleReadSaveMeta(currentSlot, true);
+        if (storedMeta.exists) {
+            if (storedMeta.signed && !storedMeta.ok) _itemTransactionAbort('角色存檔校驗失敗');
+            if (!storedMeta.validPlayer) _itemTransactionAbort('角色存檔無法完整讀取');
         }
         // 同時將角色身分讀取納入衝突檢查；不能對已刪除或已換人的存檔位扣料。
         if (!_roleSaveAllowed()) _itemTransactionAbort('角色存檔位已變更');
@@ -2496,12 +2680,15 @@ function runItemTransaction(label, action) {
             if (typeof sanitizeState === 'function') sanitizeState();
             _mercMonotonicExpGuard();
             // 這些操作不改寵物名冊，直接保存角色，避免 saveGame 的寵物第二階段另開交易。
-            if (!_lzSet('lineage_idle_save_' + currentSlot, _saveWrap(saveStateJson())))
+            txSaveKey = 'lineage_idle_save_' + currentSlot;
+            txSaveWrapped = _saveWrap(saveStateJson());
+            if (!_lzSet(txSaveKey, txSaveWrapped))
                 _itemTransactionAbort('角色存檔準備失敗');
         }
         if (tx.error) throw tx.error;
         _itemTransaction = null;
         if (!_commitItemTransaction(tx)) throw tx.error || new Error('儲存失敗或資料已被其他視窗更新');
+        if (txSaveKey && txSaveWrapped) _roleSeedSaveMeta(txSaveKey, txSaveWrapped, _roleFingerprint(player));
         completed = true;
     } catch (e) {
         restore();
@@ -2527,10 +2714,45 @@ function runItemTransaction(label, action) {
     return result === undefined ? true : result;
 }
 
+function _syncUiConfigToPlayer() {
+    if (!_uiConfigReady || typeof document === 'undefined' || !document.getElementById) return;
+    let prev = (player && player.config && typeof player.config === 'object') ? player.config : {};
+    let el = id => document.getElementById(id);
+    let val = (id, fb) => { let e = el(id); return e ? e.value : fb; };
+    let chk = (id, fb) => { let e = el(id); return e ? e.checked : fb; };
+    player.config = {
+        setPot: val('set-pot', prev.setPot),
+        setHpPot: val('set-hp-pot', prev.setHpPot),
+        setAutoBuyPot: chk('set-auto-buy-pot', prev.setAutoBuyPot),
+        selAtkSkill: val('sel-atk-skill', prev.selAtkSkill),
+        setMpAtk: val('set-mp-atk', prev.setMpAtk),
+        selHealSkill: val('sel-heal-skill', prev.selHealSkill),
+        setMpHeal: val('set-mp-heal', prev.setMpHeal),
+        selConvertSkill: val('sel-convert-skill', ''),
+        setHpConvert: val('set-hp-convert', ''),
+        setHpSkill: val('set-hp-skill', ''),
+        setHaste: chk('set-haste', prev.setHaste),
+        setBrave: chk('set-brave', prev.setBrave),
+        setBlue: chk('set-blue', prev.setBlue),
+        setCautious: chk('set-cautious', prev.setCautious),
+        setElfcookie: chk('set-elfcookie', prev.setElfcookie),
+        setPoly: chk('set-poly', prev.setPoly),
+        setMagicbarrier: chk('set-magicbarrier', prev.setMagicbarrier),
+        setTeleport: chk('set-teleport', prev.setTeleport),
+        setAutoBuyArrow: chk('set-auto-buy-arrow', prev.setAutoBuyArrow),   // 🧪 v3.3.15 各藥水/卷軸「自動購買」已併入「自動使用」→移除獨立收集；弓箭自動購買維持
+        autoBuffSkills: {} // 用來儲存動態生成的法術 Buff
+    };
+    // 收集所有法術 Buff 勾選框的狀態
+    (player.skills || []).forEach(sid => {
+        let box = el(`auto-sk-${sid}`);
+        if (box) player.config.autoBuffSkills[sid] = box.checked;
+    });
+}
+
 function saveGame() {
     if (typeof _itemTransaction !== 'undefined' && _itemTransaction) { _itemTransaction.saveRequested = true; return true; }
     // 死亡狀態不寫檔：避免把 player.dead=true 存進去，導致下次讀檔卡在死亡狀態而不出怪。
-    // 死亡期間沒有可保存的進度，保留上一份「存活」存檔即可。
+    // 一般死亡結算的懲罰固化統一走 saveGameAfterDeath()（只寫安全區存活版快照）。
     if (player && player.dead) return false;
     // 🛡️ v3.3.14 防「空殼玩家覆蓋既有存檔」資料遺失：標題／載入畫面的 player 是 cls:null 的空殼（尚未載入/創建角色）。
     //    5 分鐘自動存檔計時器（startGameTimers）在「返回主選單」後不會被清除、beforeunload／寵物名冊 dirty 也可能觸發 saveGame，
@@ -2550,42 +2772,20 @@ function saveGame() {
         }
         return false;
     }
+    if (!ownsSlot(currentSlot)) {
+        _handleSlotStolen();
+        return false;
+    }
     try {
     if (typeof sanitizeState === 'function') sanitizeState();   // 🛡️ 寫檔前合理性夾擠：把 runtime(Console)改出的不可能數值夾回合法範圍，連同簽章一起固化、不讓作弊值被存檔/匯出
     // 收集目前的自動化設定 UI 狀態（🛡️ 僅在 UI 已同步時重建；否則沿用記憶體中既有 config）
-    if (_uiConfigReady) {
-    player.config = {
-        setPot: document.getElementById('set-pot').value,
-        setHpPot: document.getElementById('set-hp-pot').value,
-        setAutoBuyPot: document.getElementById('set-auto-buy-pot').checked,
-        selAtkSkill: document.getElementById('sel-atk-skill').value,
-        setMpAtk: document.getElementById('set-mp-atk').value,
-        selHealSkill: document.getElementById('sel-heal-skill').value,
-        setMpHeal: document.getElementById('set-mp-heal').value,
-        selConvertSkill: document.getElementById('sel-convert-skill') ? document.getElementById('sel-convert-skill').value : '',
-        setHpConvert: document.getElementById('set-hp-convert') ? document.getElementById('set-hp-convert').value : '',
-        setHpSkill: document.getElementById('set-hp-skill') ? document.getElementById('set-hp-skill').value : '',
-        setHaste: document.getElementById('set-haste').checked,
-        setBrave: document.getElementById('set-brave').checked,
-        setBlue: document.getElementById('set-blue').checked,
-        setCautious: document.getElementById('set-cautious').checked,
-        setElfcookie: document.getElementById('set-elfcookie').checked,
-        setPoly: document.getElementById('set-poly').checked,
-        setMagicbarrier: document.getElementById('set-magicbarrier').checked,
-        setTeleport: document.getElementById('set-teleport').checked,
-        setAutoBuyArrow: document.getElementById('set-auto-buy-arrow').checked,   // 🧪 v3.3.15 各藥水/卷軸「自動購買」已併入「自動使用」→移除獨立收集；弓箭自動購買維持
-        autoBuffSkills: {} // 用來儲存動態生成的法術 Buff
-    };
-    
-    // 收集所有法術 Buff 勾選框的狀態
-    player.skills.forEach(sid => {
-        let chk = document.getElementById(`auto-sk-${sid}`);
-        if (chk) player.config.autoBuffSkills[sid] = chk.checked;
-    });
-    }   // ← _uiConfigReady 閘（審計#1）
+    _syncUiConfigToPlayer();
 
     _mercMonotonicExpGuard();   // 🤝 v3.8.2 受僱中經驗只增不減：序列化前吸收磁碟較高的等級/經驗，防舊快照覆蓋待領帳本領取的經驗
-    if(!_lzSet('lineage_idle_save_' + currentSlot, _saveWrap(saveStateJson()))) throw new Error('persistent storage write failed');   // 🔧 寫入成功才回報；並由 saveStateJson 排除戰鬥面向暫存參照
+    let saveKey = 'lineage_idle_save_' + currentSlot;
+    let wrapped = _saveWrap(saveStateJson());
+    if(!_lzSet(saveKey, wrapped)) throw new Error('persistent storage write failed');   // 🔧 寫入成功才回報；並由 saveStateJson 排除戰鬥面向暫存參照
+    _roleSeedSaveMeta(saveKey, wrapped, _roleFingerprint(player));
     if(typeof petRosterSave === 'function' && !petRosterSave()) throw new Error('pet roster write failed');
     try {
         if (window.SaveShadow && typeof window.SaveShadow.recordSlot === 'function') {
@@ -2602,6 +2802,57 @@ function saveGame() {
             // ⚠️ v3.5.92 原文案宣稱「倉庫存取將暫停」＝不存在的機制（唯一的倉庫暫停在 js/12 loadWarehouse 讀取失敗處，
             //    與存檔失敗無關）。寵物上限回滾會走到這裡並在下一拍補存成功，玩家等於被假警報趕去重新整理。
             logSys('<span class="text-red-400 font-bold">⚠ 遊戲進度儲存失敗，本次進度未寫入。請重新整理後再試；若反覆失敗，請先用「匯出進度」備份存檔。</span>');
+        }
+        return false;
+    }
+}
+
+// 🛡️ v4.63.1 (N-5)：一般死亡懲罰結算完成後，額外寫出一份「安全區存活版」快照：
+//    1. 固化經典模式 5% 經驗損失、deathLog、紅名噴裝／pvpLostItems 與死亡前最多 5 分鐘進度（重整不掉進度亦不可 SL 規避懲罰）。
+//    2. 僅改動序列化副本（dead:false、安全區地圖、滿血），絕不改動記憶體中的死亡狀態（仍可點原地復活或祈求復活）。
+//    3. 刻意不走 window.saveGame 包裝，避免 js/27 的 _offlinePrepareSnapshot 覆蓋 _offlineLockAfterDeath() 的 eligible:false。
+function saveGameAfterDeath() {
+    if (typeof _itemTransaction !== 'undefined' && _itemTransaction) return false;
+    if (!player || !player.cls || !player.dead) return false;
+    if (!_roleSaveAllowed()) {
+        if (!_saveFailureNotified && typeof logSys === 'function') {
+            _saveFailureNotified = true;
+            logSys('<span class="text-red-400 font-bold">⚠ 此角色已被刪除或存檔位已更換角色，本分頁已停止寫入。請關閉此分頁。</span>');
+        }
+        return false;
+    }
+    if (!ownsSlot(currentSlot)) {
+        _handleSlotStolen();
+        return false;
+    }
+    try {
+        if (typeof sanitizeState === 'function') sanitizeState();
+        _syncUiConfigToPlayer();
+        let saveKey = 'lineage_idle_save_' + currentSlot;
+        let wrapped = _saveWrap(saveStateJson({ safeDeathRevive: true }));
+        if (!_lzSet(saveKey, wrapped)) {
+            throw new Error('persistent storage write failed');
+        }
+        _roleSeedSaveMeta(saveKey, wrapped, _roleFingerprint(player));
+        if (typeof petRosterSave === 'function' && !petRosterSave()) throw new Error('pet roster write failed');
+        try {
+            if (window.SaveShadow && typeof window.SaveShadow.recordSlot === 'function') {
+                window.SaveShadow.recordSlot(currentSlot, { name: player.name, cls: player.cls, lv: player.lv, gold: player.gold });
+            }
+        } catch (_shErr) {}
+        // 🛡️ F-3：死亡安全快照落盤成功時同步提交補跑還原憑證，防強殺重開重複入帳
+        try {
+            if (typeof window !== 'undefined' && typeof window.offlineCatchupSaveCommitted === 'function') {
+                window.offlineCatchupSaveCommitted();
+            }
+        } catch (_ocErr) {}
+        _saveFailureNotified = false;
+        return true;
+    } catch (e) {
+        try { console.error('[saveGameAfterDeath] failed', e); } catch (_e) {}
+        if (!_saveFailureNotified && typeof logSys === 'function') {
+            _saveFailureNotified = true;
+            logSys('<span class="text-red-400 font-bold">⚠ 死亡結算存檔失敗，本次進度未寫入。復活後請手動確認存檔或先匯出備份。</span>');
         }
         return false;
     }
@@ -2710,6 +2961,7 @@ function loadGame() {
         document.getElementById('creation-screen').classList.add('hidden');
         document.getElementById('game-screen').classList.remove('hidden');
         document.body.classList.add('game-bg-dim');   // 正式遊戲後：背景淡化
+        claimSlotOwner(currentSlot);
         
         player.inv.forEach(i => { if(i.lock === undefined) i.lock = false; });
         player.inv.forEach(i => { if(i.junk === undefined) i.junk = false; });
@@ -2922,6 +3174,7 @@ function loadGame() {
             }
         });
         syncShahaArrow();   // 🏝️ 沙哈之弓：載入時校正無限箭狀態
+        try { if (typeof sanitizeAllies === 'function') sanitizeAllies(); } catch (e) { console.warn('sanitizeAllies', e); }   // 🛡️ 載入清理：移除非法/重複/僱到自己/超職業硬上限的傭兵
         calcStats();
         try { if (typeof _petEnforceCarry === 'function') { _petEnforceCarry(); if (_petRosterDirty) petRosterSave(); } } catch (e) { console.warn('pet carry enforcement', e); }
         applySherineTheme();   // 🔮 還原席琳的世界視覺主題

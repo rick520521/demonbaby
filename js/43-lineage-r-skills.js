@@ -3254,19 +3254,19 @@ function lrApplyManaShield(dmg) {
   return Math.max(1, dmg - absorbed);
 }
 
-// 4) 近戰物理無視硬皮百分比（疊加入 getPhysicalDmg 硬皮扣減）
+// 4) 近戰物理硬皮穿透點數（硬皮 2.0：併入 getEntityPersistentHardPen 職業 E 群組）
 function lrMeleeIgnoreHardPct(ent) {
   if (!ent) return 0;
-  let pct = 0;
-  if (lrHasSkill(ent, 'sk_knight_force_stun')) pct += 8;
+  let pts = 0;
+  if (lrHasSkill(ent, 'sk_knight_force_stun')) pts += 6;
   if (lrHasSkill(ent, 'sk_knight_master_sword') && ent.eq && ent.eq.wpn && typeof getWeaponTags === 'function') {
-    if (getWeaponTags(ent.eq.wpn.id).includes('雙手劍')) pct += 15;
+    if (getWeaponTags(ent.eq.wpn.id).includes('雙手劍')) pts += 9;
   }
-  if (lrHasSkill(ent, 'sk_dark_armorbreak_destiny')) pct += 15;
-  if (lrHasSkill(ent, 'sk_dark_armorbreak_abyss')) pct += 10;   // 合計 +25%
-  if (lrHasSkill(ent, 'sk_dragon_halpas')) pct += 15;
-  if (lrHasSkill(ent, 'sk_warrior_outlaw_abs')) pct += 12;
-  return pct;
+  if (lrHasSkill(ent, 'sk_dark_armorbreak_destiny')) pts += 10;
+  if (lrHasSkill(ent, 'sk_dark_armorbreak_abyss')) pts += 7;   // 合計 +17
+  if (lrHasSkill(ent, 'sk_dragon_halpas')) pts += 15;
+  if (lrHasSkill(ent, 'sk_warrior_outlaw_abs')) pts += 16;
+  return pts;
 }
 
 // 4b) 近戰生命吸取百分比（🪓 戰士【血腥之斧】：持斧類武器近戰普攻 4% 吸血）
@@ -3689,7 +3689,7 @@ function lrTryConquerorDodgeCounter(mob, idx) {
 }
 
 // 8c) ⚔️🗡️ 近戰普攻命中觸發鉤子：劍士《肆虐：爆發》、黑妖《影之侵襲》、黑妖神話《暗影之足：追擊者》滿血首擊追斬
-function lrOnPlayerMeleeHit(target, baseDmg, wasFullHp) {
+function lrOnPlayerMeleeHit(target, baseDmg, wasFullHp, hitRes) {
   if (typeof player === 'undefined' || !player || player.dead || !target || target.curHp <= 0 || target._dead || !(baseDmg > 0)) return;
   if (lrHasSkill(player, 'sk_fencer_rage_burst') && player.buffs && (player.buffs.sk_fencer_rage || 0) > 0 && Math.random() < 0.18) {
     let waveDmg = Math.max(1, Math.floor(baseDmg * 1.35));
@@ -3703,7 +3703,10 @@ function lrOnPlayerMeleeHit(target, baseDmg, wasFullHp) {
     }
   }
   if (target.curHp > 0 && lrHasSkill(player, 'sk_dark_shadow_assault') && Math.random() < 0.22) {
-    let hsBypass = Math.floor((typeof mobHardSkin === 'function' ? mobHardSkin(target) : 0) * 0.20);
+    let _saHsFull = (typeof mobHardSkin === 'function' ? mobHardSkin(target) : 0);
+    let hsBypass = (hitRes && typeof consumeHardSkinRefund === 'function')
+      ? consumeHardSkinRefund(hitRes, _saHsFull, 0.20, true)
+      : Math.floor(_saHsFull * 0.20);
     let saDmg = Math.max(1, Math.floor((baseDmg + hsBypass) * 1.35));
     target.curHp -= saDmg;
     target.justHit = 'phys';
@@ -4044,7 +4047,7 @@ function lrCastActiveAttackSkill(skId, sk, cost, isFreeCast) {
     }
     let hasRed = !isOsiris && lrHasSkill(player, 'sk_illu_ensnare_red');
     let magBonus = lrMagicBonusParams(player, skId, sk);
-    let baseIgnMr = (isOsiris ? 30 : 20) + (magBonus.ignoreMrPct || 0);
+    let baseIgnMr = (isOsiris ? 30 : 20) + (magBonus.ignoreMrPct || 0) + (typeof rsGetSpellIgnoreMrPct === 'function' ? rsGetSpellIgnoreMrPct(player) : 0);
     let skillMult = (isOsiris ? 2.8 : (hasRed ? 2.6 : 2.2)) * (magBonus.dmgMult || 1.0);
     let dStat = player.d || {};
     let spVal = Math.max(10, (dStat.magicDmg || 0) + Math.floor((dStat.int || 12) * 0.8));
@@ -4054,7 +4057,7 @@ function lrCastActiveAttackSkill(skId, sk, cost, isFreeCast) {
     let totalAll = 0, anyCrit = false;
     targets.forEach(m => {
       if (player.dead || !m || m.curHp <= 0 || m._dead) return;
-      let effMr = Math.max(0, Math.floor((m.mr || 0) * (1 - Math.min(75, baseIgnMr) / 100)));
+      let effMr = (typeof applySpellIgnoreMr === 'function') ? applySpellIgnoreMr(m.mr || 0, baseIgnMr) : Math.max(0, Math.floor((m.mr || 0) * (1 - Math.min(50, baseIgnMr) / 100)));
       let mrF = (typeof mrMult === 'function') ? mrMult(effMr) : Math.max(0.3, 1 - effMr * 0.005);
       let isCrit = (Math.random() * 100 < critRate);
       if (isCrit) { anyCrit = true; lrOnMagicOrQiguCrit(player); }
@@ -4206,14 +4209,15 @@ function lrCastActiveAttackSkill(skId, sk, cost, isFreeCast) {
   } else if (sk.lrAtk === 'knight_abs_blade') {
     let hasBind = lrHasSkill(player, 'sk_knight_abs_blade_bind');
     if (Math.random() < 0.50) {
-      let shred = hasBind ? 5 : 3;
-      if ((t.hardSkin || 0) > 0) t.hardSkin = Math.max(0, t.hardSkin - shred);
+      if (typeof applyMobSunder === 'function') {
+        applyMobSunder(t, hasBind ? 2 : 1, { sourceKey: 'player:sk_knight_abs_blade', cap: 4, ignoreIcd: hasBind });
+      }
       t._lrAbsBrokenUntil = now + 60;
       t._lrAbsBrokenBind = hasBind;
       if (hasBind) t._lrAbsBindSlowUntil = now + 40;
       extraNotes.push(hasBind
-        ? '觸發【絕禦之刃：禁錮】削 5 層硬皮、受物理傷害 +18%（6秒）、目標攻速 -20%（4秒）'
-        : '觸發【絕禦破盾】受物理傷害 +12%（6秒）');
+        ? '觸發【絕禦之刃：禁錮】施加 2 層碎甲、受物理傷害 +18%（6秒）、目標攻速 -20%（4秒）'
+        : '觸發【絕禦破盾】施加 1 層碎甲、受物理傷害 +12%（6秒）');
     }
   } else if (sk.lrAtk === 'knight_shock_assault') {
     t._lrShockAssaultUntil = now + 60;
@@ -4277,10 +4281,12 @@ function lrCastActiveAttackSkill(skId, sk, cost, isFreeCast) {
     }
   } else if (sk.lrAtk === 'dragon_destroy') {
     let isRuin = lrHasSkill(player, 'sk_dragon_destroy_ruin');
-    if ((t.hardSkin || 0) > 0) t.hardSkin = Math.max(0, t.hardSkin - 3);
+    if (typeof applyMobSunder === 'function') {
+      applyMobSunder(t, 2, { sourceKey: 'player:sk_dragon_destroy', cap: 5, ignoreIcd: true });
+    }
     t._lrDragonDestroyUntil = now + 80;
     t._lrDragonDestroyRuin = isRuin;
-    extraNotes.push(isRuin ? '施加【撕裂護甲：毀滅】削 3 層硬皮、受物傷 +24%、命中 -9（8秒）' : '施加【撕裂護甲】削 3 層硬皮、受物傷 +16%、命中 -5（8秒）');
+    extraNotes.push(isRuin ? '施加【撕裂護甲：毀滅】施加 2 層碎甲（上限 5）、受物傷 +24%、命中 -9（8秒）' : '施加【撕裂護甲】施加 2 層碎甲（上限 5）、受物傷 +16%、命中 -5（8秒）');
   } else if (sk.lrAtk === 'warrior_demolition') {
     t._lrDemoBrokenUntil = now + 60;
     extraNotes.push('施加【崩壞碎甲】受全傷 +18%（6秒）');
@@ -4450,12 +4456,22 @@ function openLineageRSkillBox(item, keepFilter) {
   if (!modal && typeof document !== 'undefined' && document.body) {
     modal = document.createElement('div');
     modal.id = 'lr-skillbox-modal';
-    modal.className = 'fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center';
+    modal.className = 'm-overlay fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center';
     modal.onclick = function (ev) { if (ev.target === modal) closeLineageRSkillBox(); };
     document.body.appendChild(modal);
   }
   if (!modal) return false;
-  modal.style.cssText = 'z-index:10250; padding: max(12px, env(safe-area-inset-top, 12px)) 10px max(12px, env(safe-area-inset-bottom, 12px)); overscroll-behavior: contain;';
+  const _useMobV2 = !!(typeof window !== 'undefined' && window.MobileV2 && typeof window.MobileV2.isEnabled === 'function' && window.MobileV2.isEnabled());
+  modal.classList.toggle('m-overlay', _useMobV2);
+  if (_useMobV2) {
+    // 啟用 MobileV2 時由 .m-overlay CSS 控制四邊安全區／鍵盤避讓與橫向矮螢幕規則，不以 inline padding 覆蓋
+    modal.style.cssText = '';
+    if (typeof window.MobileV2.lockOverlayTouch === 'function') {
+      window.MobileV2.lockOverlayTouch(modal, '#lr-skillbox-list, .m-scroll');
+    }
+  } else {
+    modal.style.cssText = 'z-index:10250; padding: max(12px, env(safe-area-inset-top, 12px)) 10px max(12px, env(safe-area-inset-bottom, 12px)); overscroll-behavior: contain;';
+  }
 
   let gm = LINEAGE_R_GRADE_META[grade] || LINEAGE_R_GRADE_META['英雄'];
   let curClsLabel = LINEAGE_R_CLS_LABELS[player.cls] || player.cls || '當前職業';
@@ -4495,23 +4511,32 @@ function openLineageRSkillBox(item, keepFilter) {
     `;
   }).join('');
 
+  const cardStyle = _useMobV2
+    ? `border-color:${gm.border};`
+    : `border-color:${gm.border}; display:flex; flex-direction:column; max-height:86vh; max-height:calc(100dvh - 28px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); overflow:hidden;`;
+  const listStyle = _useMobV2
+    ? ''
+    : 'flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y;';
   modal.innerHTML = `
-    <div id="lr-skillbox-card" class="w-full max-w-2xl bg-slate-950/95 rounded-2xl border-2 shadow-2xl" style="border-color:${gm.border}; display:flex; flex-direction:column; max-height:86vh; max-height:calc(100dvh - 28px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); overflow:hidden;">
-      <div class="flex items-center justify-between px-4 py-3 border-b border-slate-700 shrink-0" style="background:${gm.bg};">
+    <div id="lr-skillbox-card" class="${_useMobV2 ? 'm-card ' : ''}w-full max-w-2xl bg-slate-950/95 rounded-2xl border-2 shadow-2xl" style="${cardStyle}">
+      <div class="${_useMobV2 ? 'm-head ' : ''}flex items-center justify-between px-4 py-3 border-b border-slate-700 shrink-0" style="background:${gm.bg};">
         <div class="min-w-0 pr-2">
           <div class="text-base sm:text-lg font-bold truncate" style="color:${gm.color};">📦 ${boxDef.n}</div>
           <div class="text-xs text-slate-200 mt-0.5">剩餘持有：${item.cnt || 1} 個 — 請點選欲領取的${grade === '神話' ? '神話／唯一' : grade}階技能書（每次消耗 1 箱）</div>
         </div>
-        <button type="button" onclick="closeLineageRSkillBox()" class="btn px-3 py-2 bg-slate-800 hover:bg-slate-700 border-slate-600 text-slate-200 font-bold shrink-0" style="min-height:40px;">✕ 關閉</button>
+        <button type="button" onclick="closeLineageRSkillBox()" class="btn px-3 py-2 bg-slate-800 hover:bg-slate-700 border-slate-600 text-slate-200 font-bold shrink-0" style="min-height:${_useMobV2 ? '44px' : '40px'};">✕ 關閉</button>
       </div>
-      <div class="flex items-center gap-2 px-4 py-2 border-b border-slate-800 bg-slate-900/90 shrink-0">
-        <button type="button" onclick="setLineageRSkillBoxFilter('all')" class="btn px-3 py-1.5 text-xs font-bold ${_lrSkillBoxFilter === 'all' ? 'bg-amber-700 border-amber-400 text-white' : 'bg-slate-800 border-slate-600 text-slate-300'}" style="min-height:36px;">全部職業 (${fullPool.length})</button>
-        <button type="button" onclick="setLineageRSkillBoxFilter('cur')" ${curClsCount === 0 ? 'disabled' : ''} class="btn px-3 py-1.5 text-xs font-bold ${curClsCount === 0 ? 'opacity-50 cursor-not-allowed bg-slate-800 border-slate-700 text-slate-500' : (_lrSkillBoxFilter === 'cur' ? 'bg-emerald-700 border-emerald-400 text-white' : 'bg-slate-800 border-slate-600 text-slate-300')}" style="min-height:36px;">🎯 只看${curClsLabel} (${curClsCount})</button>
+      <div class="${_useMobV2 ? 'm-head ' : ''}flex items-center gap-2 px-4 py-2 border-b border-slate-800 bg-slate-900/90 shrink-0">
+        <button type="button" onclick="setLineageRSkillBoxFilter('all')" class="btn px-3 py-1.5 text-xs font-bold ${_lrSkillBoxFilter === 'all' ? 'bg-amber-700 border-amber-400 text-white' : 'bg-slate-800 border-slate-600 text-slate-300'}" style="min-height:${_useMobV2 ? '40px' : '36px'};">全部職業 (${fullPool.length})</button>
+        <button type="button" onclick="setLineageRSkillBoxFilter('cur')" ${curClsCount === 0 ? 'disabled' : ''} class="btn px-3 py-1.5 text-xs font-bold ${curClsCount === 0 ? 'opacity-50 cursor-not-allowed bg-slate-800 border-slate-700 text-slate-500' : (_lrSkillBoxFilter === 'cur' ? 'bg-emerald-700 border-emerald-400 text-white' : 'bg-slate-800 border-slate-600 text-slate-300')}" style="min-height:${_useMobV2 ? '40px' : '36px'};">🎯 只看${curClsLabel} (${curClsCount})</button>
       </div>
-      <div id="lr-skillbox-list" class="p-3 sm:p-4 flex flex-col gap-2" style="flex:1 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; touch-action:pan-y;">${rowsHtml}</div>
+      <div id="lr-skillbox-list" class="${_useMobV2 ? 'm-scroll ' : ''}p-3 sm:p-4 flex flex-col gap-2" style="${listStyle}">${rowsHtml}</div>
     </div>
   `;
   modal.classList.remove('hidden');
+  if (_useMobV2 && typeof window.MobileV2.pushModal === 'function') {
+    window.MobileV2.pushModal(modal);
+  }
   return true;
 }
 
@@ -4519,7 +4544,12 @@ function closeLineageRSkillBox() {
   _lrSkillBoxActiveUid = null;
   if (typeof document === 'undefined') return;
   let modal = document.getElementById('lr-skillbox-modal');
-  if (modal) modal.classList.add('hidden');
+  if (modal) {
+    modal.classList.add('hidden');
+    if (typeof window !== 'undefined' && window.MobileV2 && typeof window.MobileV2.popModal === 'function') {
+      window.MobileV2.popModal(modal);
+    }
+  }
 }
 
 function claimLineageRSkillBox(boxUid, bookId) {
@@ -4776,10 +4806,10 @@ function _lrCalcP9MagicDamage(t, ele, diceSum, flatBase, tier) {
   let effMr = (t.st && t.st.mrhalf > 0) ? (t.mr / 2) : (t.mr || 0);
   if (t.st && t.st.muddywater > 0) effMr = Math.floor(effMr * 0.75);
   let _lrMag = (typeof lrMagicBonusParams === 'function') ? lrMagicBonusParams(player, '', { ele: ele || 'none' }) : null;
-  let _ignMr = ((_lrMag && _lrMag.ignoreMrPct) || 0) + (typeof bossRelicIgnoreMrPct === 'function' ? bossRelicIgnoreMrPct(player) : 0);
+  let _ignMr = ((_lrMag && _lrMag.ignoreMrPct) || 0) + (typeof bossRelicIgnoreMrPct === 'function' ? bossRelicIgnoreMrPct(player) : 0) + (typeof rsGetSpellIgnoreMrPct === 'function' ? rsGetSpellIgnoreMrPct(player) : 0);
   if ((t._lrGreatRevealUntil || 0) > _lrNowTicks()) _ignMr += 10;
   if ((t._lrInvisBreakUntil || 0) > _lrNowTicks()) _ignMr += 12;
-  if (_ignMr > 0) effMr = Math.floor(effMr * (1 - Math.min(75, _ignMr) / 100));
+  if (_ignMr > 0) effMr = (typeof applySpellIgnoreMr === 'function') ? applySpellIgnoreMr(effMr, _ignMr) : Math.floor(effMr * (1 - Math.min(50, _ignMr) / 100));
   let _wpn = player.eq && player.eq.wpn ? DB.items[player.eq.wpn.id] : null;
   let mrFactor = (_wpn && _wpn.spellIgnoreMr) ? 1 : (typeof mrMult === 'function' ? mrMult(Math.max(0, effMr)) : 1);
   let critRate = (dStats.magicCrit || 0) + ((_lrMag && _lrMag.bonusCrit) || 0) + lrP10MobCritBonus(t);
@@ -4860,7 +4890,8 @@ function lrCastPhase9Skill(skId, sk, cost, isFreeCast) {
     let res = (typeof getPhysicalDmg === 'function')
       ? getPhysicalDmg(dice, t, wpn, arrowData, false, false, true, false)
       : { dmg: 50, hit: true, heavy: false, crit: false };
-    let hsPen = (typeof mobHardSkin === 'function') ? Math.floor(mobHardSkin(t) * 0.15) : 0;
+    let _elHsFull = (typeof mobHardSkin === 'function') ? mobHardSkin(t) : 0;
+    let hsPen = (typeof consumeHardSkinRefund === 'function') ? consumeHardSkinRefund(res, _elHsFull, 0.15) : Math.floor(_elHsFull * 0.15);
     let totalDmg = Math.max(3, Math.floor((res.dmg + hsPen) * 2.2 * (player._setSwordSaint5 ? 1.15 : 1)));
     if (typeof lrMobVulnerabilityMult === 'function') {
       totalDmg = Math.max(3, Math.floor(totalDmg * lrMobVulnerabilityMult(t, true, !!(wpn && wpn.ranged))));
@@ -5313,7 +5344,8 @@ function lrCastPhase10Skill(skId, sk, cost, isFreeCast) {
     let res = (typeof getPhysicalDmg === 'function')
       ? getPhysicalDmg(dice, t, wpn, null, false, false, true, false)
       : { dmg: 60 };
-    let hsPen = (typeof mobHardSkin === 'function') ? Math.floor(mobHardSkin(t) * 0.20) : 0;
+    let _wbHsFull = (typeof mobHardSkin === 'function') ? mobHardSkin(t) : 0;
+    let hsPen = (typeof consumeHardSkinRefund === 'function') ? consumeHardSkinRefund(res, _wbHsFull, 0.20) : Math.floor(_wbHsFull * 0.20);
     let totalDmg = Math.max(4, Math.floor((res.dmg + hsPen) * 1.90 * (player._setSwordSaint5 ? 1.15 : 1)));
     if (typeof lrMobVulnerabilityMult === 'function') totalDmg = Math.max(4, Math.floor(totalDmg * lrMobVulnerabilityMult(t, true, false)));
     totalDmg = Math.max(4, Math.floor(totalDmg * lrP10MobVulnMult(t, true) * lrP10OutDmgMult(player)));

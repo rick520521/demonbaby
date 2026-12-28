@@ -570,9 +570,36 @@ function getDismantleCandidates() {
     return out;
 }
 
+function _keluyaRerenderPreserveScroll() {
+    let div = document.getElementById('interaction-content');
+    if (!div) return;
+    let oldList = document.getElementById('keluya-dismantle-list');
+    let prevTop = oldList ? oldList.scrollTop : 0;
+    renderUniversalCraft(div, 'npc_keluya');
+    let newList = document.getElementById('keluya-dismantle-list');
+    if (newList && prevTop > 0) newList.scrollTop = prevTop;
+}
+
 function dismantleWeaponByUid(targetUid, qty = 1) {
     if (!targetUid) return false;
-    if (!_itemTransaction) return runItemTransaction('武器分解', () => dismantleWeaponByUid(targetUid, qty));
+    if (!_itemTransaction) {
+        // 🔒 高價值武器全拆二次確認（必須放在進入交易之前，避免交易內跳阻塞視窗）
+        if (qty === 'all' && typeof confirm === 'function') {
+            let preIt = (player.inv || []).find(i => i && i.uid === targetUid);
+            if (preIt && !preIt.lock) {
+                let preD = DB.items[preIt.id];
+                let preMeta = (typeof getWeaponGradeMeta === 'function') ? getWeaponGradeMeta(preIt.id) : null;
+                let preStack = Math.max(1, Math.floor(Number(preIt.cnt) || 1));
+                if (preD && preMeta && preMeta.dismantle && (preMeta.rank >= 4 || (preIt.en || 0) >= 7)) {
+                    let preName = (typeof getItemFullName === 'function') ? getItemFullName(preIt) : preD.n;
+                    let preUnit = preMeta.dismantle.cnt + ((preIt.en || 0) >= 9 ? 1 : 0);
+                    let preRName = (DB.items[preMeta.dismantle.id] && DB.items[preMeta.dismantle.id].n) || preMeta.dismantle.id;
+                    if (!confirm(`確定要全拆「${preMeta.badge} ${preName} ×${preStack}」嗎？\n預計獲得：${preRName} ×${preUnit * preStack}`)) return false;
+                }
+            }
+        }
+        return runItemTransaction('武器分解', () => dismantleWeaponByUid(targetUid, qty));
+    }
     let idx = (player.inv || []).findIndex(i => i && i.uid === targetUid);
     if (idx === -1) return false;
     let it = player.inv[idx];
@@ -595,8 +622,7 @@ function dismantleWeaponByUid(targetUid, qty = 1) {
     let qtyLabel = takeCnt > 1 ? ` ×${takeCnt}` : '';
     logSys(`<span class="text-amber-300 font-bold">♻️【武器分解】</span>分解 ${meta.badge} ${fullName}${qtyLabel} → 獲得 <span class="text-emerald-300 font-bold">${rName} ×${totalCnt}</span>！`);
     updateUI(); renderTabs(true); saveGame();
-    let div = document.getElementById('interaction-content');
-    if (div) renderUniversalCraft(div, 'npc_keluya');
+    _keluyaRerenderPreserveScroll();
     return true;
 }
 
@@ -681,7 +707,7 @@ function buildWeaponDismantleHTML() {
     `;
 
     if (cands.length) {
-        html += `<div class="text-slate-200 font-bold text-xs mb-1.5 px-1">背包可分解武器（${totalWpnCnt} 件）：</div><div class="mb-3 pr-1" style="max-height:220px;overflow-y:auto;">`;
+        html += `<div class="text-slate-200 font-bold text-xs mb-1.5 px-1">背包可分解武器（${totalWpnCnt} 件）：</div><div id="keluya-dismantle-list" class="mb-3 pr-1" style="max-height:220px;overflow-y:auto;">`;
         cands.forEach(c => {
             let it = c.item, d = c.def, gm = c.meta;
             let rw = gm.dismantle;
@@ -1242,9 +1268,35 @@ function _whReadCached() {
     return w;
 }
 function whCountId(id, minEn) {
-    if (id === 'gold') return 0;   // 倉庫金幣不列入材料計算
+    if (id === 'gold') {
+        try { return Math.max(0, Number(_whReadCached().gold) || 0); } catch (e) { return 0; }   // 💰 v4.61.22 共同倉庫金幣一併列入計算
+    }
     let _me = Number(minEn) || 0;
     try { let w = _whReadCached(); return w.items.filter(i => i.id === id && !i.lock && (!_me || (Number(i.en) || 0) >= _me)).reduce((s, i) => s + i.cnt, 0); } catch (e) { return 0; }   // 🔒 鎖定件不算可用材料（支援 minEn 最低強化門檻）
+}
+function whConsumeGold(n) {   // 💰 v4.61.22 自共同倉庫扣除最多 n 金幣，回傳實際扣除額
+    n = Math.floor(Number(n) || 0);
+    if (n <= 0) return 0;
+    try {
+        let w = loadWarehouse();
+        if (typeof _whLoadOk !== 'undefined' && !_whLoadOk) {
+            if (_itemTransaction) _itemTransactionAbort('倉庫資料無法安全讀取，操作已取消。');
+            return 0;
+        }
+        let avail = Math.max(0, Number(w.gold) || 0);
+        if (_itemTransaction && avail < n) _itemTransactionAbort('倉庫金幣不足，操作已取消。');
+        let take = Math.min(avail, n);
+        if (take <= 0) return 0;
+        w.gold = avail - take;
+        if (!saveWarehouse(w)) {
+            if (_itemTransaction) _itemTransactionAbort('倉庫儲存失敗，操作已取消。');
+            return 0;
+        }
+        return take;
+    } catch (e) {
+        if (_itemTransaction) _itemTransactionAbort(e && e.message || '倉庫扣除金幣失敗，操作已取消。');
+        return 0;
+    }
 }
 function whConsumeId(id, n, minEn) {   // 自倉庫扣除最多 n 個（白板/低強化優先；若指定 minEn 則僅扣強化值 >= minEn），回傳實際扣除數
     if (n <= 0) return 0;
@@ -1347,7 +1399,7 @@ function questConsumeId(id, n) {
 }
 
 function invCountId(id, minEn) {
-    if (id === 'gold') return player.gold;
+    if (id === 'gold') return (Number(player.gold) || 0) + whCountId('gold');   // 💰 v4.61.22 含共同倉庫金幣
     let _me = Number(minEn) || 0;
     return player.inv.filter(i => i.id === id && !i.lock && (!_me || (Number(i.en) || 0) >= _me)).reduce((s, i) => s + i.cnt, 0) + whCountId(id, _me);   // 🔧 含倉庫存量・🔒 鎖定件不列入・支援 minEn 強化門檻
 }
@@ -1396,7 +1448,7 @@ function consumeAnyOf(ids, n, minEn) {
     if (_itemTransaction && need > 0) _itemTransactionAbort('製作材料扣除不足，操作已取消。');
 }
 function buildPool() {
-    let pool = { gold: player.gold };
+    let pool = { gold: (Number(player.gold) || 0) + whCountId('gold') };   // 💰 v4.61.22 倉庫金幣一併列入製作模擬池
     for (let it of player.inv) if (!it.lock) pool[it.id] = (pool[it.id] || 0) + it.cnt;   // 🔒 與實際扣除口徑一致
     try { for (let it of _whReadCached().items) if (!it.lock) pool[it.id] = (pool[it.id] || 0) + it.cnt; } catch (e) {}   // 🔧 倉庫材料一併列入模擬池（⚡ 唯讀·pool 是每次新建的複本，不會動到快照）
     return pool;
@@ -1467,7 +1519,18 @@ function materialObtainable(id, cnt, minEn) {
 function consumeMaterialById(id, n, minEn) {
     let _me = Number(minEn) || 0;
     if (_itemTransaction && !(invCountId(id, _me) >= n)) _itemTransactionAbort('製作材料或金幣不足，操作已取消。');
-    if (id === 'gold') { player.gold -= n; return; }
+    if (id === 'gold') {
+        let onHand = Math.max(0, Number(player.gold) || 0);
+        let takeHand = Math.min(onHand, n);
+        player.gold = onHand - takeHand;
+        let remain = n - takeHand;
+        if (remain > 0) {
+            let takenWh = whConsumeGold(remain);
+            remain -= takenWh;
+        }
+        if (_itemTransaction && remain > 0) _itemTransactionAbort('金幣扣除不足，操作已取消。');
+        return;
+    }
     let need = n, stacks = player.inv.filter(i => i.id === id && !i.lock && (!_me || (Number(i.en) || 0) >= _me)), _gone = new Set();   // 🔒 鎖定件不得當材料銷毀；minEn 門檻僅扣達標者
     // ⚠️ 排序鍵須與 whConsumeId(倉庫) 完全一致，含 seteff（席琳套裝詞綴）權重 50，否則同一件裝備
     //    放背包會被和白板同權重誤吃、放倉庫卻被正確排到最後。
@@ -1832,7 +1895,7 @@ function pandoraIsPlayerWearableEquip(id, d) {
 
 function pandoraBuyOrderAllowed(id) {
     let d = DB.items[id];
-    if (!d || !d.n || d.relic || d.relicStone || d.remains || d.doll) return false;
+    if (!d || !d.n || d.noBuyOrder || d.relic || d.relicStone || d.remains || d.doll) return false;
     if (pandoraIsEarring(id, d)) return false;
     if (/^item_pride_dom_/.test(String(id || '')) || String(d.n || '').includes('支配符')) return false;
     if (d.eff === 'card' && d.cardMob && d.cardTier >= 1 && d.cardTier <= 3) return true;
@@ -2330,12 +2393,13 @@ function pandoraRenderMarket(div) {
         let inst = { id: s.id, bless: s.bless === true };
         let rare = s.weight === 1;
         let afford = (player.gold || 0) >= s.price;
-        let border = s.sold ? 'border-slate-700' : rare ? 'border-purple-400 shadow-[0_0_8px_rgba(192,132,252,0.45)]' : 'border-slate-600';
+        let border = s.sold ? 'border-slate-700' : rare ? 'border-purple-400' : 'border-slate-600';
+        let rareGlowStyle = (!s.sold && rare) ? ' style="box-shadow:0 0 8px rgba(192,132,252,0.45);"' : '';
         // 三欄橫條：圖示｜名稱/價格｜購買鈕；卡片加寬後保留完整名稱與清楚點擊區。
         let btn = s.sold
             ? `<button disabled class="btn shrink-0 bg-slate-700 border-slate-600 opacity-60 cursor-not-allowed font-bold rounded pandora-card-buy">售出</button>`
             : `<button onclick="buyPandoraItem(${i})" ${afford ? '' : 'disabled'} class="btn shrink-0 ${afford ? 'bg-purple-700 hover:bg-purple-600 border-purple-500' : 'bg-slate-700 border-slate-600 opacity-60 cursor-not-allowed'} font-bold rounded pandora-card-buy">購買</button>`;
-        return `<div class="pandora-market-card rounded-md border ${border} bg-slate-900/80 flex items-center ${s.sold ? 'opacity-70' : ''}"
+        return `<div class="pandora-market-card rounded-md border ${border} bg-slate-900/80 flex items-center ${s.sold ? 'opacity-70' : ''}"${rareGlowStyle}
             onmouseenter="pandoraTipShow(event,${i})" onmousemove="pandoraTipMove(event)" onmouseleave="pandoraTipHide()">
             <div class="pandora-collection-icon pandora-card-icon-wrap">
                 <img src="${getIconUrl(d)}" onerror="this.src='https://placehold.co/40x40/1e293b/ffffff?text=?';" class="pandora-card-icon object-contain ${s.sold ? 'grayscale opacity-40' : getGlowClass(inst, d)}${(typeof getSkillBookFrameClass === 'function' ? (' ' + getSkillBookFrameClass(d)) : '')}">
@@ -2455,7 +2519,7 @@ function cancelEditName() {
 window.onload = () => {
     migrateSaves();
     try { _applyVfxPref(); } catch (e) {}   // 🎚️ 套用標題畫面的「戰鬥特效開關」偏好（持久化於 localStorage）
-    try { let _v = document.getElementById('login-version'); if (_v && typeof GAME_VERSION !== 'undefined') _v.textContent = GAME_VERSION; } catch (e) {}   // 🏷️ 登入頁面版本號：以 GAME_VERSION 為單一真相來源
+    try { let _v = document.getElementById('login-version'); if (_v && typeof GAME_VERSION !== 'undefined') _v.textContent = String(GAME_VERSION).replace(/-神話開端$/, ''); } catch (e) {}   // 🏷️ 登入頁面版本號：以 GAME_VERSION 為單一真相來源（畫面隱藏後綴 -神話開端）
     try { if (typeof wireBuffEnders === 'function') wireBuffEnders(); } catch (e) {}   // 🔧 藥水/卷軸維持型增益勾選框：取消打勾即立即結束
 };
 
@@ -2556,6 +2620,14 @@ window.onload = () => {
         if(sk.desc) eff.push(sk.desc);   // 📜 v3.1.79 稽核修：被動效果說明（戰士印記/王者加護等寫在 desc·原 tooltip 不讀→玩家 hover 看不到效果）
         if(sk.d && typeof sk.d === 'string') eff.push(sk.d);   // 📜 v3.1.79 稽核修：字串型 d 說明（粉碎能量/心靈破壞·與物件型 d(數值加成) 同名不同型）
         if(eff.length) parts.push(`<div class="text-rose-300" style="font-size:12px;">${eff.join(' ／ ')}</div>`);
+        if(typeof window !== 'undefined' && window.QuickLearn && typeof window.QuickLearn.findForSkill === 'function') {
+            let _qlHit = window.QuickLearn.findForSkill(sid);
+            if(_qlHit) {
+                let _qlFrom = _qlHit.source === 'wh' ? '共同倉庫' : '背包';
+                let _qlBook = (DB.items && DB.items[_qlHit.itemId] && DB.items[_qlHit.itemId].n) || '技能書';
+                parts.push(`<div class="text-amber-300 font-bold" style="font-size:11px;margin-top:4px;">📖 可快速學習：點擊圖示立即學習（消耗${_qlFrom}《${_qlBook}》×1）</div>`);
+            }
+        }
         if(sk.msg) parts.push(`<div class="text-slate-400" style="font-size:11px;margin-top:4px;">${sk.msg}</div>`);
         return parts.join('');
     }
@@ -2576,7 +2648,7 @@ window.onload = () => {
             let _isMagTip = (typeof isMagicGradeWeapon === 'function') && isMagicGradeWeapon(id);
             let _qNamesTip = (typeof QUALITY_TIER_NAMES !== 'undefined') ? QUALITY_TIER_NAMES : ['普通', '優良', '精良', '完美', '大師'];
             let _qCapTip = _qNamesTip[_gmTip.maxQualityTier] || '大師';
-            let _bonusTip = _gmTip.rank === 1 ? '無階級增傷' : (_isMagTip ? `魔傷 +${_gmTip.magicDmgPct}% / 破魔 +${_gmTip.ignMrPct}%` : `物傷 +${_gmTip.physDmgPct}% / 破甲 +${_gmTip.ignHardPct}%`);
+            let _bonusTip = _gmTip.rank === 1 ? '無階級破防' : (_isMagTip ? `破魔 +${_gmTip.ignMrPct}%` : `破甲 +${_gmTip.ignHardPct}%`);
             parts.push(`<div style="font-size:11px;color:${_gmTip.color};margin-bottom:3px;">⚔️ ${_gmTip.badge}：${_bonusTip} ｜ 重鑄${_gmTip.maxReforgeSlots}槽 ｜ 品質上限【${_qCapTip}】</div>`);
         }
         if(d.type === 'wpn'){

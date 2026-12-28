@@ -42,7 +42,15 @@ const MAP_CATEGORIES = {
         {v:'dark_dragon_1f',t:'闇龍的地監 1樓',c:'#a78bfa'},
         {v:'dark_dragon_2f',t:'闇龍的地監 2樓',c:'#c084fc'},
         {v:'rasta_silent_hall',t:'沉默的拉斯塔巴德・統治迴廊',c:'#e879f9'},
-        {v:'rasta_giltas_throne',t:'沉默的拉斯塔巴德・吉爾塔斯王座',c:'#f43f5e'}
+        {v:'rasta_giltas_throne',t:'沉默的拉斯塔巴德・吉爾塔斯王座',c:'#f43f5e'},
+        // ⚖️ v4.64 第 5 章：七封印墓園（7 層爬塔式地下陵墓，Lv.80～87）
+        {v:'seals_1f',t:'1F 烈士墓園',c:'#fcd34d'},
+        {v:'seals_2f',t:'2F 異端者墓穴',c:'#fbbf24'},
+        {v:'seals_3f',t:'3F 朝聖者廟宇',c:'#f59e0b'},
+        {v:'seals_4f',t:'4F 災星墓園',c:'#fb923c'},
+        {v:'seals_5f',t:'5F 魔導封印陵',c:'#f97316'},
+        {v:'seals_6f',t:'6F 聖者罪人廊',c:'#f43f5e'},
+        {v:'seals_7f',t:'7F 使徒廟宇',c:'#e879f9'}
     ],
     special: [
         {v:'training',t:'新兵修練場'}, {v:'dream_island',t:'夢幻之島'},   // ⚔️ 決鬥競技場刻意不列選單：入口＝古魯丁村莊「鬥技場管理者 巴魯特」（js/28 pvpArenaEnter 臨時補 option 傳送）
@@ -190,6 +198,15 @@ const MAP_REGIONS = [
     ]},
     { key: 'sherine', label: '席琳神殿', maps: [
         {v:'town_sherine', t:'席琳神殿'}
+    ]},
+    { key: 'seals', label: '七封印墓園', maps: [
+        {v:'seals_1f', t:'1F 烈士墓園'},
+        {v:'seals_2f', t:'2F 異端者墓穴'},
+        {v:'seals_3f', t:'3F 朝聖者廟宇'},
+        {v:'seals_4f', t:'4F 災星墓園'},
+        {v:'seals_5f', t:'5F 魔導封印陵'},
+        {v:'seals_6f', t:'6F 聖者罪人廊'},
+        {v:'seals_7f', t:'7F 使徒廟宇'}
     ]}
 ];
 // 由地圖 v 找回 MAP_CATEGORIES 的原始定義（顏色/進入條件/原名）
@@ -819,8 +836,12 @@ function startSiege(faction, city) {
     player.siege = { active:true, city:city, gateKilled:false, towerKilled:false, endTime: Date.now() + 30*60*1000, kills:0, result:null, cooldownUntil:0, accCdUntil:accCdUntil, npcDefenderClanId:_defender ? _defender.id : null };
     let _defenderMsg = _defender ? `守城方為 NPC 血盟【${typeof clanEsc === 'function' ? clanEsc(_defender.name) : _defender.name}】，敵軍重生速度加倍。` : '';
     logSys(`⚔ <span class="text-red-300 font-bold">攻城戰開始！</span>限時 30 分鐘。${_defenderMsg}攻破【${cfg.gate}】後進攻【${cfg.innerName}】，於時限內擊殺【${cfg.tower}】即可獲勝！`);
+    if (typeof closeNpcInteraction === 'function') closeNpcInteraction();
     setMapSelectors(cfg.outer);
     changeMap(true);
+    if (typeof mobSetNav === 'function' && typeof document !== 'undefined' && document.body && document.body.classList.contains('ui-mobile')) {
+        try { mobSetNav('battle'); } catch (e) {}
+    }
     updateUI();
 }
 function endSiege(result) {
@@ -1343,12 +1364,18 @@ function doBianAttrBatch(slotKey, ele, targetTier) {
     if (cur && cur.ele !== ele && typeof confirm === 'function') {
         if (!confirm(`目前武器屬性為「${cur.n}（第${cur.tier}階）」，確定要改衝「${cfg.n.slice(0, 2)}第 ${goal} 階」嗎？\n（切換屬性成功將從第 1 階開始）`)) return;
     }
-    let sc = player.inv.find(i => i && i.id === cfg.id);
-    if (!sc || (sc.cnt || 0) < 1) { logSys(`<span class="text-red-400">缺少 ${cfg.n}。</span>`); return; }
+    const _findScroll = () => player.inv.find(i => i && i.id === cfg.id && (i.cnt || 0) > 0);
+    let sc = _findScroll();
+    if (!sc) { logSys(`<span class="text-red-400">缺少 ${cfg.n}。</span>`); return; }
 
     let used = 0, wins = 0;
     const MAX_ROLLS = 500;
-    while (used < MAX_ROLLS && sc.cnt > 0) {
+    while (used < MAX_ROLLS) {
+        if (!sc || (sc.cnt || 0) <= 0) {
+            player.inv = player.inv.filter(i => i && (i.id !== cfg.id || (i.cnt || 0) > 0));
+            sc = _findScroll();
+            if (!sc) break;
+        }
         let nowCur = getAttrAffix(item.attr);
         let same = !!(nowCur && nowCur.ele === ele);
         let nextTier = same ? (nowCur.tier + 1) : 1;
@@ -1357,12 +1384,13 @@ function doBianAttrBatch(slotKey, ele, targetTier) {
         sc.cnt--;
         used++;
         if (Math.random() < 0.07) {
-            item.attr = attrKeyOf(ele, nextTier);
+            item.attr = ATTR_ELE_PREFIX[ele] + nextTier;
+            if (!same && (item.attrMagic || item.attrMagicStar)) { delete item.attrMagic; delete item.attrMagicStar; }
             wins++;
             if (nextTier >= goal) break;
         }
     }
-    if (sc.cnt <= 0) player.inv = player.inv.filter(i => i && i.uid !== sc.uid);
+    player.inv = player.inv.filter(i => i && (i.id !== cfg.id || (i.cnt || 0) > 0));
     let endCur = getAttrAffix(item.attr);
     let reached = !!(endCur && endCur.ele === ele && endCur.tier >= goal);
     let endTxt = endCur ? `<span class="c-attr-${attrCanon(item.attr)} font-bold">${endCur.n}（第${endCur.tier}階）</span>` : '無屬性';
@@ -1622,6 +1650,21 @@ function changeMap(force) {
         return;
     }
     let _changeTarget = document.getElementById('map-select').value;
+    // 📜 v4.64.2 七封印墓園（1F~7F）：僅主線第 5 章進行中開放（st.ch === 4）；未到或通關後暫時關閉
+    if (!force && /^seals_[1-7]f$/.test(_changeTarget || '')) {
+        let _st5 = (typeof storyEnsureState === 'function') ? storyEnsureState() : null;
+        let _ch5Idx = _st5 ? (typeof _st5.ch === 'number' ? _st5.ch : 0) : 0;
+        if (_ch5Idx < 4) {
+            syncMapSelectors();
+            if (typeof logSys === 'function') logSys('<span class="text-amber-300">🔒【七封印墓園】需推進主線至第 5 章《北征艾爾摩・七封印墓園與雙生使》方可開啟進入！</span>');
+            return false;
+        }
+        if (_ch5Idx > 4) {
+            syncMapSelectors();
+            if (typeof logSys === 'function') logSys('<span class="text-amber-300">🔒【七封印墓園】雙生使封印已平息，墓園暫時關閉，待未來主線推進後再度開放！</span>');
+            return false;
+        }
+    }
     if (_changeTarget !== mapState.current && typeof mercenaryRoleBattleBlocked === 'function' && mercenaryRoleBattleBlocked(_changeTarget)) {
         syncMapSelectors();
         return false;
@@ -1737,6 +1780,13 @@ function changeMap(force) {
     if (typeof giltasKeepOnLeave === 'function' && document.getElementById('map-select').value !== mapState.current) giltasKeepOnLeave();   // 🌑 v3.4.16 離開受詛咒聖地（回村/戰敗復活/切圖統一經此·helper 自帶地圖 gate）→ 吉爾塔斯 HP 保留判定＋提示
     let _prevMapKey = mapState.current;
     mapState.current = document.getElementById('map-select').value;
+    // 🛡️ 換圖／死亡回村／傳送時自動關閉可能仍開啟的 NPC／攻城浮動視窗（包含野外掛於 body 的情況），避免殘留全螢幕暗幕
+    {
+        let _tic = document.getElementById('town-interaction-container');
+        if (_tic && (!_tic.classList.contains('hidden') || _tic.parentElement === document.body)) {
+            if (typeof closeNpcInteraction === 'function') closeNpcInteraction();
+        }
+    }
     if (typeof aqwkOnMapChanged === 'function') aqwkOnMapChanged(_prevMapKey, mapState.current);   // 🐉 v4.3 龍之谷進退圖：重置／重抽連續擊殺飛龍 10～20 隻門檻
         if (!mapState.current.startsWith('town_')) {
             player.lastBattleMap = mapState.current;   // 🔧 記住最後所在的戰鬥地圖，供村莊「出發」按鈕一鍵返回
@@ -2476,8 +2526,14 @@ function interactNPC(npcId, townId) {
 function closeNpcInteraction() {
     // ⚠️ 勿在此關閉浮動倉庫視窗：本函式在城鎮內「切換 NPC 面板」時也會被呼叫，
     //    那樣會變成點任何一個 NPC 都把倉庫關掉。倉庫的關閉點在 changeMap 的「離開安全區」分支。
-    document.getElementById('town-interaction-container').classList.add('hidden');
-    document.getElementById('town-interaction-container').classList.remove('flex');
+    let tic = document.getElementById('town-interaction-container');
+    if (tic) {
+        tic.classList.add('hidden');
+        tic.classList.remove('flex');
+        // 🛡️ 若野外開啟時曾暫時掛至 body，關閉時立即還原回 #town-view 原始位置（末尾子節點）
+        let tv = document.getElementById('town-view');
+        if (tv && tic.parentElement !== tv) tv.appendChild(tic);
+    }
     { let _m = document.getElementById('town-npc-map'); if (_m) _m.classList.remove('hidden'); }   // 🏘️ v3.2.83 關閉功能視窗→重新顯示地圖
     // NPC 底列容器：v3.2.89 起恆為空（傲慢之塔/時空裂痕入口改地圖告示 NPC＋浮動視窗），維持收合即可
     { let _c = document.getElementById('town-npc-container'); if (_c) _c.classList.add('hidden'); }   // 🗑️ v3.5.87 原 children.length 判斷恆 0·簡化
@@ -2992,8 +3048,8 @@ function renderTownNPCMap(townId) {
             el.style.left = p.x + '%'; el.style.top = p.y + '%'; el.style.zIndex = Math.round(p.y * 10) + 5;
             el.innerHTML =
                 '<div class="tn-label"><span class="story-tros-crown-tag">👑 主線</span><span class="tn-name">' + npc.n + '</span><span class="tn-title">[' + npc.title + ']</span></div>' +
-                (shadow0 ? '<img class="tn-shadow" src="' + shadow0 + '" alt="" onload="this.parentElement&&this.parentElement.classList.add(\'has-tn-shadow\')" onerror="this.remove()">' : '') +
-                '<img class="tn-body" src="' + body0 + '" alt="">';
+                (shadow0 ? '<img class="tn-shadow" style="height:96px;width:auto;" src="' + shadow0 + '" alt="" onload="this.parentElement&&this.parentElement.classList.add(\'has-tn-shadow\')" onerror="this.remove()">' : '') +
+                '<img class="tn-body" style="height:96px;width:auto;" src="' + body0 + '" alt="">';
             el.onclick = () => { if (typeof storyOpenTrosPanel === 'function') storyOpenTrosPanel('quest'); };
             map.appendChild(el);
             let bodyImg = el.querySelector('.tn-body');
@@ -3084,6 +3140,12 @@ function openTownFloatWindow(name, title, renderFn) {
     let c = document.getElementById('town-npc-container'); if (c) c.classList.add('hidden');
     let tic = document.getElementById('town-interaction-container');
     if (!tic) return;
+    // 🛡️ 修正野外點擊「血盟→攻城」無反應：僅於 #town-view 隱藏（野外）時暫時掛至 body，關閉／換圖時自動還原回 #town-view
+    let tv = document.getElementById('town-view');
+    if (tv && document.body) {
+        let host = tv.classList.contains('hidden') ? document.body : tv;
+        if (tic.parentElement !== host) host.appendChild(tic);
+    }
     tic.classList.remove('hidden'); tic.classList.add('flex');
     document.getElementById('interaction-npc-name').innerText = name || '';
     document.getElementById('interaction-npc-title').innerText = title ? ('[' + title + ']') : '';

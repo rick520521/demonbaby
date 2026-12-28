@@ -912,10 +912,8 @@ function tick() {
             m.curHp = Math.min(m.hp, m.curHp + _rh);
             if (!state.ff) renderMobs();
         }
-        // 🔧 硬皮再生：每 10 秒(100 ticks)恢復 3% 最大硬皮值
-        if (m.hardSkinMax > 0 && state.ticks % 100 === 0 && m.hardSkin < m.hardSkinMax) {
-            m.hardSkin = Math.min(m.hardSkinMax, m.hardSkin + Math.max(1, Math.ceil(m.hardSkinMax * 0.03)));
-        }
+        // 🛡️ 硬皮 2.0：碎甲（Sunder）到期逐層消退（取代舊版每 10 秒回復 3%）
+        if (typeof tickMobSunder === 'function') tickMobSunder(m, state.ticks);
         // --- 冰凍 / 暈眩 / 石化 / 沉睡：無法行動 ---
         if (mobActDisabled(m)) continue;
         
@@ -2204,6 +2202,11 @@ function spawnMob(idx) {
         let _aqBc = aqwkBossSpawnChance(mapState.current);
         if (_aqBc != null) _normalBossChance = Math.max(_normalBossChance, _aqBc);
     }
+    // 💍 v4.61.06 瞬間移動支配戒指：背包攜帶即發動被動遇 BOSS 機率 ×2.0（野地上限 8%，不壓低既有高機率地圖）
+    if (typeof hasDomTeleportRing === 'function' && hasDomTeleportRing()) {
+        let _cap = Math.max(_normalBossChance, 0.08);
+        _normalBossChance = Math.min(_cap, _normalBossChance * 2.0);
+    }
     // 🔥 v4.1 炎魔要塞・煉獄玉座：場上若已有任意階段炎魔（1/2/3階）存活，不再重複出新炎魔
     let _balrogAlive = (mapState.current === 'balrog_throne') && mapState.mobs.some(m => m && m.balrogPhase > 0 && !m._dead);
     // 🌑 v4.2 吉爾塔斯王座：場上若已有任意階段吉爾塔斯（1/2階）存活，不再重複出新吉爾塔斯
@@ -2293,7 +2296,10 @@ function spawnMob(idx) {
        && DB.maps[mapState.current] && DB.maps[mapState.current].includes(player.tracking.mob)
        && DB.mobs[player.tracking.mob] && !DB.mobs[player.tracking.mob].boss) {
         let _trkRate = 0.5;
-        try { for (let _k in player.eq) { let _e = player.eq[_k]; if (_e && DB.items[_e.id] && DB.items[_e.id].trackBoost) { _trkRate = 0.7; break; } } } catch (e) {}
+        try {
+            for (let _k in player.eq) { let _e = player.eq[_k]; if (_e && DB.items[_e.id] && DB.items[_e.id].trackBoost) { _trkRate = 0.7; break; } }
+            if (_trkRate < 0.7 && typeof rsHasFlag === 'function' && rsHasFlag(player, 'trackBoost')) _trkRate = 0.7;
+        } catch (e) {}
         if (Math.random() < _trkRate) mobId = player.tracking.mob;
     }
     // 🔧 卡瑞（BOSS）：身上「同時」攜帶 飛龍的爪子/蜥蜴的角/水晶球/妖魔戰士護身符 時，
@@ -2572,49 +2578,56 @@ function getPhysicalDmg(diceStr, target, wpn, arrowData, forceHeavy, forceHit, f
     let _flameSoulMax = (!isRanged && player.buffs && player.buffs.sk_elf_flamesoul > 0);
     let weaponRoll = (heavy || _flameSoulMax) ? diceStr : roll(1, diceStr);
 
-    // [（遠/近距離傷害 x 爆擊係數） + 額外傷害 - 敵人傷害減免]，計算過程最低為1
+    // [（遠/近距離傷害 x 爆擊係數） + 額外傷害 - 敵人固定 DR]，再乘硬皮 2.0 比值倍率
     let nearFar = weaponRoll + dmgBonus;
-    let _ignHard = !!(_cw && _cw.ignHardSkin);   // 🗡️ 貫穿（暗黑十字弓）：攻擊無視硬皮額外減傷（主攻擊與連射皆走本函式 → 一併涵蓋）
-    let _ignHardPct = _ignHard ? 1 : Math.max(0, Math.min(1, (_cwInst && _cwInst.hardSkinIgnorePct) || 0));   // 💰 v3.8.34 奇岩重鑄「開天闢地」：依品階給比例忽視(T3~T0=4%~100%)，非全有全無；暗黑十字弓的範本旗標仍視為 100%
-    let _rawIgnHardPct = _ignHardPct * 100;
     let _wgPhys = (typeof getWeaponGradeCombatBonus === 'function') ? getWeaponGradeCombatBonus(_cwInst || _swingId, player.classicMode) : null;
-    if (_wgPhys && !_wgPhys.isMagic && _wgPhys.ignHardPct > 0) { _rawIgnHardPct += _wgPhys.ignHardPct; _ignHardPct = Math.min(1, _ignHardPct + _wgPhys.ignHardPct / 100); }   // ⚔️ v5.1 武器階級專屬破甲（物理武器）
-    if (typeof rsGetHardSkinIgnorePct === 'function') _ignHardPct = Math.min(1, _ignHardPct + rsGetHardSkinIgnorePct(player));   // 💎 v7.0 遺物石破甲（10%~50%／專屬昇華）
-    if (_rsSwift && _rsSwift.extraHardSkinPen > 0) { _rawIgnHardPct += _rsSwift.extraHardSkinPen; _ignHardPct = Math.min(1, _ignHardPct + _rsSwift.extraHardSkinPen / 100); }
-    {
-        let _lrIgn = (!isRanged && typeof lrMeleeIgnoreHardPct === 'function' ? lrMeleeIgnoreHardPct(player) : 0) + (player._lrTempIgnoreHard || 0) + (_shieldBreakProc ? 35 : 0);
-        if (_lrIgn > 0) { _rawIgnHardPct += _lrIgn; _ignHardPct = Math.min(1, _ignHardPct + _lrIgn / 100); }
+    let _classicBypass = !!(player.classicMode && _cw && _cw.ignHardSkin);   // 🎮 經典模式：保留貫穿武器無視硬皮原味
+    let _persistPen = (typeof getEntityPersistentHardPen === 'function') ? getEntityPersistentHardPen(player, _cwInst, isRanged) : 0;
+
+    // 主動／觸發／限時破甲（activePen：置於軟上限遞減之後，取最高不疊加，上限 +20）
+    let _activePen = 0;
+    if (_rsSwift && _rsSwift.extraHardSkinPen > 0) _activePen = Math.max(_activePen, 20);
+    if (_shieldBreakProc) _activePen = Math.max(_activePen, 15);
+    if ((player._lrTempIgnoreHard || 0) > 0) _activePen = Math.max(_activePen, Math.min(20, Math.round(player._lrTempIgnoreHard * 0.6)));
+    if (player._rapidPierce) _activePen = Math.max(_activePen, 15);
+    if (target && target._earthShatterUntil > state.ticks) _activePen = Math.max(_activePen, 12);
+    if (isCrit && hasMastery('d_crit')) _activePen = Math.max(_activePen, 15);
+    if (player.cls === 'dragon' && target && target.weakExpose > 0) _activePen = Math.max(_activePen, Math.min(20, target.weakExpose * 4));
+    if (player._darkEvadePierce) _activePen = Math.max(_activePen, 20);
+    if (typeof lrP10IgnoreHardSkinPct === 'function') {
+        let _p10 = lrP10IgnoreHardSkinPct(player);
+        if (_p10 > 0) _activePen = Math.max(_activePen, Math.min(20, Math.round(_p10 * 65)));
     }
-    if (player.mastery === 'k_cleave' && _cw && _cw.eff === 'cleave') _ignHardPct = Math.max(_ignHardPct, 0.40);   // 🏅 切割精通：雙手劍無視 40% 硬皮
-    if (player.cls === 'knight' && player.eq && player.eq.shield && _cw && !_cw.w2h && !isRanged) _ignHardPct = Math.max(_ignHardPct, 0.35);   // 🛡️ 騎士單手劍盾：破甲無視 35% 硬皮
-    if (isRanged && player.buffs && player.buffs.sk_elf_preciseshot > 0) _ignHardPct = Math.max(_ignHardPct, 0.50);   // 🌪️ 風妖精準射擊：遠程無視 50% 硬皮
-    if (player._rapidPierce) _ignHardPct = Math.max(_ignHardPct, 0.50);   // 🏹 連射精通：連射箭矢無視 50% 硬皮
-    if (player.buffs && player.buffs.sk_elf_steelguard > 0) _ignHardPct = Math.max(_ignHardPct, 0.40);   // 🪨 地妖鋼鐵防護：重擊破甲無視 40% 硬皮
-    if (target && target._earthShatterUntil > state.ticks) _ignHardPct = Math.max(_ignHardPct, 0.50);   // 🪨 地妖地面障礙：目標硬皮減半
-    if (isCrit && hasMastery('d_crit')) _ignHardPct = Math.max(_ignHardPct, 0.50);   // 🖤 黑妖爆擊精通：爆擊無視 50% 硬皮
-    if (player.cls === 'dragon' && target && target.weakExpose > 0) _ignHardPct = Math.max(_ignHardPct, Math.min(1, 0.20 * target.weakExpose));   // 🐉 龍騎士弱點曝光：每層無視 20% 硬皮（5層＝100%無視）
-    if (player._darkEvadePierce) _ignHardPct = 1;   // 🖤 黑妖迴避精通：閃避反殺 100% 無視硬皮
+    if (target && (target._bullShatterUntil || 0) > state.ticks) _activePen = Math.max(_activePen, 15);
+    if (!isRanged && player._fencerPiercePct > 0) _activePen = Math.max(_activePen, Math.min(20, Math.round(player._fencerPiercePct * 30)));
+    if (player._comboShadowPierce && player._setShadow5) _activePen = Math.max(_activePen, 12);
+
     let _bpKey = (_cw && _cw.bossLegendPower) ? _cw.bossLegendPower.key : '';
     let _hpBp = (k) => _bpKey === k || (typeof hasBossPower === 'function' && hasBossPower(player, k));
-    if (_hpBp('phoenix_rebirth') || _hpBp('frost_shatter') || _hpBp('shadow_blade')) _ignHardPct = Math.max(_ignHardPct, 0.50);
-    if (_hpBp('shield_xbow') && player.eq && player.eq.shield) _ignHardPct = Math.max(_ignHardPct, 0.50);
-    if (_hpBp('blood_rage')) _ignHardPct = Math.max(_ignHardPct, 0.60);
-    if (typeof bossRelicIgnoreHardSkinPct === 'function') _ignHardPct = Math.max(_ignHardPct, bossRelicIgnoreHardSkinPct(player));   // ✦ 王魂共鳴(30%/50%)／冥皇威壓(30%)
-    if (typeof lrP10IgnoreHardSkinPct === 'function') _ignHardPct = Math.max(_ignHardPct, lrP10IgnoreHardSkinPct(player));   // 🐉 v7.1 暴龍之眼看破硬皮（18%~25%）
-    if (target && (target._bullShatterUntil || 0) > state.ticks) _ignHardPct = 1;   // ✦ 蠻牛衝陣／地龍震波：100% 無視硬皮
-    if (!isRanged && player.buffs && player.buffs.sk_fencer_damascus > 0) _ignHardPct = 1;   // ⚔️ 劍士大馬士革：近戰無視 100% 硬皮
-    if (!isRanged && player._fencerPiercePct > 0) _ignHardPct = Math.max(_ignHardPct, player._fencerPiercePct);   // ⚔️ 劍士劍技破甲（瞬擊/審判/幻影精通）
-    if (isRanged && player._setGale5) _ignHardPct = Math.min(1, _ignHardPct + 0.25);         // 🔮 疾風 5/5：遠距離攻擊無視目標 25% 硬皮
-    if (player._setSwordSaint3) _ignHardPct = Math.min(1, _ignHardPct + 0.15);               // ⚔️ 劍聖 3/5：物理攻擊無視目標 15% 硬皮
-    if (player._comboShadowPierce && player._setShadow5) _ignHardPct = Math.min(1, _ignHardPct + 0.25);   // 🌑 暗影 5/5：雙擊無視目標 25% 硬皮
-    let inner = Math.floor(nearFar * critMult) + player.d.extraDmg - ((target.dr || 0) + Math.floor(mobHardSkin(target) * (1 - _ignHardPct)) + ((target._siegeDrEnd > state.ticks) ? (target._siegeDrVal || 0) : 0));   // 堅固防護：怪物傷害減免；🔧 硬皮：額外物理減傷（貫穿時依比例扣減）
-    inner = Math.max(1, inner);
+    let _siegeDr = (target._siegeDrEnd > state.ticks) ? (target._siegeDrVal || 0) : 0;
+    let _preHs = Math.floor(nearFar * critMult) + player.d.extraDmg - (target.dr || 0) - _siegeDr;
+    let _hsApplied = (typeof applyHardSkinToDmg === 'function')
+        ? applyHardSkinToDmg(_preHs, target, { persistentPen: _persistPen, activePen: _activePen, classicBypass: _classicBypass })
+        : { dmg: Math.max(1, _preHs), hsDeducted: 0, hsInfo: { baseH: 0, liveH: 0, breach: 0, mult: 1 } };
+    let inner = _hsApplied.dmg;
+    let _hsDeducted = _hsApplied.hsDeducted;
+    // 🛡️ P0-3 防事後補傷繞過強韌底線與主動破甲上限：補回上限嚴格鎖死於「底線硬皮下傷害 - 實際傷害」
+    let _hsFloorDmg = (typeof hardSkinResidualFloor === 'function' && _hsApplied.hsInfo && _hsApplied.hsInfo.baseH > 0)
+        ? Math.max(1, Math.floor(Math.max(1, _preHs) * (100 / (100 + hardSkinResidualFloor(_hsApplied.hsInfo.baseH, target)))))
+        : Math.max(1, _preHs);
+    let _hsRefundCap = Math.max(0, Math.min(_hsDeducted, _hsFloorDmg - inner));
+    if (_cwInst && _cwInst.sunderAffix && _cwInst.sunderAffix.dmgPct > 0 && target && (target._sunderStacks || 0) > 0) {
+        inner = Math.max(1, Math.floor(inner * (1 + _cwInst.sunderAffix.dmgPct / 100)));   // 🔨 奇岩重鑄「裂甲碎鋒」：對碎甲目標物傷加成
+    }
+    if (_rsSwift && !probe && target && typeof applyMobSunder === 'function') {
+        applyMobSunder(target, 2, { sourceKey: 'player:rw_swift_hunt', cap: 4, ignoreIcd: true });   // 🏹 迅捷狩獵 5 擊蓄能：命中施加 2 層碎甲（無視 ICD）
+    }
     if (!isRanged && target && (target._judgementUntil || 0) > state.ticks) inner = Math.max(1, Math.floor(inner * 1.12));   // ⚔️ 劍士審判印記：目標承受近戰傷害 +12%
     if (typeof lrMobVulnerabilityMult === 'function') { let _lrV = lrMobVulnerabilityMult(target, true, isRanged) * ((typeof lrP9MobVulnMult === 'function') ? lrP9MobVulnMult(target, true) : 1) * ((typeof lrP10MobVulnMult === 'function') ? lrP10MobVulnMult(target, true) : 1); if (_lrV !== 1) inner = Math.max(1, Math.floor(inner * _lrV)); }   // ⚔️👑🏹 v5.4~v7.1 天堂R 易傷
     if (typeof lrP10OutDmgMult === 'function') { let _lrO = lrP10OutDmgMult(player); if (_lrO !== 1) inner = Math.max(1, Math.floor(inner * _lrO)); }   // ✨ v7.1 創造魔法武器／變形共鳴／立方化身輸出增益
     if (typeof rsGetTargetDmgMult === 'function') { let _rsM = rsGetTargetDmgMult(player, target); if (_rsM !== 1) inner = Math.max(1, Math.floor(inner * _rsM)); }   // 💎 v7.0 遺物石種族/屬性/專屬增傷
     if (typeof rsGetCorruptNonCritMult === 'function') { let _rsNc = rsGetCorruptNonCritMult(player, isCrit); if (_rsNc !== 1) inner = Math.max(1, Math.floor(inner * _rsNc)); }   // 🎲 v7.6 混沌腐化【孤注一擲】非爆擊 -12%
-    if (typeof rsGetBloodPierceBonusMult === 'function') { let _bpM = rsGetBloodPierceBonusMult(player, _rawIgnHardPct); if (_bpM > 1) inner = Math.max(1, Math.floor(inner * _bpM)); }   // 🩸 v7.5 符文之語【血刃穿心】溢出破硬皮轉真傷
+    if (typeof rsGetBloodPierceBonusMult === 'function') { let _bpM = rsGetBloodPierceBonusMult(player, _hsApplied.hsInfo, target); if (_bpM > 1) inner = Math.max(1, Math.floor(inner * _bpM)); }   // 🩸 硬皮 2.0 符文之語【血刃穿心】依實際突破硬皮量＋碎甲層數轉增傷
     if (target._trauma && target._trauma.until > state.ticks) inner += (target._trauma.dmg || 5) * (target._trauma.s || 1);   // 🏺 v3.7.20 創傷（戰士的漆黑之劍）：目標受到的所有物理傷害 +5×層數（玩家物理樞紐·傭兵側 allyStrikeRoll 另掛）
 
     // 固定傷害（屬性/特效，於最低1之後加上）
@@ -2647,7 +2660,7 @@ function getPhysicalDmg(diceStr, target, wpn, arrowData, forceHeavy, forceHit, f
     if (player._giltasFuryUntil > state.ticks && _swingId === 'wpn_giltas_sword') fixed += (typeof pvpEvilBonus === 'function' ? pvpEvilBonus(10) : 0);
 
     let _outDmg = inner + fixed;
-    if (graze) _outDmg = Math.max(1, Math.floor(_outDmg * (((_cw && _cw.grazeDmgPct) || (typeof rsGetNum === 'function' && rsGetNum(player, 'grazeDmgPct', 0)) || 50) / 100)));   // 擦傷：最終傷害剩 50%；🏺 v3.7.20 迷宮惡魔的瞥視 grazeDmgPct:30 → 挫傷剩 30%
+    if (graze) { let _grMul = (((_cw && _cw.grazeDmgPct) || (typeof rsGetNum === 'function' && rsGetNum(player, 'grazeDmgPct', 0)) || 50) / 100); _outDmg = Math.max(1, Math.floor(_outDmg * _grMul)); _hsDeducted = Math.floor(_hsDeducted * _grMul); _hsRefundCap = Math.floor(_hsRefundCap * _grMul); }   // 擦傷：最終傷害剩 50%；🏺 v3.7.20 迷宮惡魔的瞥視 grazeDmgPct:30 → 挫傷剩 30%
     _outDmg = Math.max(1, Math.floor(_outDmg * fragileMult(target)));   // 🔮 脆弱（白鳥5）：受所有來源傷害 +10%
     _outDmg = Math.max(1, Math.floor(_outDmg * wpnEnFinalMult(wpnInst || player.eq.wpn)));   // 🔧 武器強化最終傷害倍率；🛡️ v2.6.69 審計#14：有傳 wpnInst（如迅猛雙斧副手揮擊傳 offwpn）就用「該武器自身」的強化與分級，不再硬吃主手倍率
     if (_wgPhys && !_wgPhys.isMagic && _wgPhys.physDmgPct > 0) _outDmg = Math.max(1, Math.floor(_outDmg * (1 + _wgPhys.physDmgPct / 100)));   // ⚔️ v5.1 武器階級專屬傷害倍率（物理武器）
@@ -2678,19 +2691,34 @@ function getPhysicalDmg(diceStr, target, wpn, arrowData, forceHeavy, forceHit, f
     }
     if (target && (target._shadowVulnUntil || 0) > state.ticks) _outDmg = Math.max(1, Math.floor(_outDmg * 1.20));   // ✦ 秘法劍影：暗影易傷 +20% 物理傷害
     if (typeof bossRelicAllDmgMult === 'function') { let _bm = bossRelicAllDmgMult(player, target, false); if (_bm !== 1) _outDmg = Math.max(1, Math.floor(_outDmg * _bm)); }   // ✦ 方案 A+C：王魂共鳴＆防具飾品最終增傷
-    if (player.statuses && player.statuses.broken > 0) _outDmg = Math.max(1, Math.floor(_outDmg * 0.8));   // 🐍 壞物術（特產易碎泥偶自傷）：期間玩家一般攻擊物理傷害 -20%
+    if (player.statuses && player.statuses.broken > 0) { _outDmg = Math.max(1, Math.floor(_outDmg * 0.8)); _hsDeducted = Math.floor(_hsDeducted * 0.8); _hsRefundCap = Math.floor(_hsRefundCap * 0.8); }   // 🐍 壞物術（特產易碎泥偶自傷）：期間玩家一般攻擊物理傷害 -20%
     let _dualX2 = false;   // ⚔️ 雙刀內建特性：一般攻擊命中(非擦傷) 5% 機率最終傷害×2（🎮 經典模式停用）
     if (_natRoll && !graze && !player.classicMode && getWeaponTags(_swingId).includes('雙刀') && Math.random() < 0.05) { _dualX2 = true; _outDmg = Math.max(1, _outDmg * 2); }
     if (_natRoll && !graze && _cw && _cw.dblStrikeRate && Math.random() * 100 < _cw.dblStrikeRate) { _dualX2 = true; _outDmg = Math.max(1, _outDmg * 2); }   // 🏺 v3.7.20 艾爾摩古戰場巨劍：一般攻擊 3% 機率 2 倍傷害（沿用 dualx2 標記顯示「×2」·非一般限定=經典亦觸發）
     markBossPhysicalHit(target);
-    return { dmg: _outDmg, hit: true, heavy: heavy, crit: isCrit, graze: graze, crush: crush, dualx2: _dualX2, ranged: isRanged };
+    return { dmg: _outDmg, hit: true, heavy: heavy, crit: isCrit, graze: graze, crush: crush, dualx2: _dualX2, ranged: isRanged, hsDeducted: _hsDeducted, hsRefundCap: _hsRefundCap };
+}
+
+// 🛡️ v4.62.0 硬皮 2.0 招式事後額外破甲補回：嚴格受限於 hsRefundCap（絕不繞過強韌殘餘硬皮底線）
+function consumeHardSkinRefund(res, fullHardSkin, pct, readOnly) {
+    if (!res || !(pct > 0)) return 0;
+    let cap = (res.hsRefundCap != null) ? res.hsRefundCap : ((res.hsDeducted != null) ? res.hsDeducted : 0);
+    if (cap <= 0) return 0;
+    let remaining = Math.max(0, cap - (res._hsRefunded || 0));
+    if (remaining <= 0) return 0;
+    let add = Math.min(remaining, Math.floor(cap * Math.min(1, pct)));
+    if (!readOnly) res._hsRefunded = (res._hsRefunded || 0) + add;
+    return add;
 }
 
 // 👑 v4.21 BOSS 分階自動回血比例（每 5 秒一次；取消物理壓制差異，對所有職業與自動攻擊一致）
 function getBossRegenPct(m) {
     if (!m || !m.boss || m.siegeEnemy || m._pvpDuelFoe || m.race === '建築') return 0;
     let isEnd = !!(m._isEndBoss || (typeof isEndBossMob === 'function' && isEndBossMob(m)));
-    if (isEnd) return 0.020;                       // 終局副本王（四大龍瘋狂／闇龍／光龍／真身／死神／支配8F+）2.0%
+    if (isEnd) {
+        if (typeof getMobWorldTierConfig === 'function') return getMobWorldTierConfig(m).endRegen;   // 🌍 v4.62.1 終局王回血依世界分階：一般/經典 0.5%、席琳 1.2%、瘋狂 2.0%
+        return (m._sherine && m._sherineMad) ? 0.020 : (m._sherine ? 0.012 : 0.005);
+    }
     if (m._sherine && m._sherineMad) return 0.015; // 瘋狂席林 BOSS 1.5%
     if (m._sherine) return 0.010;                  // 席林世界 BOSS 1.0%
     let lv = Math.max(1, Number(m.lv) || 1);
@@ -2699,7 +2727,7 @@ function getBossRegenPct(m) {
 }
 function isBossRegenRageEligible(m) {
     if (!m || !m.boss || m.siegeEnemy || m._pvpDuelFoe || m.race === '建築') return false;
-    return !!(m._isEndBoss || (typeof isEndBossMob === 'function' && isEndBossMob(m)) || (m._sherine && m._sherineMad));
+    return !!(m._sherine && m._sherineMad);        // 🌍 v4.62.1 僅瘋狂席琳開啟低血量回血狂暴（一般／普通席琳不觸發狂暴牆）
 }
 function isBossRegenRageActive(m) {
     return isBossRegenRageEligible(m) && m.hp > 0 && m.curHp > 0 && m.curHp < m.hp * 0.30;
@@ -2729,11 +2757,13 @@ function bossApplyResilienceCap(target, dmg, probe) {
 }
 
 function consumeArrow() {
+    let refilled = false;
     if (!player.eq.arrow || player.eq.arrow.cnt <= 0) {
         // 1. 嘗試從背包尋找任何箭矢自動裝上
         let invArrow = player.inv.find(i => DB.items[i.id] && DB.items[i.id].isArrow);
         if (invArrow) {
             equipItem(invArrow);
+            refilled = true;
             logSys(`自動裝備了 ${DB.items[invArrow.id].n}。`);
         } else {
             // 2. 背包也沒箭，檢查是否開啟自動購買
@@ -2745,7 +2775,7 @@ function consumeArrow() {
                     gainItem('wpn_22', 1000, true, true);
                     logSys(`自動花費 ${cost} 金幣購買了 1000 銀箭。`);
                     let freshArrow = player.inv.find(i => i.id === 'wpn_22');
-                    if (freshArrow) equipItem(freshArrow);
+                    if (freshArrow) { equipItem(freshArrow); refilled = true; }
                 } else {
                     logCombat(`沒有箭矢，且金幣不足無法自動購買！`, 'miss');
                     return null;
@@ -2759,13 +2789,21 @@ function consumeArrow() {
     
     // 扣除 1 根箭，並回傳箭矢資料提供傷害判定
     let arrowId = player.eq.arrow.id;
+    let consumed = false, depleted = false;
     if (arrowId !== 'wpn_shaha_arrow' && !(DB.items[arrowId] && DB.items[arrowId].noConsume)) {   // 🏝️ 沙哈之箭：彈藥無限，不扣減；🏺 遺物 改造便利箭筒(noConsume)：視同箭矢但不消耗
+        consumed = true;
         player.eq.arrow.cnt--;
         if (player.eq.arrow.cnt <= 0) {
             player.eq.arrow = null; // 耗盡時清空欄位
+            depleted = true;
         }
     }
-    renderTabs(); // 👈 移到 if 判斷式外面，每次攻擊扣箭後都會即時刷新畫面！
+    // 🚀 v4.63.3 (P-4 / P2-1)：無限箭零重繪；一般箭僅就地更新箭矢格數量角標，耗盡歸零或剛自動補裝箭矢時全量重建裝備分頁
+    if (depleted || refilled) {
+        renderTabs();
+    } else if (consumed && player.eq.arrow) {
+        if (typeof updateArrowSlotCountInPlace === 'function') updateArrowSlotCountInPlace(player.eq.arrow.cnt);
+    }
     return DB.items[arrowId];
 }
 
@@ -3457,8 +3495,8 @@ function qiguPlayerAttack(target, wpn) {
     let effMr = (target.st && target.st.mrhalf > 0) ? (target.mr / 2) : target.mr;
     if (target.st && (target.st.confuse > 0 || target.st.panic > 0)) effMr = Math.max(0, effMr - 10);   // 🔮 混亂/恐慌：MR-10（下限0，與其他魔法路徑 mrMult(Math.max(0,...)) 一致）
     let _wgQigu = (typeof getWeaponGradeCombatBonus === 'function') ? getWeaponGradeCombatBonus((player.eq && player.eq.wpn) || wpn, player.classicMode) : null;
-    { let _qmr = (typeof bossRelicIgnoreMrPct === 'function' ? bossRelicIgnoreMrPct(player) : 0) + ((_wgQigu && _wgQigu.ignMrPct) || 0) + (typeof lrHasSkill === 'function' && lrHasSkill(player, 'sk_illu_impact') ? 15 : 0) + (typeof lrHasSkill === 'function' && lrHasSkill(player, 'sk_illu_soul_destroy') ? 15 : 0);
-      if (_qmr > 0) effMr = Math.floor(effMr * (1 - Math.min(50, _qmr) / 100)); }
+    { let _qmr = (typeof bossRelicIgnoreMrPct === 'function' ? bossRelicIgnoreMrPct(player) : 0) + ((_wgQigu && _wgQigu.ignMrPct) || 0) + (typeof rsGetSpellIgnoreMrPct === 'function' ? rsGetSpellIgnoreMrPct(player) : 0) + (typeof lrHasSkill === 'function' && lrHasSkill(player, 'sk_illu_impact') ? 15 : 0) + (typeof lrHasSkill === 'function' && lrHasSkill(player, 'sk_illu_soul_destroy') ? 15 : 0);
+      if (_qmr > 0) effMr = (typeof applySpellIgnoreMr === 'function') ? applySpellIgnoreMr(effMr, _qmr) : Math.floor(effMr * (1 - Math.min(50, _qmr) / 100)); }
     let ignoreMr = (player.mastery === 'i_qigu' && wpn.qigu);   // 🔮 奇古獸精通：裝備奇古獸時無視魔抗
     let dmg = Math.max(1, Math.floor(raw * (ignoreMr ? 1 : mrMult(effMr))));
     dmg = Math.max(1, Math.floor(dmg * elementCounterMult(ele, target.e)));   // ⚔️ 屬性剋制 ×1.4(剋)/×0.6(被剋)（取代舊 +6）
@@ -3534,8 +3572,8 @@ function qiguPlayerAttack(target, wpn) {
             let qRaw = magicBaseDamage(roll(1, qDice), d, d.extraDmg || 0, true) * weaponMagicDamageCoef(d, wpn, qt, ele);
             let qEffMr = (qt.st && qt.st.mrhalf > 0) ? (qt.mr / 2) : qt.mr;
             if (qt.st && (qt.st.confuse > 0 || qt.st.panic > 0)) qEffMr = Math.max(0, qEffMr - 10);
-            { let _qmr2 = (typeof bossRelicIgnoreMrPct === 'function' ? bossRelicIgnoreMrPct(player) : 0) + ((_wgQigu && _wgQigu.ignMrPct) || 0);
-              if (_qmr2 > 0) qEffMr = Math.floor(qEffMr * (1 - Math.min(75, _qmr2) / 100)); }
+            { let _qmr2 = (typeof bossRelicIgnoreMrPct === 'function' ? bossRelicIgnoreMrPct(player) : 0) + ((_wgQigu && _wgQigu.ignMrPct) || 0) + (typeof rsGetSpellIgnoreMrPct === 'function' ? rsGetSpellIgnoreMrPct(player) : 0);
+              if (_qmr2 > 0) qEffMr = (typeof applySpellIgnoreMr === 'function') ? applySpellIgnoreMr(qEffMr, _qmr2) : Math.floor(qEffMr * (1 - Math.min(50, _qmr2) / 100)); }
             let qDmg = Math.max(1, Math.floor(qRaw * (ignoreMr ? 1 : mrMult(qEffMr))));
             qDmg = Math.max(1, Math.floor(qDmg * elementCounterMult(ele, qt.e)));
             qDmg = Math.max(1, Math.floor(qDmg * wpnEnFinalMult(player.eq.wpn)));

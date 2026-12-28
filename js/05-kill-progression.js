@@ -244,8 +244,7 @@ function _auditMapTitle(mk) {
     if (String(mk).indexOf('siege_v2_') === 0) return '肯特攻城戰（城戰階段）';
     return mk;
 }
-// 銀礦石固定掉落怪物名單（與 killMob 同步）
-const _AUDIT_SILVERORE_MOBS = new Set(['石頭高崙', '鋼鐵高崙', '侏儒', '侏儒戰士', '黑騎士', '哈柏哥布林', '蜥蜴人']);
+// 銀礦石（mat_silverore）已於 v4.61.16 正式移入 MOB_DROPS，由標準掉落與離線流程統一計算（實戰＝離線＝圖鑑＝百科一致）
 // 彙整某怪物的掉落物 ID（合併全部 7 張掉落表＋引擎內建固定／條件掉落，去重；不顯示機率）
 function _auditMobDrops(mobName, mobObj) {
     let ids = [];
@@ -263,8 +262,7 @@ function _auditMobDrops(mobName, mobObj) {
         addId('item_dragon_egg');
         addId('item_dragon_egg2');
     }
-    // ⛏️ 銀礦石固定掉落（killMob 內建）
-    if (_AUDIT_SILVERORE_MOBS.has(mobName)) addId('mat_silverore');
+    // ⛏️ 銀礦石已移入 MOB_DROPS（由上方 push(MOB_DROPS) 自動納入）
     // 🗼 支配之塔頭目＆覺醒頭目保底掉落（domOnMobKilled）
     if (mobObj && mobObj.domBoss) {
         addId('mat_faded_awaken_remnant');
@@ -502,9 +500,15 @@ function _auditGetMobDropRateMap(mobName, mobObj) {
         if (!id || typeof DB === 'undefined' || !DB.items || !DB.items[id]) return;
         let r = Number(rate);
         if (!Number.isFinite(r)) r = 0;
+        let wLbl = specialLbl || '';
+        if (!wLbl && !(typeof player !== 'undefined' && player && player.classicMode) && typeof worldMythicDropRequirement === 'function') {
+            let wReq = worldMythicDropRequirement(id);
+            if (wReq === 'mad') wLbl = '🔥瘋狂席琳限定';
+            else if (wReq === 'sherine') wLbl = '🔮席琳世界限定';
+        }
         let prev = map.get(id);
-        if (!prev || r > prev.rate || (specialLbl && !prev.specialLbl)) {
-            map.set(id, { rate: Math.max(prev ? prev.rate : 0, r), specialLbl: specialLbl || (prev ? prev.specialLbl : '') });
+        if (!prev || r > prev.rate || (wLbl && !prev.specialLbl)) {
+            map.set(id, { rate: Math.max(prev ? prev.rate : 0, r), specialLbl: wLbl || (prev ? prev.specialLbl : '') });
         }
     };
     let pushTbl = (tbl) => {
@@ -525,11 +529,11 @@ function _auditGetMobDropRateMap(mobName, mobObj) {
         add('item_dragon_egg', 10);
         add('item_dragon_egg2', 10);
     }
-    if (_AUDIT_SILVERORE_MOBS.has(mobName)) add('mat_silverore', 20, '固定');
+    // ⛏️ 銀礦石已移入 MOB_DROPS（不再寫死 20% 固定）
     if (mobObj && mobObj.domBoss) {
         add('mat_faded_awaken_remnant', 100, '必得');
-        if (mobObj.domAwakened) add('item_dom_rift_box', 100, '必得');
-        if (mobObj.domFloor === 11) add('mat_reaper_breath', 100, '必得');
+        if (mobObj.domAwakened) add('item_dom_rift_box', 100, (typeof player !== 'undefined' && player && player.classicMode) ? '必得' : '🔥瘋狂席琳必得');
+        if (mobObj.domFloor === 11) add('mat_reaper_breath', 100, (typeof player !== 'undefined' && player && player.classicMode) ? '必得' : '🔥瘋狂席琳必得');
     }
     return map;
 }
@@ -635,11 +639,12 @@ function _auditEnsureDropIndex() {
     if (typeof AREA_BONUS_MAPS !== 'undefined' && typeof AREA_BONUS_ITEMS !== 'undefined') {
         let bonusMaps = AREA_BONUS_MAPS.map(mk => ({ key: mk, title: _auditMapTitle(mk) }));
         AREA_BONUS_ITEMS.forEach(id => {
-            if (DB.items && DB.items[id]) pushItemMob(id, { mobName: '區域共通額外掉落（全怪）', mobLv: 0, boss: false, rate: 5, specialLbl: '共通', maps: bonusMaps });
+            let _baseR = (id === 'new_item_195') ? 4 : 2;
+            if (DB.items && DB.items[id]) pushItemMob(id, { mobName: '區域共通額外掉落（全怪）', mobLv: 0, boss: false, rate: _baseR, specialLbl: '共通', maps: bonusMaps });
         });
     }
-    if (DB.items && DB.items['mat_blackstone2']) pushItemMob('mat_blackstone2', { mobName: '沉默洞穴周邊共通（全怪）', mobLv: 0, boss: false, rate: 5, specialLbl: '共通', maps: [{ key: 'silent_outer', title: _auditMapTitle('silent_outer') }] });
-    if (DB.items && DB.items['mat_blackstone3']) pushItemMob('mat_blackstone3', { mobName: '沉默洞穴周邊共通（全怪）', mobLv: 0, boss: false, rate: 5, specialLbl: '共通', maps: [{ key: 'silent_outer', title: _auditMapTitle('silent_outer') }] });
+    if (DB.items && DB.items['mat_blackstone2']) pushItemMob('mat_blackstone2', { mobName: '沉默洞穴周邊共通（全怪）', mobLv: 0, boss: false, rate: 20, specialLbl: '共通', maps: [{ key: 'silent_outer', title: _auditMapTitle('silent_outer') }] });
+    if (DB.items && DB.items['mat_blackstone3']) pushItemMob('mat_blackstone3', { mobName: '沉默洞穴周邊共通（全怪）', mobLv: 0, boss: false, rate: 10, specialLbl: '共通', maps: [{ key: 'silent_outer', title: _auditMapTitle('silent_outer') }] });
     if (DB.items && DB.items['item_ken_raid_box']) pushItemMob('item_ken_raid_box', { mobName: '反王的逆襲・通關必得', mobLv: 99, boss: true, rate: 100, specialLbl: '必得', maps: [{ key: 'aden_ken_stage_4', title: _auditMapTitle('aden_ken_stage_4') }] });
     if (DB.items && DB.items['item_antqueen_box']) pushItemMob('item_antqueen_box', { mobName: '覺醒蟻后副本・通關必得', mobLv: 95, boss: true, rate: 100, specialLbl: '必得', maps: [{ key: 'aq_raid_lair', title: _auditMapTitle('aq_raid_lair') }] });
 
@@ -1007,7 +1012,7 @@ setInterval(() => { if ((typeof document !== 'undefined' && document.hidden) || 
 function classicDropMult() { return 1; }
 function trialItemDropMult(id) { return 1; }
 // 🤝 v3.7.62 有效隊伍人數＝主玩家＋未倒地傭兵，最高 8 人。寵物各拿完整經驗，但不佔掉落／金幣倍率名額。
-function partyActiveMemberCount() { return Math.min(8, 1 + ((player.allies || []).filter(a => a && !a._downed).length)); }
+function partyActiveMemberCount() { return Math.min(8, 1 + ((player.allies || []).filter(a => a && !a._downed && !a._benched).length)); }
 function partyExpShareCount() { return partyActiveMemberCount(); }   // 相容 native-preview／舊外部呼叫；不再作為除數
 function partyRewardMult() { return 1; }   // 🚫 組隊掉寶／金幣倍增已全部移除（單人＝組隊）
 function partyDropRate(rate) { return Math.min(1, Math.max(0, Number(rate) || 0)); }
@@ -1323,19 +1328,29 @@ function killMob(idx) {
     if (typeof petsGainExp === 'function') petsGainExp(_petExpGain);
     // 🤝 協力傭兵各得完整份額（以自身等級計 getExpGainMult·滿等歸0·不減其他人）。
     if (player.allies && player.allies.length && mob.exp) {
-        player.allies.forEach(a => {
-            if (!a || a._downed) return;
-            let _aGrowth = (a.skills && a.skills.includes('sk_fencer_growth')) ? 1.10 : 1;
-            let _aPlunderExp = (!player.classicMode && !a.classicMode && a._setPlunder3) ? 1.20 : 1;   // 💰 掠奪 3/5（傭兵）：狩獵經驗值 +20%
-            let _gain = Math.floor(_expEach * _aGrowth * _aPlunderExp * getExpGainMult(a.lv || 1));
-            if (_gain <= 0) return;
-            a.exp = (a.exp || 0) + _gain;
-            a._expGained = (a._expGained || 0) + _gain;
-            let _up = 0;
-            while ((a.lv || 1) < 100 && a.exp >= getExpReq(a.lv)) { a.exp -= getExpReq(a.lv); a.lv++; if (a.lv >= 50) a.bonus = (a.bonus || 0) + 1; _up++; }   // 比照 checkLvUp 升級曲線
-            if ((a.lv || 1) >= 100) a.exp = 0;
-            if (_up > 0) { try { if (typeof _allyLevelRecompute === 'function') _allyLevelRecompute(a); } catch (e) {} logCombat(`<span class="text-yellow-300 font-bold">協力傭兵 ${a._allyName} 升級了！目前 Lv.${a.lv}</span>`, 'mercenary'); try { renderSquadPanel(); } catch (e) {} }
-        });
+        let _anyAllyLeveled = false;
+        const _runAllyExpLoop = () => {
+            player.allies.forEach(a => {
+                if (!a || a._downed || a._benched) return;
+                let _aGrowth = (a.skills && a.skills.includes('sk_fencer_growth')) ? 1.10 : 1;
+                let _aPlunderExp = (!player.classicMode && !a.classicMode && a._setPlunder3) ? 1.20 : 1;   // 💰 掠奪 3/5（傭兵）：狩獵經驗值 +20%
+                let _gain = Math.floor(_expEach * _aGrowth * _aPlunderExp * getExpGainMult(a.lv || 1));
+                if (_gain <= 0) return;
+                a.exp = (a.exp || 0) + _gain;
+                a._expGained = (a._expGained || 0) + _gain;
+                let _up = 0;
+                while ((a.lv || 1) < 100 && a.exp >= getExpReq(a.lv)) { a.exp -= getExpReq(a.lv); a.lv++; if (a.lv >= 50) a.bonus = (a.bonus || 0) + 1; _up++; }   // 比照 checkLvUp 升級曲線
+                if ((a.lv || 1) >= 100) a.exp = 0;
+                if (_up > 0) {
+                    _anyAllyLeveled = true;
+                    try { if (typeof _allyLevelRecompute === 'function') _allyLevelRecompute(a); } catch (e) {}
+                    logCombat(`<span class="text-yellow-300 font-bold">協力傭兵 ${a._allyName} 升級了！目前 Lv.${a.lv}</span>`, 'mercenary');
+                }
+            });
+        };
+        if (typeof withBatchedAllyCalcStats === 'function') withBatchedAllyCalcStats(_runAllyExpLoop);
+        else _runAllyExpLoop();
+        if (_anyAllyLeveled) { try { renderSquadPanel(); } catch (e) {} }
     }
     let _goldDropRate = 1;   // 💰 珠珠自訂：每隻都掉金幣（原：一般怪 70%、頭目 100%）
     if (!_kbNoReward && !mob.noGold && Math.random() < _goldDropRate) {
@@ -1376,8 +1391,19 @@ function killMob(idx) {
     let _giltasWandTriggered = [];
     if (player.eq && player.eq.wpn && player.eq.wpn.id === 'wpn_giltas_wand') { player._giltasWandFuryUntil = state.ticks + 100; _giltasWandTriggered.push(player); }
     if (player.allies && player.allies.length) player.allies.forEach(a => { if (a && !a._downed && a.eq && a.eq.wpn && a.eq.wpn.id === 'wpn_giltas_wand') { a._giltasWandFuryUntil = state.ticks + 100; _giltasWandTriggered.push(a); } });
-    if (_giltasWandTriggered.includes(player)) calcStats();
-    _giltasWandTriggered.forEach(a => { if (a !== player && typeof _allyLevelRecompute === 'function') _allyLevelRecompute(a); });
+    if (_giltasWandTriggered.length) {
+        const _runGiltasWandRecompute = () => {
+            _giltasWandTriggered.forEach(a => {
+                if (a !== player && typeof _allyLevelRecompute === 'function') {
+                    try { _allyLevelRecompute(a, { skipPlayerCalc: true }); } catch (e) {}
+                }
+            });
+            if (typeof _requestPlayerCalcStats === 'function') _requestPlayerCalcStats(false);
+            else if (typeof calcStats === 'function') calcStats();
+        };
+        if (typeof withBatchedAllyCalcStats === 'function') withBatchedAllyCalcStats(_runGiltasWandRecompute);
+        else _runGiltasWandRecompute();
+    }
 
     // ✦ 王魂傳奇擊殺觸發：【冥皇處決】處決狂熱／【百鬼收割】魂印堆疊
     if (!player.dead && player.eq && player.eq.wpn) {
@@ -1465,14 +1491,9 @@ function killMob(idx) {
     }
 
     // === 怪物專屬掉落（依「怪物掉落資料.md」）：每樣物品各自獨立判定一次 ===
-    // 🐉 v4.59d 四大龍（安塔瑞斯／法利昂／林德拜爾／巴拉卡斯）7 種器官改走「通關必抽器官池（不重複隨機給 1～3 個）」，取消原 3.5% 各自獨立骰（心臟維持獨立稀有掉落）
-    const _FOUR_DRAGON_ORGAN_POOLS = {
-        '被侵蝕的瘋狂安塔瑞斯': ['mat_antharas_scale', 'mat_antharas_claw', 'mat_antharas_eye', 'mat_antharas_blood', 'mat_antharas_flesh', 'mat_antharas_bone', 'mat_antharas_fang'],
-        '被侵蝕的瘋狂法利昂':   ['mat_fafurion_scale', 'mat_fafurion_claw', 'mat_fafurion_eye', 'mat_fafurion_blood', 'mat_fafurion_flesh', 'mat_fafurion_bone', 'mat_fafurion_fang'],
-        '被侵蝕的瘋狂林德拜爾': ['mat_lindvior_scale', 'mat_lindvior_claw', 'mat_lindvior_eye', 'mat_lindvior_blood', 'mat_lindvior_flesh', 'mat_lindvior_bone', 'mat_lindvior_fang'],
-        '被侵蝕的瘋狂巴拉卡斯': ['mat_valakas_scale',  'mat_valakas_claw',  'mat_valakas_eye',  'mat_valakas_blood',  'mat_valakas_flesh',  'mat_valakas_bone',  'mat_valakas_fang']
-    };
-    let _organPool = (!_kbNoReward && _FOUR_DRAGON_ORGAN_POOLS[mob.n]) ? _FOUR_DRAGON_ORGAN_POOLS[mob.n] : null;
+    // 🐉 v4.59d 四大龍（安塔瑞斯／法利昂／林德拜爾／巴拉卡斯）7 種器官改走「通關必抽器官池（不重複隨機給：一般 1～3／席琳 2～4／瘋狂 3～5）」，取消原 3.5% 各自獨立骰（心臟維持獨立稀有掉落；不吃 _grace 倍率）
+    let _organPools = (typeof FOUR_DRAGON_ORGAN_POOLS !== 'undefined') ? FOUR_DRAGON_ORGAN_POOLS : null;
+    let _organPool = (!_kbNoReward && _organPools && _organPools[mob.n]) ? _organPools[mob.n] : null;
     let _organPoolSet = _organPool ? new Set(_organPool) : null;
     let dropList = _kbNoReward ? [] : (MOB_DROPS[mob.n] || []);   // 🔧 魔獸軍王之室：除頭目外不掉落物品
     let _dropBase = (mob._grace ? 5 : (mob._sherine ? (mob._sherineMad ? 5 : 3) : 1));   // 🔮 席琳的世界 ×3（瘋狂×5）／恩賜怪 ×5（無組隊疊乘）
@@ -1485,6 +1506,7 @@ function killMob(idx) {
             if(_organPoolSet && _organPoolSet.has(itemId)) return;   // 🐉 四大龍 7 種器官改由下方器官池統一抽出 1～3 個
             if(itemId === 'sherine_crystal' && !mob._sherine) return;                       // 🔮 席琳結晶僅限開啟席琳世界掉落
             if(itemId === 'sherine_crystal_relic' && !(mob._sherine && mob._sherineMad)) return; // 🏺 遺物席琳結晶僅限開啟瘋狂席琳世界掉落
+            if(typeof isWorldDropAllowed === 'function' && !isWorldDropAllowed(itemId, !!mob._sherine, !!(mob._sherine && mob._sherineMad), !!(player && player.classicMode))) return;   // 🌍 v4.62.1 三世界神話掉落分流（一般過渡／席琳神話材料／瘋狂關鍵核心與神話成品）
             if(trialDropBlocked(itemId)) return;   // 🔒 試煉兌換道具：僅本職擊殺才掉＋🔥 v3.0.78 須已接取對應試煉且未達需求數量
             if (typeof trialForced100 === 'function' && trialForced100(itemId)) { grantPartyTrialQuestDrop(itemId, 1); return; }   // 🔥 接取制試煉道具：通過閘門後 100% 掉落
             let _clMult = (mob.n === '卡瑞' && itemId === 'wpn_dragonslayer') ? 1 : trialItemDropMult(itemId);
@@ -1546,37 +1568,35 @@ function killMob(idx) {
             if (Math.random() < partyDropRate(0.001 * _cdm)) gainItem('mat_blackstone4', 1);
         }
     }
-    // === 🔧 銀礦石掉落（黑暗妖精製作材料）===
-    {
-        let _oreRates = { '石頭高崙':100, '鋼鐵高崙':100, '侏儒':50, '侏儒戰士':50, '黑騎士':50, '哈柏哥布林':50, '蜥蜴人':50 };
-        let _or = _oreRates[mob.n];
-        if (!_kbNoReward && _or && Math.random() < partyDropRate(_or / 100 * classicDropMult())) gainItem('mat_silverore', 1);   // 🗝️ 軍王之室小怪零產出
-    }
+    // === 🔧 銀礦石（mat_silverore）已於 v4.61.16 移入 MOB_DROPS（石頭/鋼鐵高崙 15%、侏儒/侏儒戰士/黑騎士/哈柏哥布林/蜥蜴人 8%），由標準掉落流程統一結算 ===
     // === 🏛️ 聖地遺物掉落：持有死亡騎士之印記、於拉斯塔巴德區域擊敗任何怪物，0.1% 機率獲得（製作長老之室武器秘笈用） ===
     if (!_kbNoReward && player.inv.some(i => i.id === 'item_dk_insignia') && typeof mapRegionOf === 'function' && mapRegionOf(mapState.current) === 'rastabad') {   // 🗝️ 軍王之室屬 rastabad 地區→小怪必須排除，否則成為無限刷聖地遺物點
         if (Math.random() < partyDropRate(0.001 * classicDropMult())) gainItem('mat_holy_relic', 1);
     }
     // === 🔧 黑暗妖精武器掉落 ===
     { let _dwd = (typeof DARK_WEAPON_DROPS !== 'undefined') ? DARK_WEAPON_DROPS[mob.n] : null;
-      if (_dwd && !_kbNoReward) _dwd.forEach(e => { let _wm = (typeof worldWeaponDropRateMult === 'function') ? worldWeaponDropRateMult(e[0], !!mob._sherine, !!(mob._sherine && mob._sherineMad)) : 1; if (DB.items[e[0]] && Math.random() < calcHardcoreGradedDropRate(e[0], e[1], mob, _dropMult * _wm, 1)) gainItem(e[0], 1); }); }
+      if (_dwd && !_kbNoReward) _dwd.forEach(e => { if (typeof isWorldDropAllowed === 'function' && !isWorldDropAllowed(e[0], !!mob._sherine, !!(mob._sherine && mob._sherineMad), !!(player && player.classicMode))) return; let _wm = (typeof worldWeaponDropRateMult === 'function') ? worldWeaponDropRateMult(e[0], !!mob._sherine, !!(mob._sherine && mob._sherineMad)) : 1; if (DB.items[e[0]] && Math.random() < calcHardcoreGradedDropRate(e[0], e[1], mob, _dropMult * _wm, 1)) gainItem(e[0], 1); }); }
     // === 🔧 三階黑暗精靈水晶掉落 ===
     { let _dcd = (typeof DARK_CRYSTAL_DROPS !== 'undefined') ? DARK_CRYSTAL_DROPS[mob.n] : null;
       if (_dcd && !_kbNoReward) _dcd.forEach(e => { if (DB.items[e[0]] && Math.random() < calcHardcoreGradedDropRate(e[0], e[1], mob, _dropMult, 1)) gainItem(e[0], 1); }); }
     // === 🐉 龍騎士掉落（任務道具／書板／鎖鏈劍）===
     { let _drd = (typeof DRAGON_DROPS !== 'undefined') ? DRAGON_DROPS[mob.n] : null;
       if (_drd && !_kbNoReward) _drd.forEach(e => { if (!DB.items[e[0]] || trialDropBlocked(e[0])) return;
+          if (typeof isWorldDropAllowed === 'function' && !isWorldDropAllowed(e[0], !!mob._sherine, !!(mob._sherine && mob._sherineMad), !!(player && player.classicMode))) return;
           if (typeof trialForced100 === 'function' && trialForced100(e[0])) { grantPartyTrialQuestDrop(e[0], 1); return; }
           let _wm = (typeof worldWeaponDropRateMult === 'function') ? worldWeaponDropRateMult(e[0], !!mob._sherine, !!(mob._sherine && mob._sherineMad)) : 1;
           if (Math.random() < calcHardcoreGradedDropRate(e[0], e[1], mob, _dropBase * trialItemDropMult(e[0]) * _wm, 1)) gainItem(e[0], 1); }); }
     // === ⚔️ 戰士技能印記掉落（全職可掉·僅戰士可學）===
     { let _wrd = (typeof WARRIOR_DROPS !== 'undefined') ? WARRIOR_DROPS[mob.n] : null;
       if (_wrd && !_kbNoReward) _wrd.forEach(e => { if (!DB.items[e[0]] || trialDropBlocked(e[0])) return;
+          if (typeof isWorldDropAllowed === 'function' && !isWorldDropAllowed(e[0], !!mob._sherine, !!(mob._sherine && mob._sherineMad), !!(player && player.classicMode))) return;
           if (typeof trialForced100 === 'function' && trialForced100(e[0])) { grantPartyTrialQuestDrop(e[0], 1); return; }
           let _wm = (typeof worldWeaponDropRateMult === 'function') ? worldWeaponDropRateMult(e[0], !!mob._sherine, !!(mob._sherine && mob._sherineMad)) : 1;
           if (Math.random() < calcHardcoreGradedDropRate(e[0], e[1], mob, _dropMult * _wm, 1)) gainItem(e[0], 1); }); }
     // === ⚔️ 劍士之書／專屬劍／試煉道具掉落（全職可掉·試煉吃接取制閘門）===
     { let _fcd = (typeof FENCER_DROPS !== 'undefined') ? FENCER_DROPS[mob.n] : null;
       if (_fcd && !_kbNoReward) _fcd.forEach(e => { if (!DB.items[e[0]] || trialDropBlocked(e[0])) return;
+          if (typeof isWorldDropAllowed === 'function' && !isWorldDropAllowed(e[0], !!mob._sherine, !!(mob._sherine && mob._sherineMad), !!(player && player.classicMode))) return;
           if (typeof trialForced100 === 'function' && trialForced100(e[0])) { grantPartyTrialQuestDrop(e[0], 1); return; }
           let _wm = (typeof worldWeaponDropRateMult === 'function') ? worldWeaponDropRateMult(e[0], !!mob._sherine, !!(mob._sherine && mob._sherineMad)) : 1;
           if (Math.random() < calcHardcoreGradedDropRate(e[0], e[1], mob, _dropMult * _wm, 1)) gainItem(e[0], 1); }); }
@@ -1587,12 +1607,12 @@ function killMob(idx) {
     if (!_kbNoReward && typeof rollCardDrops === 'function') rollCardDrops(mob);   // 🗝️ 軍王之室小怪零產出（小怪固定 5 秒無限重生＝卡片無限刷）
 
     // === 區域額外掉落：眠龍洞穴1~3樓(zone_15/16/17) / 妖精森林周邊(zone_01) 所有怪物 ===
-    // 粗糙的米索莉塊 / 元素石各 2%，學會「世界樹的呼喚」則各 3%；精靈玉維持 20% / 30%
+    // 粗糙的米索莉塊 / 元素石各 2%，學會「世界樹的呼喚」則各 3%；精靈玉 4% / 6%
     if (!_kbNoReward && AREA_BONUS_MAPS.includes(mapState.current)) {   // 🗝️ 軍王之室小怪零產出
         let hasWorldTree = player.skills.includes('sk_elf_worldtree');
         AREA_BONUS_ITEMS.forEach(itemId => {
-            let baseRate = (itemId === 'new_item_195') ? (hasWorldTree ? 0.30 : 0.20) : (hasWorldTree ? 0.03 : 0.02);
-            let bonusRate = baseRate * _dropMult * DROP_X100;   // 🔮 席琳的世界×3；🟣 珠珠自訂：掉寶 ×100
+            let baseRate = (itemId === 'new_item_195') ? (hasWorldTree ? 0.06 : 0.04) : (hasWorldTree ? 0.03 : 0.02);
+            let bonusRate = baseRate * _dropMult * DROP_X100;   // 🔮 席琳的世界×3；🟣 珠珠自訂：掉寶 ×10（基底取上游 v4.61.15/16 校準值）
             if(DB.items[itemId] && Math.random() < Math.min(1, bonusRate)) gainItem(itemId, 1);
         });
     }
@@ -2251,8 +2271,7 @@ function antharasRefreshHelpers() {   // 每次對話重讀來源存檔；刪角
     }
     if (removed.length) logSys(`<span class="text-amber-300">助戰來源角色已刪除或重建，已自動解除：${removed.join('、')}。</span>`);
 }
-function renderDorugaBell(div) {   // 🐉 NPC 多魯嘉貝爾：四大龍侵蝕巢穴總樞紐＋助戰者設定
-    antharasRefreshHelpers();
+function renderDorugaBell(div) {   // 🐉 NPC 多魯嘉貝爾：六大龍侵蝕巢穴總樞紐（已移除助戰者系統）
     let raidCards = DRAGON_RAID_ORDER.map(rk => {
         let cfg = DRAGON_RAIDS[rk];
         let usedToday = antharasPartyUsedToday(rk);
@@ -2267,22 +2286,11 @@ function renderDorugaBell(div) {   // 🐉 NPC 多魯嘉貝爾：四大龍侵蝕
           ${usedHint}
         </div>`;
     }).join('');
-    let hired = (player.allies || []).filter(Boolean).map(a => String(a._slot));
-    let used = antharasHelperSlots();
-    let avail = (typeof allySlotList === 'function' ? allySlotList() : []).filter(s => !hired.includes(String(s)) && !used.includes(String(s)) && _antReadSlotStats(s));
-    let h = player.antharasHelpers || {};
-    let rows = Object.keys(ANT_HELPER_ROLES).map(role => {
-        let cur = h[role];
-        let curTxt = cur ? `<span class="text-emerald-300 font-bold">${cur.name}</span><span class="text-slate-400">（Lv.${cur.lv}·存檔${cur.slot}）</span> <button onclick="antharasHelperRemove('${role}')" class="btn bg-rose-800 hover:bg-rose-700 border-rose-600 text-xs px-2 py-0.5 rounded">解除</button>`
-                         : (avail.length ? avail.map(s => { let st = _antReadSlotStats(s); return `<button onclick="antharasHelperAssign('${role}','${s}')" class="btn bg-slate-700 hover:bg-slate-600 border-slate-500 text-xs px-2 py-0.5 rounded">${st.name} Lv.${st.lv}</button>`; }).join(' ') : '<span class="text-slate-500">（沒有可指定的未雇傭角色）</span>');
-        return `<div class="mb-2"><div class="font-bold text-amber-200">${ANT_HELPER_ROLES[role]}</div><div class="text-xs text-slate-400 mb-1">${ANT_HELPER_DESC[role]}</div><div>${curTxt}</div></div>`;
-    }).join('');
     div.innerHTML = `
       <div class="text-sm space-y-3">
         <div class="text-slate-300">六大巨龍副本（地／水／風／火四龍＋闇龍哈爾巴斯／光龍奧拉奇里亞）通關獎勵無次數限制（每隻龍可重複挑戰、重複領獎；挑戰失敗不消耗任何次數）。副本內無法選擇地圖，亦禁止傳送術與瞬移卷軸。</div>
         <div class="flex items-center gap-2 text-xs text-slate-300"><label class="cursor-pointer flex items-center gap-2"><input type="checkbox" class="w-4 h-4" ${antharasRaidLoopOn() ? 'checked' : ''} onchange="antharasSetRaidLoop(this.checked)"> <span class="text-amber-300 font-bold">🔁 循環挑戰</span><span>通關後直接再打一次（死亡或回村停止；關遊戲時在副本裡，離線也照這樣循環）</span></label></div>
         <div class="grid grid-cols-1 gap-2">${raidCards}</div>
-        <div class="border-t border-slate-700 pt-2"><div class="font-bold text-amber-300 mb-2">助戰者設定（最多 4 位·未雇傭角色·六龍共通生效）</div><div class="text-xs text-slate-400 mb-2">每次對話都會依來源角色的最新存檔刷新助戰能力；若角色遭刪除或在同一存檔位重建，將自動解除。</div>${rows}</div>
       </div>`;
 }
 // ---------- 🐉 四大龍／融合魔眼觸發（slot:eye）：石化/冰凍緩速/麻痺沉默/暈眩燃燒 ----------
@@ -2772,15 +2780,36 @@ function applyMonsterDefenseRebalance(mob, mapId) {
     }
 
     if (isEndBoss) {
-        drAdd = Math.max(drAdd, isMad ? 60 : 45);
-        physDr = Math.max(physDr, isMad ? 50 : 45);
-        magDr  = Math.max(magDr,  isMad ? 50 : 45);
-        let endMrCap = isMad ? 850 : 750;
-        mob.mr = Math.min(endMrCap, Math.max(Number(mob.mr) || 0, isMad ? 750 : 650));
-        mainRes = Math.max(mainRes, 80);
-        otherRes = Math.max(otherRes, 45);
-        statusRes = Math.max(statusRes, 75);
-        mob._hardSkinFloorPct = 0.30;   // 🛡️ 終局王硬皮最低保留 30%，突顯無視硬皮%詞綴價值
+        let _wCfg = (typeof getMobWorldTierConfig === 'function') ? getMobWorldTierConfig(mob) : null;
+        if (_wCfg) {
+            // 🌍 v4.62.1 終局王防禦依世界分階（避免一般世界打一般世界最終王撞上瘋狂席琳門檻）
+            let rawDr = Number(mob.dr) || 0;
+            if (_wCfg.endDrScale < 1 && rawDr > 0) mob.dr = Math.round(rawDr * _wCfg.endDrScale);
+            drAdd = _wCfg.endDr;
+            physDr = _wCfg.endPctDr;
+            magDr  = _wCfg.endPctDr;
+            if (_wCfg.key === 'mad') {
+                mob.mr = Math.min(850, Math.max(Number(mob.mr) || 0, _wCfg.endMr));
+            } else {
+                mob.mr = _wCfg.endMr;
+            }
+            mainRes = _wCfg.endResMain;
+            otherRes = _wCfg.endResOther;
+            statusRes = _wCfg.endStatusRes;
+            mob._hardSkinFortified = _wCfg.floorPct > 0;
+            mob._hardSkinFloorPct = _wCfg.floorPct > 0 ? 0.30 : 0;
+        } else {
+            drAdd = Math.max(drAdd, isMad ? 60 : 45);
+            physDr = Math.max(physDr, isMad ? 50 : 45);
+            magDr  = Math.max(magDr,  isMad ? 50 : 45);
+            let endMrCap = isMad ? 850 : 750;
+            mob.mr = Math.min(endMrCap, Math.max(Number(mob.mr) || 0, isMad ? 750 : 650));
+            mainRes = Math.max(mainRes, 80);
+            otherRes = Math.max(otherRes, 45);
+            statusRes = Math.max(statusRes, 75);
+            mob._hardSkinFloorPct = 0.30;
+            mob._hardSkinFortified = true;
+        }
     }
 
     mob.dr = (Number(mob.dr) || 0) + drAdd;
