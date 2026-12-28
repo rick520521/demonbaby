@@ -98,7 +98,8 @@ function applyMobStatus(m, st, skillName, damageCoef) {
         m.st[k] = dur;
     }
     if (skillName === '地面障礙') {
-        m._earthShatterUntil = state.ticks + dur;   // 🪨 地妖地面障礙：附加破甲（硬皮減半、承受物理傷 +20%）
+        m._earthShatterUntil = state.ticks + dur;   // 🪨 地妖地面障礙：附加破甲（主動破甲+12、碎甲+1層、承受物理傷 +20%）
+        if (typeof applyMobSunder === 'function') applyMobSunder(m, 1, { sourceKey: 'player:groundtrap', cap: 4, icdTicks: 10 });
     }
     
     // 👇 統一將狀態改變改寫為「施展 XXX，對 OOO 造成 XX 狀態」（🔧 中毒不輸出「敵人中毒」套用訊息，只保留每秒中毒傷害日誌）
@@ -120,41 +121,71 @@ function mobHasTag(m, tag) {
     return false;
 }
 
-// ===== 🔧 硬皮系統 =====
-// 硬皮值＝額外的「物理」傷害減免（魔法傷害不減）。最大值：一般怪 等級÷2、頭目 等級×1、四大龍(法利昂/安塔瑞斯/巴拉卡斯/林德拜爾) 等級×2、
-// 城門 = 玩家等級、守護塔 = 玩家等級÷2；席琳的世界 ×1（不再加成）。
-// 消磨（現行·見下方 wearHardSkin 為單一真相）：玩家/傭兵一般攻擊命中固定 -1，並與「粉碎武器(eff:crush) -1」
-//       「單手鈍器鈍擊 -1」「武器 hardWear（大馬士革鋼爪/雙刀）」疊加。每 10 秒恢復 3% 最大值。
-//       ⚠️ 2026-06 起「重擊(heavy)額外削減」已全數移除（原 -20 雙手鈍器/屠龍劍、-5 單手鈍器、-2 通用）；
-//          魔擊亦以 heavy 呼叫→隨之不再削減，故魔法與共鳴皆不消磨硬皮。
+// ===== 🛡️ 硬皮 2.0 系統（核心單一真相位於 js/51-hardskin-core.js） =====
 function initHardSkin(m) {
     if (!m || !m.hard) return;
-    let mx;
-    if (m.n === '肯特城門' || m.n === '風木城門') mx = Math.max(1, player.lv);              // 🔧 城門：硬皮 = 玩家等級
-    else if (m.n === '肯特守護塔' || m.n === '風木守護塔') mx = Math.max(1, Math.floor(player.lv / 2));   // 🔧 守護塔：硬皮 = 玩家等級÷2
-    else {
-        let per = ['安塔瑞斯', '法利昂', '巴拉卡斯', '林德拜爾'].includes(m.n) ? 2 : (m.boss ? 1 : 0.5);   // 四大龍×2、其餘頭目×1、一般怪×0.5
-        mx = Math.max(1, Math.floor((m.lv || 1) * per));
-        if (['毀滅的闇龍・哈爾巴斯', '狂亂的光龍・奧拉奇里亞'].includes(m.n)) mx = Math.floor(mx * 1.5);   // 光龍/闇龍最終階硬皮 ×1.5
-        if (m._sherine) mx = Math.floor(mx * (m._sherineMad ? 1.75 : 1.35));   // 🔮 席琳世界硬皮隨動（一般×1.35 / 瘋狂×1.75）
-    }
+    if (typeof initHardSkinV2 === 'function') { initHardSkinV2(m); return; }
+    let mx = Math.max(1, Math.min(200, Math.floor((m.lv || 1) * (m.boss ? 1 : 0.5))));
     m.hardSkinMax = mx;
     m.hardSkin = mx;
 }
-function mobHardSkin(m) { return (m && m.hardSkin > 0) ? m.hardSkin : 0; }   // 物理減傷量（供傷害公式扣減）
-// 依武器特效與重擊/鈍擊消磨硬皮值；wpnId 為攻擊者（玩家或傭兵）的武器 id
-function wearHardSkin(target, wpnId, heavy, bluntProc, basic, suppressEff) {
-    if (!target || !(target.hardSkin > 0)) return;
-    let dec = 0;
+function mobHardSkin(m) {
+    if (typeof getMobHardSkinLive === 'function') return getMobHardSkinLive(m);
+    return (m && m.hardSkin > 0) ? m.hardSkin : 0;
+}
+// 依武器特性與重鑄「裂甲碎鋒」透過統一碎甲狀態機 applyMobSunder 施加碎甲（嚴禁直接改寫 target.hardSkin）
+//   attackerEnt：玩家可省略（預設 player）；傭兵請傳入 ally 以隔離 ICD 並讀取傭兵自身武器詞綴
+function wearHardSkin(target, wpnId, heavy, bluntProc, basic, suppressEff, attackerEnt, wpnInstOpt, actionId) {
+    if (!target || typeof applyMobSunder !== 'function' || typeof getMobHardSkinBase !== 'function' || !(getMobHardSkinBase(target) > 0)) return;
+    if (!basic && !bluntProc && !wpnId) return;   // 非普攻且無鈍擊/武器觸發時不施加碎甲
     let _wd = wpnId ? DB.items[wpnId] : null;
-    let _isCrush = !suppressEff && !!(_wd && _wd.eff === 'crush');   // 🎮 經典模式：停用重擊(粉碎)
-    // 🔧 2026-06 取消「重擊(heavy)額外削減硬皮值」(原 -20粉碎/屠龍、-5單手鈍器、-2通用 全移除)；魔擊以 heavy 呼叫→隨之不再削減→魔法與共鳴皆不削減硬皮值
-    if (_isCrush) dec += 1;   // 🔧 粉碎武器：一般攻擊命中磨 1 硬皮值（保留·非重擊額外）
-    if (bluntProc) dec += 1;   // 單手鈍器鈍擊
-    if (basic) dec += 1;   // 🔧 玩家/傭兵一般攻擊命中：固定再磨 1 硬皮值（與上述重擊/粉碎/鈍擊削減疊加）
-    if (_wd && _wd.hardWear) dec += _wd.hardWear;   // 🔧 大馬士革鋼爪/雙刀：一般攻擊命中額外削減硬皮值
-    let _hsFloor = (target._hardSkinFloorPct > 0 && target.hardSkinMax > 0) ? Math.max(1, Math.ceil(target.hardSkinMax * target._hardSkinFloorPct)) : 0;
-    if (dec > 0) target.hardSkin = Math.max(_hsFloor, target.hardSkin - dec);
+    let _isAlly = !!(attackerEnt && (typeof player === 'undefined' || attackerEnt !== player));
+    let _atkKey = _isAlly ? ('ally:' + (attackerEnt.id || attackerEnt._allyName || 'a')) : 'player';
+    let _actId = (actionId != null) ? actionId : (typeof nextHardSkinActionId === 'function' ? nextHardSkinActionId() : null);
+
+    // 1. 武器內建碎甲／一般攻擊碎甲（先保證一般普攻基礎 1~2 層節奏，再擲特殊武器進階碎甲，確保特殊武器不會比白武慢）
+    if (typeof getWeaponSunderProfile === 'function') {
+        let prof = getWeaponSunderProfile(_wd, wpnId, suppressEff);
+        let appliedSpecial = false;
+        if (prof && (prof.chance >= 1 || Math.random() < prof.chance)) {
+            applyMobSunder(target, prof.stacks, {
+                sourceKey: _atkKey + ':' + prof.key,
+                actionId: _actId,
+                cap: prof.cap,
+                icdTicks: prof.icdTicks
+            });
+            appliedSpecial = true;
+        }
+        if (!appliedSpecial && basic && prof && prof.key !== 'basic') {
+            applyMobSunder(target, 1, {
+                sourceKey: _atkKey + ':basic',
+                actionId: _actId,
+                cap: 2,
+                icdTicks: 10
+            });
+        }
+    }
+
+    // 2. 奇岩重鑄「🔨 裂甲碎鋒（sunderStrike）」詞綴觸發（嚴格讀取對應攻擊者自己的揮擊武器實例）
+    let _wInst = wpnInstOpt || null;
+    if (!_wInst) {
+        let _owner = _isAlly ? attackerEnt : (typeof player !== 'undefined' ? player : null);
+        if (_owner && _owner.eq && wpnId) {
+            if (_owner.eq.wpn && _owner.eq.wpn.id === wpnId) _wInst = _owner.eq.wpn;
+            else if (_owner.eq.offwpn && _owner.eq.offwpn.id === wpnId) _wInst = _owner.eq.offwpn;
+        }
+    }
+    if (_wInst && _wInst.sunderAffix && _wInst.sunderAffix.chance > 0) {
+        let sa = _wInst.sunderAffix;
+        if (Math.random() * 100 < sa.chance) {
+            applyMobSunder(target, sa.stacks || 1, {
+                sourceKey: _atkKey + ':reforge_sunder',
+                actionId: _actId,
+                cap: sa.cap || 4,
+                icdTicks: sa.icdTicks || 10
+            });
+        }
+    }
 }
 function tryInstakill(m, ik, skillName, idx, deferKill) {
     if(m.boss) return false;
@@ -415,7 +446,130 @@ function allyActiveCap() {
 // 王族魅力只調整可帶傭兵數量，不再影響傭兵傷害、HP 或 MP。
 // 保留此相容函式供既有各傷害路徑呼叫；固定回傳 1 可一次停用所有舊魅力能力倍率。
 function royalAllyMult() { return 1 + (((typeof player !== 'undefined' && player && player.d && player.d.overChaPetDmgPct) || 0) / 100); }   // 🎯 v4.59 魅力 101~500 超越紅利：傭兵傷害 +1%/10點（上限 +40%）
-function isAllyActive(slotN) { return !!(player.allies && player.allies.some(a => a && a._slot === String(slotN))); }
+function isAllyActive(slotN) { return !!(player.allies && player.allies.some(a => a && String(a._slot) === String(slotN))); }
+// 🛡️ 雙層超額防護（外部 API 審查版）：
+//   1) sanitizeAllies()：載入／匯入存檔時清理非法資料、僱到自己、重複槽位，並強制裁除超過職業硬上限（3 / 7）的尾部成員。
+//   2) updateAllyBench()：calcStats() 尾端依目前魅力上限標記 _benched（魅力暫時不足→待命不出手不吃經驗不給光環，恢復即自動歸隊）。
+function _normalizeAllySlot(raw) {
+    if (raw == null || raw === '') return null;
+    let s = String(raw).trim();
+    if (!/^\d+$/.test(s)) return null;
+    let n = parseInt(s, 10);
+    let maxSlots = (typeof MAX_SAVE_SLOTS !== 'undefined') ? MAX_SAVE_SLOTS : 12;
+    if (!Number.isFinite(n) || n < 1 || n > maxSlots) return null;
+    return String(n);
+}
+function activeAllies() {
+    if (!player || !Array.isArray(player.allies)) return [];
+    return player.allies.filter(a => a && !a._benched);
+}
+function sanitizeAllies() {
+    if (!player || !player.cls) return { changed: false, removed: 0 };
+    if (!Array.isArray(player.allies)) { player.allies = []; return { changed: false, removed: 0 }; }
+    let src = player.allies;
+    let hardCap = player.cls === 'royal' ? ROYAL_ALLY_ACTIVE_MAX : ALLY_ACTIVE_MAX;
+    let curSlotNorm = _normalizeAllySlot(typeof currentSlot !== 'undefined' ? currentSlot : null);
+    let seen = new Set(), keep = [], overflow = [];
+    for (let i = 0; i < src.length; i++) {
+        let a = src[i];
+        if (!a || typeof a !== 'object') continue;
+        let slot = _normalizeAllySlot(a._slot);
+        if (slot === null || (curSlotNorm !== null && slot === curSlotNorm) || seen.has(slot)) continue;
+        seen.add(slot);
+        a._slot = slot;
+        if (keep.length < hardCap) keep.push(a);
+        else overflow.push(a);
+    }
+    // 區分確定非法（移除不結算）、合法超額（建紀錄待單一提交點落地）、暫時讀檔失敗（保留尾部待命不丟經驗）
+    let retry = [], pendingRecs = [], settledAllies = [], settledNames = [];
+    let partyLabel = (player.name ? player.name : '?') + '@' + (typeof currentSlot !== 'undefined' ? currentSlot : '?');
+    overflow.forEach(a => {
+        try {
+            let info = _mercReadVerifiedSaveDoc(a._slot);
+            if (!info.ok) {
+                if (info.empty) return;   // 來源存檔已不存在 → 確定非法，直接移除
+                retry.push(a);            // 讀檔／驗簽暫時失敗 → 保留尾部待命，不遺失經驗
+                return;
+            }
+            let sp = info.doc && info.doc.p;
+            if (!sp || !!sp.classicMode !== !!player.classicMode) return;
+            if (a.enSeed && sp.enSeed && a.enSeed !== sp.enSeed) return;
+            let rec = _buildMercSettlementRecord(a, partyLabel, 'dismiss');
+            if (rec) pendingRecs.push(rec);
+            settledAllies.push(a);
+            settledNames.push(a._allyName || a.name || ('存檔 ' + a._slot));
+        } catch (e) {
+            console.warn('ally overflow verify', e);
+            retry.push(a);
+        }
+    });
+    let finalList = keep.concat(retry);
+    let changed = (finalList.length !== src.length);
+    if (!changed) return { changed: false, removed: 0, overflowCount: overflow.length };
+
+    // Transactional Outbox 單一提交點：先寫主角存檔（含裁剪後 allies 與 pendingRecs 進 player.mercLedgerOutbox），成功後才 flush 帳本
+    let prevAllies = player.allies;
+    let prevOutbox = Array.isArray(player.mercLedgerOutbox) ? player.mercLedgerOutbox.slice() : [];
+    settledAllies.forEach(a => snapshotMercPrefs(a));
+    player.allies = finalList;
+    if (pendingRecs.length) {
+        if (!Array.isArray(player.mercLedgerOutbox)) player.mercLedgerOutbox = [];
+        let have = new Set(player.mercLedgerOutbox.map(r => r && r.uid));
+        pendingRecs.forEach(r => { if (!have.has(r.uid)) player.mercLedgerOutbox.push(r); });
+    }
+    let savedOk = true;
+    if (pendingRecs.length && typeof saveGame === 'function') {
+        try {
+            let ret = saveGame();
+            if (ret === false) savedOk = false;
+        } catch (e) {
+            console.warn('sanitizeAllies saveGame', e);
+            savedOk = false;
+        }
+    }
+    if (!savedOk) {
+        // 存檔失敗：把原本要結算的溢位成員保留在尾部待命（絕不 flush 帳本，防重載重複刷經驗或經驗蒸發）
+        player.allies = keep.concat(retry, settledAllies);
+        player.mercLedgerOutbox = prevOutbox;
+        return { changed: player.allies.length !== prevAllies.length, removed: prevAllies.length - player.allies.length, overflowCount: overflow.length, retryDeferred: true };
+    }
+    if (pendingRecs.length) {
+        try {
+            let haveMem = new Set(_mercLedgerOutbox.map(r => r && r.uid));
+            pendingRecs.forEach(r => { if (!haveMem.has(r.uid)) _mercLedgerOutbox.push(r); });
+            _mercLedgerFlush();
+        } catch (e) {}
+    }
+    try { syncMercenaryEmploymentRegistry(true); } catch (e) {}
+    if (typeof logSys === 'function') {
+        let extra = settledNames.length ? `（超額解散：${settledNames.map(_allyEscHtml).join('、')}，累積經驗已記入待領帳本）` : '';
+        logSys(`<span class="text-amber-300">🛡️ 載入時已清理異常或超過職業上限（${hardCap} 名）的傭兵資料${extra}。</span>`);
+    }
+    return { changed: true, removed: src.length - finalList.length, overflowCount: overflow.length };
+}
+function updateAllyBench() {
+    if (!player || !player.cls || !Array.isArray(player.allies) || !player.allies.length) return false;
+    if (!player.d || !Number.isFinite(player.d.cha)) return false;
+    let cap = allyActiveCap();
+    let changed = false, newlyBenched = [], newlyRestored = [];
+    player.allies.forEach((a, idx) => {
+        if (!a) return;
+        let shouldBench = idx >= cap;
+        let wasBench = !!a._benched;
+        a._benched = shouldBench;
+        if (shouldBench !== wasBench) {
+            changed = true;
+            let nm = a._allyName || a.name || ('存檔 ' + a._slot);
+            if (shouldBench) newlyBenched.push(nm);
+            else newlyRestored.push(nm);
+        }
+    });
+    if (changed && typeof logSys === 'function') {
+        if (newlyBenched.length) logSys(`<span class="text-amber-300">⏸ 目前魅力上限為 ${cap} 名，超出隊員（${newlyBenched.map(_allyEscHtml).join('、')}）已暫時轉為【待命中】（不出戰、不吃經驗；魅力恢復後自動歸隊）。</span>`);
+        if (newlyRestored.length) logSys(`<span class="text-emerald-300">▶ 魅力上限恢復，待命隊員（${newlyRestored.map(_allyEscHtml).join('、')}）已自動歸隊參戰！</span>`);
+    }
+    return changed;
+}
 // 🤝 v3.7.62 反向受僱索引：讓「被招募的來源角色」知道自己目前是別人的傭兵。
 // 完整角色存檔只在首次相容遷移或驗證僱主時讀取；平時 heartbeat 僅讀這個小型索引，避免多開時反覆解壓 8 份大存檔。
 const MERC_EMPLOYMENT_KEY_BASE = 'fb5_mercenary_employment_v1_';
@@ -714,15 +868,16 @@ function _migrateMercPoly(ally) {
 }
 // 傭兵可記憶的「喝水＋技能設定」欄位（跨解散/重新招募沿用；戰力快照仍每次重建，只有這些偏好還原）
 const MERC_PREF_FIELDS = ['_atkSkill', '_healSkill', '_convertSkill', '_healHpPct', '_potHpPct', '_hpSkillPct', '_castMpPct', '_hpSafePct'];
-// 解散/重新招募前呼叫：把該傭兵當前設定存入 player.mercPrefs（鍵＝enSeed·同一角色再次招募即還原）
-function snapshotMercPrefs(ally) {
+// 解散/重新招募前呼叫：把該傭兵當前設定存入 owner.mercPrefs（預設 player；鍵＝enSeed·同一角色再次招募即還原）
+function snapshotMercPrefs(ally, owner) {
     try {
-        if (!ally || !ally.enSeed) return;   // 無 enSeed（極舊快照）→ 無法可靠識別同一角色·不記憶
-        if (!player.mercPrefs || typeof player.mercPrefs !== 'object') player.mercPrefs = {};
+        let target = owner || player;
+        if (!target || !ally || !ally.enSeed) return;   // 無 enSeed（極舊快照）→ 無法可靠識別同一角色·不記憶
+        if (!target.mercPrefs || typeof target.mercPrefs !== 'object') target.mercPrefs = {};
         let pref = {};
         MERC_PREF_FIELDS.forEach(f => { if (ally[f] !== undefined && ally[f] !== null) pref[f] = ally[f]; });
         pref._autoBuff = (ally._autoBuff && typeof ally._autoBuff === 'object') ? JSON.parse(JSON.stringify(ally._autoBuff)) : {};   // 逐兵「自動維持」勾選
-        player.mercPrefs[ally.enSeed] = pref;
+        target.mercPrefs[ally.enSeed] = pref;
     } catch (e) {}
 }
 // buildAlly 尾呼叫：若有同一角色（enSeed）的記憶設定→套回（喝水門檻＋攻擊/治癒/轉換下拉＋各門檻＋自動維持勾選）
@@ -925,7 +1080,7 @@ function allyQiguAttack(ally, t, wpn) {
     let raw = magicBaseDamage(roll(1, dice), d, d.extraDmg || 0, true) * weaponMagicDamageCoef(d, wpn, t, ele);
     let effMr = (t.st && t.st.mrhalf > 0) ? (t.mr / 2) : t.mr;
     let _wgAQ = (typeof getWeaponGradeCombatBonus === 'function') ? getWeaponGradeCombatBonus((ally.eq && ally.eq.wpn) || wpn, ally.classicMode || (typeof player !== 'undefined' && player && player.classicMode)) : null;
-    if (_wgAQ && _wgAQ.ignMrPct > 0) effMr = Math.floor(effMr * (1 - Math.min(75, _wgAQ.ignMrPct) / 100));
+    if (_wgAQ && _wgAQ.ignMrPct > 0) effMr = (typeof applySpellIgnoreMr === 'function') ? applySpellIgnoreMr(effMr, _wgAQ.ignMrPct) : Math.floor(effMr * (1 - Math.min(50, _wgAQ.ignMrPct) / 100));
     let ignoreMr = (ally.mastery === 'i_qigu' && wpn.qigu);
     let dmg = Math.max(1, Math.floor(raw * (ignoreMr ? 1 : mrMult(effMr))));
     dmg = Math.max(1, Math.floor(dmg * wpnEnFinalMult(ally.eq.wpn)));
@@ -970,7 +1125,7 @@ function allyQiguAttack(ally, t, wpn) {
             let qDice = (qt.s === 'L') ? wpn.dmgL : wpn.dmgS;
             let qRaw = magicBaseDamage(roll(1, qDice), d, d.extraDmg || 0, true) * weaponMagicDamageCoef(d, wpn, qt, ele);
             let qEffMr = (qt.st && qt.st.mrhalf > 0) ? (qt.mr / 2) : qt.mr;
-            if (_wgAQ && _wgAQ.ignMrPct > 0) qEffMr = Math.floor(qEffMr * (1 - Math.min(75, _wgAQ.ignMrPct) / 100));
+            if (_wgAQ && _wgAQ.ignMrPct > 0) qEffMr = (typeof applySpellIgnoreMr === 'function') ? applySpellIgnoreMr(qEffMr, _wgAQ.ignMrPct) : Math.floor(qEffMr * (1 - Math.min(50, _wgAQ.ignMrPct) / 100));
             let qDmg = Math.max(1, Math.floor(qRaw * (ignoreMr ? 1 : mrMult(qEffMr))));
             qDmg = Math.max(1, Math.floor(qDmg * wpnEnFinalMult(ally.eq.wpn)));
             if (_wgAQ && _wgAQ.magicDmgPct > 0) qDmg = Math.max(1, Math.floor(qDmg * (1 + _wgAQ.magicDmgPct / 100)));
@@ -1084,21 +1239,29 @@ function allyAttackOnce(ally, _arrowDelay) {   // 🏹 v3.2.14 _arrowDelay(選�
         if (isCrit && wpn && wpn.critFuryHaste) ally._fangFuryTicks = critFuryDurationTicks(wpn.critFuryHaste.sec);   // 🏺 v3.7.52 邪惡利牙（傭兵）：爆擊觸發攻速+30%（攻擊間隔消費·逐 tick 遞減）
         let critMult = isCrit ? (1 + critD/100) : 1;
         let wpnRoll = (heavy || (!isRanged && ally.buffs && ally.buffs.sk_elf_flamesoul > 0)) ? dice : roll(1, dice);   // 🔥 v3.1.77 烈焰之魂（傭兵）：近距離一般攻擊武器擲骰必定最大值（鏡像玩家 js/03:861·原傭兵維持此 buff 白扣 MP）
-        let _hsT = mobHardSkin(t);   // 🔧 穿透精通用：被硬皮扣減前的量
+        let _hsT = mobHardSkin(t);
         let _wgAPhys = (typeof getWeaponGradeCombatBonus === 'function') ? getWeaponGradeCombatBonus(ally.eq && ally.eq.wpn, ally.classicMode || (typeof player !== 'undefined' && player && player.classicMode)) : null;
-        let _hsIgnA = (wpn && wpn.ignHardSkin) ? 1 : ((_wgAPhys && !_wgAPhys.isMagic && _wgAPhys.ignHardPct > 0) ? Math.min(1, _wgAPhys.ignHardPct / 100) : 0);
-        if (isRanged && ally._setGale5) _hsIgnA = Math.min(1, _hsIgnA + 0.25);
-        if (ally._setSwordSaint3) _hsIgnA = Math.min(1, _hsIgnA + 0.15);
-        if (ally.cls === 'knight' && ally.eq && ally.eq.shield && wpn && !wpn.w2h && !isRanged) _hsIgnA = Math.max(_hsIgnA, 0.35);   // 🛡️ patch 23：騎士單手劍盾破甲無視 35% 硬皮（鏡像主角 js/03）
-        if (allyHasMastery(ally, 'k_cleave') && wpn && wpn.eff === 'cleave') _hsIgnA = Math.max(_hsIgnA, 0.40);   // 🏅 patch 23：切割精通無視 40% 硬皮（鏡像主角 js/03）
-        if (isRanged && ally.buffs && ally.buffs.sk_elf_preciseshot > 0) _hsIgnA = Math.max(_hsIgnA, 0.50);   // 🏹 patch 23：風妖精準射擊遠程無視 50% 硬皮（鏡像主角 js/03）
-        if (ally.buffs && ally.buffs.sk_elf_steelguard > 0) _hsIgnA = Math.max(_hsIgnA, 0.40);   // 🪨 patch 23：地妖鋼鐵防護無視 40% 硬皮（鏡像主角 js/03）
-        if (t && t._earthShatterUntil > state.ticks) _hsIgnA = Math.max(_hsIgnA, 0.50);   // 🪨 patch 23：地妖地面障礙目標硬皮減半（鏡像主角 js/03）
-        if (ally._lrTempIgnoreHard > 0) _hsIgnA = Math.min(1, _hsIgnA + ally._lrTempIgnoreHard / 100);   // ⚔️ patch 23：天堂R 臨時破甲（鏡像主角 js/03）
-        if (typeof rsGetHardSkinIgnorePct === 'function') _hsIgnA = Math.min(1, _hsIgnA + rsGetHardSkinIgnorePct(ally));   // 💎 patch 23：遺物石破甲（鏡像主角 js/03:2582）
-        if (_sbProcA) _hsIgnA = Math.min(1, _hsIgnA + 0.35);   // ⚔️ patch 23：破盾者穿透 35% 硬皮（鏡像主角 js/03）
-        let _hsSub = Math.floor(_hsT * (1 - _hsIgnA));   // 🗡️ 貫穿（暗黑十字弓）＋⚔️ v5.1 武器階級破甲
-        let dmg = Math.max(1, Math.floor((wpnRoll + dmgB) * critMult) + (d.extraDmg||0) - (t.dr||0) - _hsSub);   // 🔧 硬皮：額外物理減傷（貫穿時不扣）
+        let _preHsA = Math.floor((wpnRoll + dmgB) * critMult) + (d.extraDmg || 0) - (t.dr || 0);
+        let _aPen = (typeof getEntityPersistentHardPen === 'function') ? getEntityPersistentHardPen(ally, ally.eq && ally.eq.wpn, isRanged) : 0;
+        let _aAct = 0;
+        if (t && t._earthShatterUntil > state.ticks) _aAct = Math.max(_aAct, 12);
+        if (t && (t._bullShatterUntil || 0) > state.ticks) _aAct = Math.max(_aAct, 15);
+        if (isCrit && allyHasMastery(ally, 'd_crit')) _aAct = Math.max(_aAct, 15);
+        if (ally.cls === 'dragon' && t && t.weakExpose > 0) _aAct = Math.max(_aAct, Math.min(20, t.weakExpose * 4));
+        if (_sbProcA) _aAct = Math.max(_aAct, 15);   // ⚔️ patch 23：騎士破盾者 proc 主動穿透 15 點（鏡像主角 js/03 _shieldBreakProc；舊制 35% 已由硬皮 2.0 新制取代）
+        let _aClassic = !!(ally.classicMode && wpn && wpn.ignHardSkin);
+        let _hsA = (typeof applyHardSkinToDmg === 'function')
+            ? applyHardSkinToDmg(_preHsA, t, { persistentPen: _aPen, activePen: _aAct, classicBypass: _aClassic })
+            : { dmg: Math.max(1, _preHsA), hsDeducted: 0 };
+        let dmg = _hsA.dmg;
+        if (ally.eq && ally.eq.wpn && ally.eq.wpn.sunderAffix && ally.eq.wpn.sunderAffix.dmgPct > 0 && t && (t._sunderStacks || 0) > 0) {
+            dmg = Math.max(1, Math.floor(dmg * (1 + ally.eq.wpn.sunderAffix.dmgPct / 100)));
+        }
+        let _hsSub = _hsA.hsDeducted;
+        let _hsFloorDmgA = (typeof hardSkinResidualFloor === 'function' && _hsA.hsInfo && _hsA.hsInfo.baseH > 0)
+            ? Math.max(1, Math.floor(Math.max(1, _preHsA) * (100 / (100 + hardSkinResidualFloor(_hsA.hsInfo.baseH, t)))))
+            : Math.max(1, _preHsA);
+        let _hsRefundCapA = Math.max(0, Math.min(_hsSub, _hsFloorDmgA - _hsA.dmg));
         { let _unb = allyUnbonusBonus(ally, t); if (_unb) dmg += _unb; }   // 🔧 對不死/狼人加成 +1D20（與玩家一致；在看破/殺戮倍率前加入）
         if (t._trauma && t._trauma.until > state.ticks) dmg += (t._trauma.dmg || 5) * (t._trauma.s || 1);   // 🏺 v3.7.20 創傷（傭兵物理·鏡像玩家 getPhysicalDmg）：目標受物理傷害 +5×層數
         if (ally._giltasFuryUntil > state.ticks && ally.eq && ally.eq.wpn && ally.eq.wpn.id === 'wpn_giltas_sword') dmg += (typeof pvpEvilBonus === 'function' ? pvpEvilBonus(10) : 0);   // 🗡️ 吉爾塔斯之劍（傭兵）：擊殺後 10 秒內依主玩家邪惡值提高額外傷害（滿邪惡 +10）
@@ -1118,8 +1281,8 @@ function allyAttackOnce(ally, _arrowDelay) {   // 🏹 v3.2.14 _arrowDelay(選�
         if (heavy && allyHasMastery(ally, 'k_cleave') && wpn && wpn.eff === 'cleave') dmg = Math.max(1, Math.floor(dmg * 1.5));   // 🏅 切割精通（傭兵）：觸發重擊時傷害 ×1.5
         if (heavy && wpn && wpn.heavyMult) dmg = Math.max(1, Math.floor(dmg * wpn.heavyMult));   // 🏺 v3.1.76 鎧甲守衛的笨重巨劍（傭兵）：重擊傷害 ×heavyMult（鏡像玩家 js/03:903）
         if (heavy && wpn && wpn.heavyBonusDmg) dmg += wpn.heavyBonusDmg;   // 🌅 牛鬼的斷角（傭兵）：重擊時額外傷害 +N（固定值·倍率後加算·鏡像玩家 js/03）
-        if (ally.statuses && ally.statuses.broken > 0) dmg = Math.max(1, Math.floor(dmg * 0.8));   // 🐍 v3.1.76 壞物術（易碎泥偶自傷·傭兵）：期間物理傷害 -20%（鏡像玩家 js/03:904）
-        if (_grazeA) dmg = Math.max(1, Math.floor(dmg * (((wpn && wpn.grazeDmgPct) || 50) / 100)));   // 🥊 v2.6.20 擦傷：最終傷害剩 50%（鏡像玩家 833·置於脆弱前）；🏺 v3.7.20 瞥視 grazeDmgPct:30 → 挫傷剩 30%
+        if (ally.statuses && ally.statuses.broken > 0) { dmg = Math.max(1, Math.floor(dmg * 0.8)); _hsSub = Math.floor(_hsSub * 0.8); _hsRefundCapA = Math.floor(_hsRefundCapA * 0.8); }   // 🐍 v3.1.76 壞物術（易碎泥偶自傷·傭兵）：期間物理傷害 -20%（鏡像玩家 js/03:904）
+        if (_grazeA) { let _grMulA = (((wpn && wpn.grazeDmgPct) || 50) / 100); dmg = Math.max(1, Math.floor(dmg * _grMulA)); _hsSub = Math.floor(_hsSub * _grMulA); _hsRefundCapA = Math.floor(_hsRefundCapA * _grMulA); }   // 🥊 v2.6.20 擦傷：最終傷害剩 50%（鏡像玩家 833·置於脆弱前）；🏺 v3.7.20 瞥視 grazeDmgPct:30 → 挫傷剩 30%
         dmg = Math.max(1, Math.floor(dmg * fragileMult(t)));   // 🔮 脆弱（白鳥5）
         dmg = _allyAtkBuffProcs(ally, dmg, isRanged);   // 🆕 v2.6.9 #1b：攻擊 buff proc（燃燒鬥志/屬性之火/雙重破壞/狂暴/勇猛意志/燃燒擊砍）·狂暴已併入此
         dmg = Math.max(1, Math.floor(dmg * wpnEnFinalMult(ally.eq && ally.eq.wpn)));   // 🔧 武器強化 +11~+20：最終傷害倍率（傭兵物理普攻·與玩家普攻 getPhysicalDmg 一致）
@@ -1202,8 +1365,8 @@ function allyAttackOnce(ally, _arrowDelay) {   // 🏹 v3.2.14 _arrowDelay(選�
         if (_ocA && _ocA.dmgMult > 1) mark += (mark ? '·' : '') + `⚡超頻×${_ocA.dmgMult.toFixed(2)}`;   // ⚡ v4.5 極速超頻第二段標記
         logCombat(`${kp}<span class="text-sky-300 font-bold">【協力·${ally._allyName}】</span>攻擊 <span class="${getMobColor(t.lv)}">${t.n}</span>，造成 ${dmg} 點傷害${mark?'（'+mark+'!）':''}。`, 'player');
         // 🔧 硬皮消磨：傭兵一般攻擊命中固定再磨 1（basic，與玩家同規則）；單手鈍器鈍擊另由 allyOnHitEffects 觸發
-        if (t.curHp > 0) wearHardSkin(t, ally.eq && ally.eq.wpn ? ally.eq.wpn.id : null, heavy, false, true, ally.classicMode);
-        allyOnHitEffects(ally, t, { dmg: dmg, heavy: heavy, hardSkin: _hsT });        // 🔧 命中後特效：穿透/即死/出血/鈍擊/切割（hardSkin 供穿透精通無視判定）
+        if (t.curHp > 0) wearHardSkin(t, ally.eq && ally.eq.wpn ? ally.eq.wpn.id : null, heavy, false, true, ally.classicMode, ally, ally.eq && ally.eq.wpn);
+        allyOnHitEffects(ally, t, { dmg: dmg, heavy: heavy, hardSkin: _hsRefundCapA, hsDeducted: _hsSub, hsRefundCap: _hsRefundCapA });        // 🔧 命中後特效：穿透/即死/出血/鈍擊/切割（套用硬皮 2.0 強韌底線上限 _hsRefundCapA，防事後補傷繞過底線）
         let _vampPctAlly = (wpn && wpn.vampPct || 0) + ((ally.eq && ally.eq.wpn && ally.eq.wpn.reforgeVampPct) || 0) + (typeof rsGetVampPct === 'function' ? rsGetVampPct(ally) : 0);   // 💰 v3.8.34 奇岩重鑄「嗜血獠牙」＋💎 v7.0 遺物石吸血
         if (_vampPctAlly > 0 && dmg > 0) ally.curHp = Math.min(ally.mhp || 1, (ally.curHp || 0) + Math.floor(dmg * _vampPctAlly));   // 🐉 嗜血者鎖鏈劍（傭兵）·v2.6.9 修：回復戰鬥HP(curHp) 非快照 hp
         if (t.curHp > 0 && typeof rsOnBasicHit === 'function') rsOnBasicHit(ally, t, dmg, isRanged);   // 💎 v7.0 遺物石傭兵命中觸發
@@ -1226,7 +1389,7 @@ function allyAttackOnce(ally, _arrowDelay) {   // 🏹 v3.2.14 _arrowDelay(選�
                 t.justHit = getWpnEle(ally.eq ? ally.eq.wpn : null, wpn, ally);
                 if (typeof moonShatterOnDamage === 'function') moonShatterOnDamage(ally, t, _wDmgA);
                 mobWake(t);
-                if (t.curHp > 0) wearHardSkin(t, ally.eq && ally.eq.wpn ? ally.eq.wpn.id : null, _wresA.heavy, false, true, ally.classicMode);
+                if (t.curHp > 0) wearHardSkin(t, ally.eq && ally.eq.wpn ? ally.eq.wpn.id : null, _wresA.heavy, false, true, ally.classicMode, ally, ally.eq && ally.eq.wpn);
                 if (ally._setDragonblood2 && _wDmgA > 0) ally.curHp = Math.min(ally.mhp || 1, (ally.curHp || 0) + Math.max(1, Math.floor(_wDmgA * ((ally.curHp < (ally.mhp || 1) * 0.5) ? 0.06 : 0.02))));
                 logCombat(`<span class="font-bold" style="color:#fbbf24;text-shadow:0 0 6px #d97706;">【協力·${ally._allyName}·劍聖餘波斬】</span>劍氣貫穿防禦，追加造成 ${_wDmgA} 點傷害！`, 'player-special');
             }
@@ -1284,7 +1447,7 @@ function allyComboAttack(ally, t, fullDmg) {
     if (r.crit && wo && wo.critFuryHaste) ally._fangFuryTicks = critFuryDurationTicks(wo.critFuryHaste.sec);   // 🏺 v3.7.52 邪惡利牙（傭兵）：爆擊觸發攻速+30%（js/06 攻擊間隔消費·逐 tick 遞減）
     let dmg = Math.max(1, Math.floor(r.dmg * (fullDmg ? (ally._setShadow5 ? 2.0 : 1.0) : (ally._setShadow5 ? 1.0 : 0.5))));   // 🔧 雙擊(fullDmg)：完整一般攻擊·暗影5/5傷害加倍(×2)；爆擊精通(legacy)×0.5
     dmg = Math.max(1, Math.floor(dmg * elementCounterMult(getWpnEle(wi, wo, ally), t.e)));   // ⚔️ 武器屬性剋制倍率（雙擊）
-    if (t.curHp > 0) wearHardSkin(t, wi ? wi.id : null, r.heavy, false, true, ally.classicMode);
+    if (t.curHp > 0) wearHardSkin(t, wi ? wi.id : null, r.heavy, false, true, ally.classicMode, ally, wi);
     logCombat(`<span class="font-bold" style="color:#c4b5fd;text-shadow:0 0 6px #8b5cf6;">【協力·${ally._allyName}·雙擊】</span>追擊 <span class="${getMobColor(t.lv)}">${t.n}</span>，造成 ${dmg} 點傷害。`, 'player');
     _allyDamageMob(ally, t, dmg, getWpnEle(wi, wo, ally), 'melee');
 }
@@ -1353,7 +1516,7 @@ function allyDualWieldOffhandAttack(ally, t) {
     dmg = allyOffhandDmgMods(ally, owpn, t, dmg);   // ⚔️ v3.5.97 副手扣血前的傷害修飾（selfBreakProc／eleBonusDmg）
     if (_ocAOff && _ocAOff.dmgMult > 1) dmg = Math.max(1, Math.floor(dmg * _ocAOff.dmgMult));   // ⚡ v4.5 傭兵副手超頻第二段最終傷害
     dmg = Math.max(1, dmg);
-    if (t.curHp > 0) wearHardSkin(t, ally.eq.offwpn.id, r.heavy, false, true, ally.classicMode);
+    if (t.curHp > 0) wearHardSkin(t, ally.eq.offwpn.id, r.heavy, false, true, ally.classicMode, ally, ally.eq.offwpn);
     let mark = (r.heavy && r.crit) ? '會心一擊' : (r.crit ? '爆擊' : (r.heavy ? '重擊' : ''));
     let ocTagAOff = (_ocAOff && _ocAOff.dmgMult > 1) ? ` [⚡超頻×${_ocAOff.dmgMult.toFixed(2)}]` : '';
     logCombat(`<span class="font-bold" style="color:#fbbf24;text-shadow:0 0 6px #d97706;">【協力·${ally._allyName}·迅猛雙斧】</span>副手 ${owpn.n} 追擊 <span class="${getMobColor(t.lv)}">${t.n}</span>，造成 ${dmg} 點傷害${mark?'（'+mark+'!）':''}${ocTagAOff}。`, 'player');
@@ -1383,7 +1546,7 @@ function allyOverclockPursuit(ally, t, isOffhand, oc) {
     }
     let dmg = Math.max(1, Math.floor(r.dmg * elementCounterMult(getWpnEle(wi, wo, ally), tgt.e)));
     if (oc.dmgMult > 1) dmg = Math.max(1, Math.floor(dmg * oc.dmgMult));
-    if (tgt.curHp > 0) wearHardSkin(tgt, wi ? wi.id : null, r.heavy, false, true, ally.classicMode);
+    if (tgt.curHp > 0) wearHardSkin(tgt, wi ? wi.id : null, r.heavy, false, true, ally.classicMode, ally, wi);
     let _dispDmg = Math.max(1, Math.floor(dmg * royalAllyMult()));
     if (ally._setDragonblood2 && _dispDmg > 0) ally.curHp = Math.min(ally.mhp || 1, (ally.curHp || 0) + Math.max(1, Math.floor(_dispDmg * ((ally.curHp < (ally.mhp || 1) * 0.5) ? 0.06 : 0.02))));
     let _vamp = ((wo && wo.vampPct) || 0) + ((wi && wi.reforgeVampPct) || 0);
@@ -1416,8 +1579,10 @@ function allyCastMagic(ally, sk) {
     let _wgAMag = (typeof getWeaponGradeCombatBonus === 'function') ? getWeaponGradeCombatBonus(ally.eq && ally.eq.wpn, ally.classicMode || (typeof player !== 'undefined' && player && player.classicMode)) : null;
     targets.forEach(t => {
         let effMr = (t.st && t.st.mrhalf > 0) ? (t.mr / 2) : t.mr;
-        if (_wgAMag && _wgAMag.isMagic && _wgAMag.ignMrPct > 0) effMr = Math.floor(effMr * (1 - Math.min(75, _wgAMag.ignMrPct) / 100));
-        if (typeof rsGetSpellIgnoreMrPct === 'function') { let _rsAIgn = rsGetSpellIgnoreMrPct(ally); if (_rsAIgn > 0) effMr = Math.floor(effMr * (1 - Math.min(75, _rsAIgn) / 100)); }   // 💎 patch 23：遺物石無視魔抗（鏡像主角 js/07:1057）
+        let _ignMrTotalA = 0;
+        if (_wgAMag && _wgAMag.isMagic && _wgAMag.ignMrPct > 0) _ignMrTotalA += _wgAMag.ignMrPct;
+        if (typeof rsGetSpellIgnoreMrPct === 'function') _ignMrTotalA += rsGetSpellIgnoreMrPct(ally);   // 💎 patch 23：遺物石無視魔抗（鏡像主角 js/07:1061）
+        if (_ignMrTotalA > 0) effMr = (typeof applySpellIgnoreMr === 'function') ? applySpellIgnoreMr(effMr, _ignMrTotalA) : Math.floor(effMr * (1 - Math.min(50, _ignMrTotalA) / 100));   // 🎯 v4.61.20 統一 50% 上限
         let mrFactor = mrMult(effMr);
         let isCrit = Math.random()*100 < (d.magicCrit||0);
         let critMult = isCrit ? (1 + (d.magicCritDmg||0)/100) : 1;
@@ -1618,12 +1783,135 @@ function allyCastPhysicalSkill(ally, sk) {
     if (t.curHp <= 0) { if (ri !== -1) killMob(ri); } else renderMobs();
     return true;
 }
+// ⚔️🔮 v4.63.14 傭兵施放天堂R 主動攻擊技（支援全部 lrAtk / lrP9Atk / lrP10Atk，含冰霜彗星、冰之地裂術、治癒逆行、致命藥水、變形術、強力無所遁形術、隱身破壞者及各職業 R 技）
+function allyCastLrActiveSkill(ally, sk) {
+    if (!ally || !sk || (!sk.lrAtk && !sk.lrP9Atk && !sk.lrP10Atk)) return false;
+    if (typeof mapState === 'undefined' || !mapState || !Array.isArray(mapState.mobs)) return false;
+    let d = ally.d || {};
+    let cost = (sk.mp || 0) > 0 ? Math.max(1, Math.ceil((sk.mp || 0) * (1 - (d.mpReduce || 0) / 100))) : 0;
+    if (cost > 0 && typeof allyHasMastery === 'function' && allyHasMastery(ally, 'i_mana')) cost *= 2;
+    if (cost > 0 && typeof _allyWpnFullHpMpHalf === 'function') cost = _allyWpnFullHpMpHalf(ally, cost);
+    if (cost > 0 && ally._setApprentice5 && (ally.mp || 0) < (ally.mmp || 0) * 0.3) cost = Math.max(1, Math.ceil(cost / 2));
+    if (cost > 0 && (ally.mp || 0) < cost) return false;
+
+    let live = mapState.mobs.filter(m => m && m.curHp > 0 && !m._dead);
+    if (!live.length) return false;
+    let t = (typeof getTarget === 'function') ? getTarget() : null;
+    if (!t || t.curHp <= 0 || t._dead) t = live[0];
+    let isAoe = (sk.target === 'all');
+    let targets = isAoe ? live.slice() : [t];
+
+    if (cost > 0) {
+        ally.mp -= cost;
+        if (typeof allyManaMasteryRefund === 'function') allyManaMasteryRefund(ally, cost);
+    }
+
+    let kind = sk.lrP10Atk || sk.lrP9Atk || sk.lrAtk;
+    let now = (typeof _lrNowTicks === 'function') ? _lrNowTicks() : (typeof gameTicks !== 'undefined' ? gameTicks : 0);
+    let isMagic = !!(sk.lrP9Atk || (sk.lrP10Atk && kind !== 'warrior_bind_move') || sk.dmgType === 'magic' || sk.ele);
+    let spTotal = (typeof magicIntSp === 'function' ? magicIntSp(d) : 0) + (typeof magicItemSp === 'function' ? magicItemSp(d) : 0);
+    spTotal = Math.max(8, spTotal || (d.extraMp || 10));
+    let allyMult = (typeof royalAllyMult === 'function') ? royalAllyMult() : 1;
+
+    if (kind === 'mage_polymorph') {
+        if (!ally.buffs) ally.buffs = {};
+        ally.buffs.sk_mage_polymorph = 20;
+    } else if (kind === 'mage_greater_reveal') {
+        if (!ally.buffs) ally.buffs = {};
+        ally.buffs.sk_reveal = Math.max(ally.buffs.sk_reveal || 0, 180);
+    }
+
+    if (typeof playSpellFx === 'function') {
+        try { playSpellFx(sk.n, targets[0], false); } catch (e) {}
+    }
+
+    let totalDmg = 0, killed = 0;
+    targets.forEach(m => {
+        if (!m || m.curHp <= 0 || m._dead) return;
+        let dmg = 0;
+        if (isMagic) {
+            let ele = sk.ele || 'none';
+            let rolled = (typeof roll === 'function') ? roll(6, 9) : 30;
+            let baseAdd = (kind === 'mage_frost_comet' || kind === 'mage_ice_eruption') ? 28 : 24;
+            let core = (typeof magicBaseDamage === 'function')
+                ? magicBaseDamage(rolled, d, baseAdd, false)
+                : (rolled + baseAdd + spTotal * 2);
+            let coef = (typeof magicDamageCoef === 'function')
+                ? magicDamageCoef(d, (typeof magicAttrDefense === 'function' ? magicAttrDefense(m, ele) : 0), sk.lrTier || 7)
+                : (1 + spTotal * 0.04);
+            let mult = 1.0;
+            if (kind === 'mage_polymorph') mult = 1.45;
+            else if (kind === 'mage_greater_reveal') mult = 1.60;
+            else if (kind === 'illu_invis_breaker') mult = 1.70;
+            else if (kind === 'mage_reverse_heal' || kind === 'mage_decay_potion' || kind === 'elf_element_weakness' || kind === 'dark_blind_curse') mult = 0.75;
+            dmg = Math.max(1, Math.floor(core * coef * mult * allyMult * (typeof fragileMult === 'function' ? fragileMult(m) : 1)));
+            m.justHit = (ele !== 'none') ? ele : 'magic';
+        } else {
+            let wpn = (ally.eq && ally.eq.wpn && DB.items) ? DB.items[ally.eq.wpn.id] : null;
+            let wMax = (wpn && (wpn.s || wpn.l)) || (12 + Math.floor((ally.lv || 50) * 0.4));
+            let basePhys = (typeof roll === 'function' ? roll(1, Math.max(4, wMax)) : wMax) + (d.extraDmg || 0) + (d.meleeDmg || d.rangedDmg || 0);
+            let pMult = (sk.grade === '神話' || sk.grade === '唯一') ? 2.1 : (sk.grade === '傳說' ? 1.85 : (sk.grade === '英雄' ? 1.65 : 1.45));
+            dmg = Math.max(1, Math.floor(basePhys * pMult * allyMult * (typeof fragileMult === 'function' ? fragileMult(m) : 1)));
+            m.justHit = 'normal';
+        }
+
+        m.curHp -= dmg;
+        totalDmg += dmg;
+        if (typeof mobWake === 'function') mobWake(m);
+        if (typeof moonShatterOnDamage === 'function') moonShatterOnDamage(ally, m, dmg);
+        if (typeof reflectWallOnDamage === 'function') reflectWallOnDamage(m, dmg, isMagic ? 'magic' : 'melee', ally);
+
+        // 附加各 R 技專屬減益／控制效果
+        if (kind === 'mage_frost_comet') {
+            m._lrFrostChillUntil = now + 40;
+        } else if (kind === 'mage_ice_eruption') {
+            m._lrFrostChillUntil = now + 40;
+            if (!m.boss && Math.random() < 0.35) { if (!m.st) m.st = {}; m.st.freeze = Math.max(m.st.freeze || 0, 20); }
+        } else if (kind === 'mage_reverse_heal') {
+            m._lrReverseHealUntil = now + 80;
+            m._lrReverseHealSp = spTotal;
+        } else if (kind === 'mage_decay_potion') {
+            m._lrDecayPotionUntil = now + 80;
+            m._lrDecayPotionSp = spTotal;
+        } else if (kind === 'mage_polymorph') {
+            m._lrPolyWeakUntil = now + 80;
+        } else if (kind === 'mage_greater_reveal') {
+            m._lrGreatRevealUntil = now + 60;
+        } else if (kind === 'illu_invis_breaker') {
+            m._lrInvisBreakUntil = now + 60;
+        } else if (kind === 'dark_blind_curse') {
+            if (!m.st) m.st = {};
+            m.st.blind = Math.max(m.st.blind || 0, 60);
+        } else if (kind === 'elf_element_weakness') {
+            m._lrEleWeakUntil = now + 80;
+        } else if (kind === 'warrior_bind_move') {
+            if (!m.st) m.st = {};
+            m.st.slow = Math.max(m.st.slow || 0, 60);
+        } else if (kind === 'knight_force_stun' || kind === 'knight_shock_assault') {
+            if (!m.boss && Math.random() < 0.35) { if (!m.st) m.st = {}; m.st.stun = Math.max(m.st.stun || 0, 20); }
+        }
+
+        if (m.curHp <= 0) {
+            killed++;
+            let ri = mapState.mobs.findIndex(x => x && x.uid === m.uid);
+            if (ri !== -1 && typeof killMob === 'function') killMob(ri);
+        }
+    });
+
+    if (typeof logCombat === 'function') {
+        logCombat(`<span class="text-emerald-300 font-bold">【協力·${ally._allyName}】</span>施放 <span class="font-bold text-cyan-300">【${sk.n}】</span>，對 ${targets.length} 名敵人造成 <b>${totalDmg}</b> 點傷害${killed ? `（擊殺 ${killed} 名）` : ''}！`, 'skill', 'mercenary');
+    }
+    if (typeof renderMobs === 'function') renderMobs();
+    return true;
+}
 // 法師協力的一次行動：有選攻擊魔法且 MP 足夠→施放並扣 MP；否則退回免費基礎光箭
 function allyMageAct(ally) {
     let t = getTarget(); if (!t || t.curHp <= 0) return false;
     let sk = DB.skills[ally._atkSkill];
     let d = ally.d || {};
-    if (sk && sk.type === 'atk' && sk.dmgType !== 'physical' && (sk.dmgDice || sk.multiDmg)) {
+    if (sk && sk.type === 'atk' && (sk.lrAtk || sk.lrP9Atk || sk.lrP10Atk)) {
+        if (allyCastLrActiveSkill(ally, sk)) return true;
+    } else if (sk && sk.type === 'atk' && sk.dmgType !== 'physical' && (sk.dmgDice || sk.multiDmg)) {
         let cost = Math.max(1, Math.ceil((sk.mp || 0) * (1 - (d.mpReduce || 0) / 100)));
         if (allyHasMastery(ally, 'i_mana')) cost *= 2;   // 🔮 v3.1.78 魔力精通（傭兵）：攻擊技 MP 消耗加倍（與 MP 上限加倍配套·原 inline 公式漏掉·buff 維持走 getMpCost 已含）
         cost = _allyWpnFullHpMpHalf(ally, cost);   // 🏺 v3.1.80 巫師的黑暗魔導書（傭兵）：滿血時攻擊技 MP 減半
@@ -1654,10 +1942,17 @@ function allyRapidfire(ally, forceProc, classicOk) {
         let mt = mapState.mobs[ti];
         if (typeof playArrowFx === 'function') playArrowFx(ally, mt, i * 45);   // 🏹 v3.2.8 傭兵連射每箭一支投射物（鏡像玩家 rapidfireProc）
         let dice = wpn ? (mt.s === 'L' ? wpn.dmgL : wpn.dmgS) : 2;
-        let _rfPen = _allyRapid ? 0.5 : 0;   // 🏹 patch 23：連射精通箭矢無視 50% 硬皮（鏡像主角 _rapidPierce）
-        if (typeof rsGetHardSkinIgnorePct === 'function') _rfPen = Math.min(1, _rfPen + rsGetHardSkinIgnorePct(ally));   // 💎 patch 23：遺物石破甲（連射箭亦吃）
-        let _hsSub = (wpn && wpn.ignHardSkin) ? 0 : Math.floor(mobHardSkin(mt) * (1 - _rfPen));   // 🗡️ 貫穿（暗黑十字弓）：傭兵連射亦無視硬皮額外減傷
-        let dmg = Math.max(1, Math.floor((roll(1, dice) + (d.rangedDmg||0) + (d.extraDmg||0) - (mt.dr||0) - _hsSub + allyUnbonusBonus(ally, mt)) * _rfMult * fragileMult(mt) * wpnEnFinalMult(ally.eq && ally.eq.wpn)));   // 🔧 硬皮：額外物理減傷（貫穿時不扣）；對不死/狼人 +1D20；連射倍率（疾風5/5/連射精通）；脆弱；武器強化 +11~+20 最終倍率（與玩家連射一致·古老武器×2 機制已於 v3.1.26 移除）
+        let _rfPreHs = Math.max(1, Math.floor(roll(1, dice) + (d.rangedDmg||0) + (d.extraDmg||0) - (mt.dr||0)));
+        let _rfPen = (typeof getEntityPersistentHardPen === 'function') ? getEntityPersistentHardPen(ally, ally.eq && ally.eq.wpn, true) : 0;
+        let _rfAct = 0;
+        if (mt && mt._earthShatterUntil > state.ticks) _rfAct = Math.max(_rfAct, 12);
+        if (mt && (mt._bullShatterUntil || 0) > state.ticks) _rfAct = Math.max(_rfAct, 15);
+        if (_allyRapid) _rfAct = Math.max(_rfAct, 15);   // 🏹 patch 23：連射精通箭矢主動穿透 15 點（鏡像主角 _rapidPierce；舊制 50% 已由硬皮 2.0 新制取代）
+        let _rfClassic = !!(ally.classicMode && wpn && wpn.ignHardSkin);
+        let _rfAfterHs = (typeof applyHardSkinToDmg === 'function')
+            ? applyHardSkinToDmg(_rfPreHs, mt, { persistentPen: _rfPen, activePen: _rfAct, classicBypass: _rfClassic }).dmg
+            : _rfPreHs;
+        let dmg = Math.max(1, Math.floor((_rfAfterHs + allyUnbonusBonus(ally, mt)) * _rfMult * fragileMult(mt) * wpnEnFinalMult(ally.eq && ally.eq.wpn)));   // 🛡️ v4.63.8 硬皮 2.0：傭兵連射改走比值減傷＋穿透／強韌底線，對齊主攻公式
         { let _wpnPctR = (wpn && wpn.rangedDmgPct) || 0;   // 🏹 patch 23：連射箭補「% 傷害」倍率（主角連射走 getPhysicalDmg 本來就有·鏡像主角 js/03:2665）
           let _statPctR = Math.floor(Math.min(100, (d.dex || 0)) / 10) * 10;   // 🏹 遠程每 10 點 DEX＋10%（上限 100）
           let _dmgPctMulR = 1 + (((d.rangedDmgPct || 0) + _wpnPctR + _statPctR) / 100);
@@ -1767,23 +2062,25 @@ function allyStrikeRoll(ally, t, opts) {
     let isCrit = !graze && (opts.forceCrit || (Math.random()*100 < critR));   // 🏅 反擊精通（傭兵）：反擊/居合必定爆擊；🥊 v2.6.20 擦傷不爆
     let critMult = isCrit ? (1 + critD/100) : 1;
     let wpnRoll = (heavy || (!isRanged && ally.buffs && ally.buffs.sk_elf_flamesoul > 0)) ? dice : roll(1, dice);   // 🔥 v3.1.77 烈焰之魂（傭兵·連擊/反擊/居合/副手共用·鏡像玩家 js/03:861）
-    let _aIgn = (wpn && wpn.ignHardSkin) ? 1 : Math.max(0, Math.min(1, (wpnInst && wpnInst.hardSkinIgnorePct) || 0));
     let _wgAStrike = (typeof getWeaponGradeCombatBonus === 'function') ? getWeaponGradeCombatBonus(wpnInst || wpn, ally.classicMode || (typeof player !== 'undefined' && player && player.classicMode)) : null;
-    if (_wgAStrike && !_wgAStrike.isMagic && _wgAStrike.ignHardPct > 0) _aIgn = Math.min(1, _aIgn + _wgAStrike.ignHardPct / 100);
-    if (allyHasMastery(ally, 'k_cleave') && wpn && wpn.eff === 'cleave') _aIgn = Math.max(_aIgn, 0.40);
-    if (ally.cls === 'knight' && ally.eq && ally.eq.shield && wpn && !wpn.w2h && !isRanged) _aIgn = Math.max(_aIgn, 0.35);
-    if (isRanged && ally.buffs && ally.buffs.sk_elf_preciseshot > 0) _aIgn = Math.max(_aIgn, 0.50);
-    if (ally.buffs && ally.buffs.sk_elf_steelguard > 0) _aIgn = Math.max(_aIgn, 0.40);
-    if (t && t._earthShatterUntil > state.ticks) _aIgn = Math.max(_aIgn, 0.50);
-    if (isCrit && allyHasMastery(ally, 'd_crit')) _aIgn = Math.max(_aIgn, 0.50);
-    if (ally.cls === 'dragon' && t && t.weakExpose > 0) _aIgn = Math.max(_aIgn, Math.min(1, 0.20 * t.weakExpose));
-    if (ally._lrTempIgnoreHard > 0) _aIgn = Math.min(1, _aIgn + ally._lrTempIgnoreHard / 100);
-    if (typeof rsGetHardSkinIgnorePct === 'function') _aIgn = Math.min(1, _aIgn + rsGetHardSkinIgnorePct(ally));   // 💎 patch 23：遺物石破甲（鏡像主角 js/03:2582）
-    if (_allyShieldBreakProc) _aIgn = Math.min(1, _aIgn + 0.35);   // ⚔️ patch 23：破盾者穿透 35% 硬皮（鏡像主角 js/03）
-    if (isRanged && ally._setGale5) _aIgn = Math.min(1, _aIgn + 0.25);
-    if (ally._setSwordSaint3) _aIgn = Math.min(1, _aIgn + 0.15);
-    if (ally._comboShadowPierce && ally._setShadow5) _aIgn = Math.min(1, _aIgn + 0.25);
-    let dmg = Math.max(1, Math.floor((wpnRoll + dmgB) * critMult) + (d.extraDmg||0) - (t.dr||0) - Math.floor(mobHardSkin(t) * (1 - _aIgn)));   // 🔧 硬皮（同步玩家破甲比例）
+    let _aStrikePen = (typeof getEntityPersistentHardPen === 'function') ? getEntityPersistentHardPen(ally, wpnInst || (ally.eq && ally.eq.wpn), isRanged) : 0;
+    let _aStrikeAct = 0;
+    if (t && t._earthShatterUntil > state.ticks) _aStrikeAct = Math.max(_aStrikeAct, 12);
+    if (t && (t._bullShatterUntil || 0) > state.ticks) _aStrikeAct = Math.max(_aStrikeAct, 15);
+    if (isCrit && allyHasMastery(ally, 'd_crit')) _aStrikeAct = Math.max(_aStrikeAct, 15);
+    if (ally.cls === 'dragon' && t && t.weakExpose > 0) _aStrikeAct = Math.max(_aStrikeAct, Math.min(20, t.weakExpose * 4));
+    if (ally._lrTempIgnoreHard > 0) _aStrikeAct = Math.max(_aStrikeAct, Math.min(20, Math.round(ally._lrTempIgnoreHard * 0.6)));
+    if (ally._comboShadowPierce && ally._setShadow5) _aStrikeAct = Math.max(_aStrikeAct, 12);
+    if (_allyShieldBreakProc) _aStrikeAct = Math.max(_aStrikeAct, 15);   // ⚔️ patch 23：騎士破盾者 proc 主動穿透 15 點（鏡像主角 js/03 _shieldBreakProc；舊制 35% 已由硬皮 2.0 新制取代）
+    let _preHsAS = Math.floor((wpnRoll + dmgB) * critMult) + (d.extraDmg||0) - (t.dr||0);
+    let _hsAS = (typeof applyHardSkinToDmg === 'function')
+        ? applyHardSkinToDmg(_preHsAS, t, { persistentPen: _aStrikePen, activePen: _aStrikeAct, classicBypass: !!(ally.classicMode && wpn && wpn.ignHardSkin) })
+        : { dmg: Math.max(1, _preHsAS), hsDeducted: 0 };
+    let dmg = _hsAS.dmg;
+    let _sWpnInst = wpnInst || (ally.eq && ally.eq.wpn);
+    if (_sWpnInst && _sWpnInst.sunderAffix && _sWpnInst.sunderAffix.dmgPct > 0 && t && (t._sunderStacks || 0) > 0) {
+        dmg = Math.max(1, Math.floor(dmg * (1 + _sWpnInst.sunderAffix.dmgPct / 100)));
+    }
     { let _aWpnPct = (wpn && (isRanged ? wpn.rangedDmgPct : wpn.meleeDmgPct)) || 0;
       let _aStatPct = Math.floor(((isRanged ? d.dex : d.str) || 0) / 10) * 10;
       let _aPctMul = 1 + (((isRanged ? d.rangedDmgPct : d.meleeDmgPct) || 0) + _aWpnPct + _aStatPct) / 100;
@@ -2236,7 +2533,12 @@ function allyOnHitEffects(ally, t, res) {
             let _pT = _allyPierce ? others : [others[Math.floor(Math.random() * others.length)]];
             let _pd = res.dmg;
             if (wpn.pierceSubMult) _pd = Math.max(1, Math.floor(_pd * wpn.pierceSubMult));   // 🏺 v3.6.44 艾爾摩尖頭槍（傭兵鏡像）：穿透波及目標傷害 −10%（res.dmg 未含主目標 ×1.3 加成）
-            if (_allyPierce && (res.hardSkin || 0) > 0) _pd += res.hardSkin;
+            if (_allyPierce) {
+                let _pRef = (typeof consumeHardSkinRefund === 'function')
+                    ? consumeHardSkinRefund(res, mobHardSkin(t), 1.0, true)
+                    : ((res.hsRefundCap != null ? res.hsRefundCap : (res.hardSkin || 0)));
+                if (_pRef > 0) _pd += _pRef;
+            }
             _pT.forEach(_ix => {
                 let exT = mapState.mobs[_ix];
                 if (!exT || exT.curHp <= 0 || exT._dead) return;
@@ -2283,7 +2585,7 @@ function allyOnHitEffects(ally, t, res) {
             t._atkCd += 10;
             t._bluntDelayed = true;
         }
-        wearHardSkin(t, wpnInst.id, false, true);   // 🔧 硬皮消磨：傭兵單手鈍器鈍擊 -1
+        wearHardSkin(t, wpnInst.id, false, true, false, ally.classicMode, ally, wpnInst);   // 🔧 硬皮消磨：傭兵單手鈍器鈍擊
     }
     if (res.heavy && wpn.eff === 'cleave' && !ally.classicMode) {   // 切割：重擊時自身攻速 +20%；🎮 經典模式：傭兵停用切割
         if (!(ally._cleaveTicks > 0)) logCombat(`<span class="text-teal-300 font-bold">【協力·${ally._allyName}】流暢的手感，攻速提升！</span>`, 'player');
@@ -2336,7 +2638,7 @@ function _allyStrikeWithIllu(ally, mob, opts) {
 function allyReactCounter(mob, blocked) {
     if (!player.allies || !player.allies.length) return;
     player.allies.forEach(ally => {
-        if (!ally || !ally.eq || !ally.eq.wpn) return;
+        if (!ally || ally._benched || ally._downed || !ally.eq || !ally.eq.wpn) return;
         if (ally.classicMode) return;   // 🎮 經典模式：傭兵停用反擊
         if (!mob || mob._dead || mob.curHp <= 0) return;   // 攻擊者已被前一位傭兵反殺則停止
         if (!(getWeaponTags(ally.eq.wpn.id).includes('單手劍') || (ally.buffs && ally.buffs.sk_counter_barrier > 0 && DB.items[ally.eq.wpn.id] && DB.items[ally.eq.wpn.id].w2h))) return;   // 🛡️ v2.6.22 反擊屏障：雙手武器亦可發動反擊（鏡像玩家 js/04:796）
@@ -2347,7 +2649,7 @@ function allyReactCounter(mob, blocked) {
         if (ally.buffs && ally.buffs.sk_counter_barrier > 0 && getWeaponTags(ally.eq.wpn.id).includes('單手劍')) res.dmg = Math.max(1, Math.floor(res.dmg * 2));   // 🛡️ v2.6.22 反擊屏障：原生反擊(單手劍)武器最終傷害×2（鏡像玩家 js/03:1059）
         if (ally.buffs && ally.buffs.sk_counter_barrier > 0 && DB.items[ally.eq.wpn.id] && DB.items[ally.eq.wpn.id].counterBarrierX2) res.dmg = Math.max(1, Math.floor(res.dmg * 2));   // 🏺 資深殘兵的重型劍：反擊屏障觸發的反擊傷害×2（傭兵鏡像玩家 js/03）
         logCombat(`<span class="font-bold" style="color:#fbbf24;text-shadow:0 0 6px #f59e0b;">【協力·${ally._allyName}·反擊】</span>對 <span class="${getMobColor(mob.lv)}">${mob.n}</span> 造成 ${res.dmg} 點傷害${res.crit?'（爆擊!）':''}。`, 'player');
-        if (_ctr) wearHardSkin(mob, null, false, false, true);   // 🏅 傭兵反擊精通：反擊命中削減 1 硬皮值
+        if (_ctr) wearHardSkin(mob, null, false, false, true, ally.classicMode, ally, null);   // 🏅 傭兵反擊精通：反擊命中施加碎甲
         _allyDamageMob(ally, mob, res.dmg, getWpnEle(ally.eq.wpn, DB.items[ally.eq.wpn.id], ally));
     });
 }
@@ -2355,7 +2657,7 @@ function allyReactCounter(mob, blocked) {
 function allyReactIai(mob) {
     if (!player.allies || !player.allies.length) return;
     player.allies.forEach(ally => {
-        if (!ally || !ally.eq || !ally.eq.wpn || (ally.eq.shield && !_isArmguard(ally.eq.shield))) return;
+        if (!ally || ally._benched || ally._downed || !ally.eq || !ally.eq.wpn || (ally.eq.shield && !_isArmguard(ally.eq.shield))) return;
         if (ally.classicMode) return;   // 🎮 經典模式：傭兵停用居合
         if (!mob || mob._dead || mob.curHp <= 0) return;
         if (!getWeaponTags(ally.eq.wpn.id).includes('武士刀')) return;
@@ -2367,7 +2669,7 @@ function allyReactIai(mob) {
         if (ally.buffs && ally.buffs.sk_counter_barrier > 0 && getWeaponTags(ally.eq.wpn.id).includes('武士刀')) res.dmg = Math.max(1, Math.floor(res.dmg * 2));   // 🛡️ v2.6.22 反擊屏障：原生居合(武士刀)武器最終傷害×2（鏡像玩家 js/03:1079）
         let mark = (res.heavy && res.crit) ? '會心一擊' : (res.crit ? '爆擊' : (res.heavy ? '重擊' : ''));
         logCombat(`<span class="font-bold" style="color:#a5f3fc;text-shadow:0 0 6px #06b6d4;">【協力·${ally._allyName}·居合】</span>對 <span class="${getMobColor(mob.lv)}">${mob.n}</span> 造成 ${res.dmg} 點傷害${mark?'（'+mark+'!）':''}。`, 'player');
-        wearHardSkin(mob, null, res.heavy, false, _iai);   // 🔧 傭兵居合重擊 -2；🏅 反擊精通：居合命中再削減 1 硬皮值（疊加）
+        wearHardSkin(mob, null, res.heavy, false, _iai, ally.classicMode, ally, null);   // 🏅 反擊精通：居合命中施加碎甲
         _allyDamageMob(ally, mob, res.dmg, getWpnEle(ally.eq.wpn, DB.items[ally.eq.wpn.id], ally));
     });
 }
@@ -2399,6 +2701,8 @@ function allyElfAct(ally) {
         let cost = Math.max(1, Math.ceil((sk.mp||0) * (1 - (d.mpReduce||0)/100)));
         if (ally._setApprentice5 && (ally.mp||0) < (ally.mmp||0) * 0.3) cost = Math.max(1, Math.ceil(cost / 2));   // 🔮 學徒 5/5（傭兵）：MP<30% 耗魔減半
         if (hasBow && (ally.mp||0) >= cost) { ally.mp -= cost; allyManaMasteryRefund(ally, cost); allyTripleShot(ally); return true; }
+    } else if (sk && sk.type === 'atk' && (sk.lrAtk || sk.lrP9Atk || sk.lrP10Atk)) {
+        if (allyCastLrActiveSkill(ally, sk)) return true;
     } else if (sk && sk.type === 'atk' && sk.dmgType !== 'physical' && (sk.dmgDice || sk.multiDmg)) {
         // 傷害魔法：比照法師，MP 足夠則優先施放（妖精魔法不享有法師倍率，由 allyCastMagic 依職業處理）
         let cost = Math.max(1, Math.ceil((sk.mp||0) * (1 - (d.mpReduce||0)/100)));
@@ -2435,7 +2739,9 @@ function allyDarkAct(ally) {
         if ((_wingDouble && (ally.mp || 0) >= 12) || (!_wingDouble && (ally.mmp || 0) > 0 && (ally.mp || 0) >= (ally.mmp || 0))) return allyDarkCrit(ally, t) !== false;
     } else {
         let _sk = DB.skills[ally._atkSkill]; let d = ally.d || {};
-        if (_sk && _sk.type === 'atk' && _sk.dmgType !== 'physical' && (_sk.dmgDice || _sk.multiDmg)) {
+        if (_sk && _sk.type === 'atk' && (_sk.lrAtk || _sk.lrP9Atk || _sk.lrP10Atk)) {
+            if (allyCastLrActiveSkill(ally, _sk)) return true;
+        } else if (_sk && _sk.type === 'atk' && _sk.dmgType !== 'physical' && (_sk.dmgDice || _sk.multiDmg)) {
             // 🖤 v2.7.92 傷害魔法（光箭/冰箭/風刃/火箭/地獄之牙·黑妖 Lv12/24 可學）：比照騎士，MP 足夠優先施放（無法師倍率，由 allyCastMagic 依職業處理）。修稽核C類：原本只認 status/instakill→純傷害魔法默默退普攻
             let cost = Math.max(1, Math.ceil((_sk.mp || 0) * (1 - (d.mpReduce || 0) / 100)));
             if (allyHasMastery(ally, 'i_mana')) cost *= 2;   // 🔮 v3.1.78 魔力精通（傭兵）：攻擊技 MP 消耗加倍（與 MP 上限加倍配套·原 inline 公式漏掉·buff 維持走 getMpCost 已含）
@@ -2454,7 +2760,9 @@ function allyKnightAct(ally) {
     let sk = DB.skills[ally._atkSkill];
     let d = ally.d || {};
     if (sk && sk.type === 'atk') {
-        if (sk.dmgType === 'physical') {
+        if (sk.lrAtk || sk.lrP9Atk || sk.lrP10Atk) {
+            if (allyCastLrActiveSkill(ally, sk)) return true;
+        } else if (sk.dmgType === 'physical') {
             if (allyCastPhysicalSkill(ally, sk)) return true;                              // 衝擊之暈等物理技
         } else if (sk.dmgDice || sk.multiDmg) {
             let cost = Math.max(1, Math.ceil((sk.mp || 0) * (1 - (d.mpReduce || 0) / 100)));   // 騎士可學的傷害魔法（光箭/冰箭/風刃；無法師倍率，由 allyCastMagic 依職業處理）
@@ -2475,7 +2783,9 @@ function allyWarriorAct(ally) {
     let t = getTarget(); if (!t || t.curHp <= 0) { allyAttackOnce(ally); allyRapidfire(ally); return false; }   // 🏹 v3.1.77 稽核中#4：普攻後判定連射（allyRapidfire 自帶 isBow+rapidfire 武器閘·非弓=no-op·原僅妖精路徑觸發）
     let sk = DB.skills[ally._atkSkill];
     let d = ally.d || {};
-    if (sk && sk.type === 'atk' && sk.roarFixed) {                                          // ⚔️ 咆哮：全體固定傷害（戰士唯一主動攻擊技）
+    if (sk && sk.type === 'atk' && (sk.lrAtk || sk.lrP9Atk || sk.lrP10Atk)) {
+        if (allyCastLrActiveSkill(ally, sk)) return true;
+    } else if (sk && sk.type === 'atk' && sk.roarFixed) {                                          // ⚔️ 咆哮：全體固定傷害（戰士唯一主動攻擊技）
         let targets = mapState.mobs.filter(m => m && m.curHp > 0 && !m._dead);
         if (targets.length) {
             let cost = Math.max(1, Math.ceil((sk.mp || 0) * (1 - (d.mpReduce || 0) / 100)));
@@ -2557,10 +2867,15 @@ function allyFencerAct(ally) {
                     if (sk.execPct && t.mhp > 0 && (t.curHp / t.mhp) < sk.execPct) _mult *= (sk.execBonus || 1.35);
                     if (sk.missingHpScale && t.mhp > 0) _mult *= (1 + Math.max(0, 1 - t.curHp / t.mhp) * sk.missingHpScale);
                     if (sk.forceCrit || (_hits === 3 && _h === 2)) _mult *= 1.5;
-                    let _ign = (sk.ignHardSkinPct || 0) / 100;
-                    if (ally._setSwordSaint3) _ign = Math.min(1, _ign + 0.15);
-                    let _dr = (t.dr || 0) + Math.floor(mobHardSkin(t) * (1 - _ign));
-                    let dmg = Math.max(1, Math.floor(Math.max(1, baseRoll - _dr) * _mult * fragileMult(t) * royalAllyMult() * allyRlFuryMult(ally) * (ally._setSwordSaint5 ? 1.15 : 1)));
+                    let _fPen = (typeof getEntityPersistentHardPen === 'function') ? getEntityPersistentHardPen(ally, ally.eq && ally.eq.wpn, false) : 0;
+                    let _fAct = sk.ignHardSkinPct ? Math.min(20, Math.round(sk.ignHardSkinPct * 0.3)) : 0;
+                    let _preF = Math.max(1, Math.floor(Math.max(1, baseRoll - (t.dr || 0)) * _mult));
+                    let _hsF = (typeof applyHardSkinToDmg === 'function')
+                        ? applyHardSkinToDmg(_preF, t, { persistentPen: _fPen, activePen: _fAct }).dmg : _preF;
+                    if (ally.eq && ally.eq.wpn && ally.eq.wpn.sunderAffix && ally.eq.wpn.sunderAffix.dmgPct > 0 && t && (t._sunderStacks || 0) > 0) {
+                        _hsF = Math.max(1, Math.floor(_hsF * (1 + ally.eq.wpn.sunderAffix.dmgPct / 100)));
+                    }
+                    let dmg = Math.max(1, Math.floor(_hsF * fragileMult(t) * royalAllyMult() * allyRlFuryMult(ally) * (ally._setSwordSaint5 ? 1.15 : 1)));
                     if (typeof egProcessMobIncomingDmg === 'function') dmg = egProcessMobIncomingDmg(t, dmg, ally, true, 'phys');
                     else if (typeof bossApplyResilienceCap === 'function') dmg = bossApplyResilienceCap(t, dmg);
                     t.curHp -= dmg; t.justHit = 'magic'; _tot += dmg; mobWake(t);
@@ -2635,6 +2950,8 @@ function allyRoyalAct(ally) {
             allies.forEach(a => { try { allyAttackOnce(a); } catch(e){} });                 // 含自己在內各補一次普攻；allyAttackOnce 為純普攻不會再觸發技能→無遞迴
             return true;
         }
+    } else if (sk && sk.type === 'atk' && (sk.lrAtk || sk.lrP9Atk || sk.lrP10Atk)) {
+        if (allyCastLrActiveSkill(ally, sk)) return true;
     } else if (sk && sk.type === 'atk' && sk.dmgType !== 'physical' && (sk.dmgDice || sk.multiDmg)) {
         // 👑 v2.7.92 傷害魔法（一二階＋魔法精通三~五階：光箭~冰錐/極道落雷/燃燒的火球…）：比照騎士，MP 足夠優先施放（無法師倍率，由 allyCastMagic 依職業處理）。修稽核C類：原本只認 callAllies→17 個可學法師魔法全默默退普攻
         let cost = Math.max(1, Math.ceil((sk.mp || 0) * (1 - (d.mpReduce || 0) / 100)));
@@ -2661,7 +2978,8 @@ function allyDragonAct(ally) {
         let _aboveSafe = (_hpCost <= 0) || ((ally.curHp || 0) > (ally.mhp || 1) * _safePct / 100);
         if (_aboveSafe) {
             let _cast = false;
-            if (sk.dmgDice || sk.multiDmg) { allyCastMagic(ally, sk); _cast = true; }   // 岩漿噴吐/岩漿之箭/奪命之雷（傷害魔法；奪命之雷的暈由 allyCastMagic 套狀態）
+            if (sk.lrAtk || sk.lrP9Atk || sk.lrP10Atk) { _cast = allyCastLrActiveSkill(ally, sk); }
+            else if (sk.dmgDice || sk.multiDmg) { allyCastMagic(ally, sk); _cast = true; }   // 岩漿噴吐/岩漿之箭/奪命之雷（傷害魔法；奪命之雷的暈由 allyCastMagic 套狀態）
             else if (sk.slaughter) { _cast = allyCastSlaughter(ally, sk); }              // 屠宰者
             else if (sk.fixedStatus) { _cast = allyCastFixedStatus(ally, sk); }          // 護衛毀滅/恐懼無助/驚悚死神
             else if (sk.dmgType === 'physical') { _cast = allyCastPhysicalSkill(ally, sk); }
@@ -2679,7 +2997,9 @@ function allyIllusionAct(ally) {
     let sk = DB.skills[ally._atkSkill]; let d = ally.d || {};
     if (sk && sk.type === 'atk') {
         if (sk.tagReq && !mobHasTag(t, sk.tagReq)) { allyAttackOnce(ally); return false; }   // 骷髏毀壞：只對不死，否則退回奇古獸普攻（與玩家 9196 一致）
-        if (sk.mpDmgPct) {                                          // 心靈破壞
+        if (sk.lrAtk || sk.lrP9Atk || sk.lrP10Atk) {
+            if (allyCastLrActiveSkill(ally, sk)) return true;
+        } else if (sk.mpDmgPct) {                                          // 心靈破壞
             if (allyCastMpDmg(ally, sk)) return true;
         } else if (sk.magScale) {                                   // 粉碎能量：武器傷害＋近/遠傷害＋強化值，整體乘魔法傷害加成
             if (allyCastCrush(ally, sk)) return true;
@@ -2910,7 +3230,7 @@ function allyCastSlaughter(ally, sk) {
         t.curHp -= dmg; if (typeof moonShatterOnDamage === 'function') moonShatterOnDamage(ally, t, dmg); t.justHit = getWpnEle(ally.eq ? ally.eq.wpn : null, wpn, ally); total += dmg; mobWake(t);
         if (typeof reflectWallOnDamage === 'function') reflectWallOnDamage(t, dmg, 'melee', ally);   // 🌑 v3.4.14 血壁空間：傭兵屠宰者每擊＝近距離技能直擊反射（鏡像玩家 js/07 屠宰者）
         log.push(dmg + (res.heavy ? '(重)' : ''));
-        if (t.curHp > 0) wearHardSkin(t, ally.eq && ally.eq.wpn ? ally.eq.wpn.id : null, res.heavy, false, true, ally.classicMode);
+        if (t.curHp > 0) wearHardSkin(t, ally.eq && ally.eq.wpn ? ally.eq.wpn.id : null, res.heavy, false, true, ally.classicMode, ally, ally.eq && ally.eq.wpn);
     }
     if (consume && applied) t.weakExpose = 0;
     if (total > 0) logCombat(`<span class="text-sky-300 font-bold">【協力·${ally._allyName}】</span>施放 ${sk.n}，連續斬擊 <span class="${getMobColor(t.lv)}">${t.n}</span> 造成 [${log.join(', ')}] 共 ${total} 點傷害${bonus > 0 ? `（弱點曝光 每擊+${bonus}）` : ''}。`, 'player');
@@ -2967,7 +3287,7 @@ function allyDarkCrit(ally, t) {
     ally.buffs = ally.buffs || {}; ally.statuses = ally.statuses || {}; ally.eq = ally.eq || {};   // 安全：getPhysicalDmg 會取用 player.buffs/statuses/eq
     let _sv = player; player = ally; let base;
     try { base = getPhysicalDmg(dice, t, wpn, null, true, false); } finally { player = _sv; }   // forceHeavy：必中必重，套用傭兵自身物理公式
-    let raw = (base.dmg || 1) + mobHardSkin(t);                                                  // 無視硬皮：加回硬皮扣減量
+    let raw = (base.dmg || 1) + (typeof consumeHardSkinRefund === 'function' ? consumeHardSkinRefund(base, mobHardSkin(t), 1.0) : mobHardSkin(t));   // 無視硬皮：只補回主公式實際扣除的硬皮量
     let dmg = Math.max(1, Math.floor(raw * (1 + ((ally.d && ally.d.meleeCritDmg) || 0) / 100) * 10));   // 必定爆擊 ×10
     if (t.race === '血盟') dmg *= 2;                                                              // 對血盟敵人 x2
     // ⚔️ 屬性剋制已由 getPhysicalDmg(line 1389) 套用過、此處不再重複乘（與玩家會心一擊 js/07 一致）
@@ -3289,7 +3609,7 @@ function allyMaintainBuffs(ally) {
         }
     }
     if (changed) { try { _allyLevelRecompute(ally); } catch (e) {} }   // 重算 ally.d 反映 buff 衍生值（含 ally._recompN++·供幻覺 nonce 守衛）
-    if (_MERC_ILLU_ATK_AURA.map(s => ((ally.buffs[s] || 0) > 0) ? '1' : '0').join('') !== _auraBefore) { try { if (typeof calcStats === 'function') calcStats(); } catch (e) {} }   // 🌟 v3.0.100→🔮 v3.2.2 本傭兵攻擊型幻覺光環變動→刷新玩家 d（recompute 末段重注入 teamIlluAura(player)）
+    if (_MERC_ILLU_ATK_AURA.map(s => ((ally.buffs[s] || 0) > 0) ? '1' : '0').join('') !== _auraBefore) { _requestPlayerCalcStats(true); }   // 🌟 v3.0.100→🔮 v3.2.2 本傭兵攻擊型幻覺光環變動→刷新玩家 d（recompute 末段重注入 teamIlluAura(player)）
     try { shareTeamBuffs(ally); } catch (e) {}   // 🤝 v3.4.45 單體輔助共享：本傭兵有清單內 buff→幫缺的隊友補
 }
 // 🤝 v3.4.45 單體輔助共享（TEAM_SHARE_BUFFS·js/01）：施法者(caster·玩家或傭兵)自己有清單內 buff、隊友(玩家/未倒地傭兵)沒有 → 一次補滿所有缺者（逐一扣施法者 MP·不夠即停）。
@@ -3316,30 +3636,35 @@ function shareTeamBuffs(caster) {
     let team = [];
     if (typeof player !== 'undefined' && player && !player.dead) team.push(player);
     if (typeof player !== 'undefined' && player && player.allies) player.allies.forEach(a => { if (a && !a._downed) team.push(a); });
-    for (let j = 0; j < team.length; j++) {
-        let t = team[j];
-        if (t === caster) continue;
-        if (!t.buffs) t.buffs = {};
-        let applied = false;
-        for (let i = 0; i < caster.skills.length; i++) {
-            let sid = caster.skills[i];
-            if (!TEAM_SHARE_BUFFS.has(sid)) continue;
-            let sk = DB.skills[sid]; if (!sk || sk.type !== 'buff') continue;
-            if ((caster.buffs[sid] || 0) <= 0) continue;                 // 施法者自己要有此 buff 才分享
-            if ((t.buffs[sid] || 0) > 0) continue;                       // 目標已有此 buff→跳過
-            if (sk.haste && ((t.buffs.haste || 0) > 0 || t._equipHaste || t._mercPermanentPotions)) continue;   // 目標已有加速來源→跳過（🤝 v3.5.87 含傭兵常駐職業藥水加速 _mercPermanentPotions：對其分享加速術/強力加速術＝白耗施法者 MP·視為「不缺」）
-            { let _helmEq = _SHARE_HELM_EQUIV[sid]; if (_helmEq && _helmEq.some(b => (t.buffs[b] || 0) > 0)) continue; }   // 🎩 v3.4.48 目標有力盔/敏盔版＝判定已有該 buff 不分享（通暢氣脈/體魄強健/加速三組·dex_up 兼防 js/02:59 歸零→MP 流失迴圈）；v3.5.87 陣列版＝任一等效 buff 在身即跳過（含兩種加速互斥）
-            if (!_shareBuffLegalForTarget(t, sk)) continue;
-            let cost = (caster.d && typeof caster.d.getMpCost === 'function') ? caster.d.getMpCost(sk.mp, sk.tier) : (sk.mp || 0);
-            if ((caster.mp || 0) < cost) break;                          // MP 不夠→這位施法者本次停止分享
-            caster.mp -= cost;
-            if (caster !== player && typeof allyManaMasteryRefund === 'function') allyManaMasteryRefund(caster, cost);   // 傭兵魔導精通退魔（玩家 getMpCost 已含折扣）
-            t.buffs[sid] = sk.dur;
-            if (sk.haste) t.buffs.haste = Math.max(t.buffs.haste || 0, sk.dur);
-            applied = true;
+    withBatchedAllyCalcStats(() => {
+        for (let j = 0; j < team.length; j++) {
+            let t = team[j];
+            if (t === caster) continue;
+            if (!t.buffs) t.buffs = {};
+            let applied = false;
+            for (let i = 0; i < caster.skills.length; i++) {
+                let sid = caster.skills[i];
+                if (!TEAM_SHARE_BUFFS.has(sid)) continue;
+                let sk = DB.skills[sid]; if (!sk || sk.type !== 'buff') continue;
+                if ((caster.buffs[sid] || 0) <= 0) continue;                 // 施法者自己要有此 buff 才分享
+                if ((t.buffs[sid] || 0) > 0) continue;                       // 目標已有此 buff→跳過
+                if (sk.haste && ((t.buffs.haste || 0) > 0 || t._equipHaste || t._mercPermanentPotions)) continue;   // 目標已有加速來源→跳過（🤝 v3.5.87 含傭兵常駐職業藥水加速 _mercPermanentPotions：對其分享加速術/強力加速術＝白耗施法者 MP·視為「不缺」）
+                { let _helmEq = _SHARE_HELM_EQUIV[sid]; if (_helmEq && _helmEq.some(b => (t.buffs[b] || 0) > 0)) continue; }   // 🎩 v3.4.48 目標有力盔/敏盔版＝判定已有該 buff 不分享（通暢氣脈/體魄強健/加速三組·dex_up 兼防 js/02:59 歸零→MP 流失迴圈）；v3.5.87 陣列版＝任一等效 buff 在身即跳過（含兩種加速互斥）
+                if (!_shareBuffLegalForTarget(t, sk)) continue;
+                let cost = (caster.d && typeof caster.d.getMpCost === 'function') ? caster.d.getMpCost(sk.mp, sk.tier) : (sk.mp || 0);
+                if ((caster.mp || 0) < cost) break;                          // MP 不夠→這位施法者本次停止分享
+                caster.mp -= cost;
+                if (caster !== player && typeof allyManaMasteryRefund === 'function') allyManaMasteryRefund(caster, cost);   // 傭兵魔導精通退魔（玩家 getMpCost 已含折扣）
+                t.buffs[sid] = sk.dur;
+                if (sk.haste) t.buffs.haste = Math.max(t.buffs.haste || 0, sk.dur);
+                applied = true;
+            }
+            if (applied) {
+                if (t === player) { _requestPlayerCalcStats(true); }
+                else { try { if (typeof _allyLevelRecompute === 'function') _allyLevelRecompute(t); } catch (e) {} }
+            }
         }
-        if (applied) { if (t === player) { try { if (typeof calcStats === 'function') calcStats(); } catch (e) {} } else { try { if (typeof _allyLevelRecompute === 'function') _allyLevelRecompute(t); } catch (e) {} } }
-    }
+    });
 }
 // 🆕 v2.6.28 淨化共用（魔法相消術/聖潔之光/解毒術·玩家與傭兵共用）：施法者(自己)受硬控(石化/冰凍/暈眩/麻痺/沉睡)或沉默/魔封→無法施放；否則幫隊員解可解狀態。
 //    v2.6.29 改「一次只解一人·優先主要玩家」：teamCleanseOne 依 _dispelTeamMembers 順序(玩家排首→傭兵)找第一個有可解狀態者，只清除該一人的該類狀態並回傳被解者。
@@ -3415,8 +3740,12 @@ function allyAspdOverclock(ally, isOffhand) {
 }
 function alliesTick() {
     if (!player.allies || !player.allies.length) return;
+    withBatchedAllyCalcStats(_alliesTickInner);
+}
+function _alliesTickInner() {
+    if (!player.allies || !player.allies.length) return;
     player.allies.forEach(ally => {
-        if (!ally) return;
+        if (!ally || ally._benched) return;
         let _needsLegacyRecompute = false;
         if (_migrateMercPoly(ally)) _needsLegacyRecompute = true;   // 舊存檔傭兵：一次性補回來源角色仍在生效的變身
         if (!ally._mercPermanentPotions) { ally._mercPermanentPotions = true; _needsLegacyRecompute = true; }   // 舊存檔既有傭兵補上常駐職業藥水效果
@@ -3725,8 +4054,31 @@ function reviveDownedMercsAtTown() {
     player.allies.forEach(a => { if (a) { let _wd = a._downed; a._downed = false; a.curHp = a.mhp; a.mp = a.mmp; a._reviveCd = 0; a.statuses = {}; if (_wd) n++; } });   // 🤝 Phase4：回村→全體傭兵回滿 HP/MP 並清除異常狀態（倒地者亦復活，計入訊息）
     if (n) { try { logSys(`<span class="text-emerald-300">回到安全區，${n} 名倒地的協力傭兵已恢復。</span>`); } catch (e) {} try { renderSquadPanel(); } catch (e) {} }
 }
+// 🚀 v4.63.4 (P-6a)：批次合併多傭兵重算時的主玩家 calcStats()，避免同時重算 N 名傭兵觸發 2N+1 次完整重算
+let _allyCalcBatchDepth = 0;
+let _allyCalcPending = false;
+function _requestPlayerCalcStats(syncStatsNow) {
+    if (_allyCalcBatchDepth > 0) {
+        if (syncStatsNow && typeof recomputeStats === 'function') { try { recomputeStats(); } catch (e) {} }
+        _allyCalcPending = true;
+        return;
+    }
+    if (typeof calcStats === 'function') { try { calcStats(); } catch (e) {} }
+}
+function withBatchedAllyCalcStats(fn) {
+    _allyCalcBatchDepth++;
+    try {
+        return fn();
+    } finally {
+        _allyCalcBatchDepth = Math.max(0, _allyCalcBatchDepth - 1);
+        if (_allyCalcBatchDepth === 0 && _allyCalcPending) {
+            _allyCalcPending = false;
+            if (typeof calcStats === 'function') { try { calcStats(); } catch (e) {} }
+        }
+    }
+}
 // 🤝 傭兵升級重算戰力：暫時把全域 player 換成該傭兵跑 recomputeStats（純計算·比照 buildAlly），取得新等級的衍生戰力後還原；保留當前 HP/MP（夾到新上限·不滿血）。
-function _allyLevelRecompute(ally) {
+function _allyLevelRecompute(ally, opts) {
     let _keepHp = ally.curHp, _keepMp = ally.mp;
     let _save = player;
     // 🆕 v2.6.23 [傭兵能力補完·中影響] 收集冊加成（卡片/裝備/道具/娃娃）改讀「隊長即時共用桶」而非傭兵招募時 buildAlly 深拷貝的舊快照。
@@ -3735,11 +4087,16 @@ function _allyLevelRecompute(ally) {
     player = ally; let ok = true;
     _recomputingAlly = true;   // 🌟 v3.0.100 標記傭兵重算（同 buildAlly）
     try { recomputeStats(); } catch (e) { ok = false; }
-    _recomputingAlly = false;
-    delete ally.cardDex; delete ally.equipDex; delete ally.miscDex; delete ally.relicDex;   // 🧹 v3.5.87 收集冊桶不入傭兵快照（零讀取死負載·換身時本就借隊長 live 桶）
-    player = _save; calcStats();   // 還原真實玩家的衍生值並刷新 UI（同 buildAlly）
+    finally {
+        _recomputingAlly = false;
+        delete ally.cardDex; delete ally.equipDex; delete ally.miscDex; delete ally.relicDex;   // 🧹 v3.5.87 收集冊桶不入傭兵快照（零讀取死負載·換身時本就借隊長 live 桶）
+        player = _save;
+    }
+    if (!(opts && opts.skipPlayerCalc)) {
+        _requestPlayerCalcStats(false);   // 還原真實玩家的衍生值並刷新 UI（批次中合併為批尾單次 calcStats）
+    }
     ally._recompN = (ally._recompN || 0) + 1;   // 🔮 v2.6.7：ally.d 已就地重建→遞增計數，讓 alliesTick 幻覺光環還原守衛偵測到本回合重算（避免把光環當基底扣掉）
-    if (ok) { _applyMercCubeRes(ally); _applyMercRoyalAura(ally, _save, false); let _rm = royalAllyMult(); if (_rm !== 1) { ally.mhp = Math.max(1, Math.floor((ally.mhp || 1) * _rm)); ally.mmp = Math.floor((ally.mmp || 0) * _rm); } ally.curHp = Math.max(1, Math.min(_keepHp != null ? _keepHp : ally.mhp, ally.mhp || 1)); ally.mp = Math.min(_keepMp != null ? _keepMp : ally.mmp, ally.mmp || 0); }   // 🔮 v2.7.96 立方抗性 rider；👑 王族魅力加成：升級重算後重新套用 HP/MP ×(1+魅力/200)
+    if (ok) { _applyMercCubeRes(ally); _applyMercRoyalAura(ally, _save, false); let _rm = royalAllyMult(); if (_rm !== 1) { ally.mhp = Math.max(1, Math.floor((ally.mhp || 1) * _rm)); ally.mmp = Math.floor((ally.mmp || 0) * _rm); } ally.curHp = ally._downed ? 0 : Math.max(1, Math.min(_keepHp != null ? _keepHp : ally.mhp, ally.mhp || 1)); ally.mp = Math.min(_keepMp != null ? _keepMp : ally.mmp, ally.mmp || 0); }   // 🔮 v2.7.96 立方抗性 rider；👑 王族魅力加成：升級重算後重新套用 HP/MP ×(1+魅力/200)；🩹 v4.62.9 (B-6) 倒地傭兵維持 curHp=0 不自動回 1 血
     // 🔮 傭兵召喚物同步重算：召喚物一經建立就持有 3600 秒，期間傭兵升級／魅力變動都不會反映到
     //    形態、數量、等級、HP 與攻擊間隔上。refreshSummonBalance 內的 _v2form/_v2zmb 重新規劃分支
     //    原本因唯一呼叫端只傳 owner===player 而完全不可達，這裡補上傭兵這條路徑。
@@ -3879,26 +4236,41 @@ function mercLedgerPurgeSlot(slotN) {
         });
     } catch (e) {}
 }
+// 🤝 無副作用純函式：建立單筆待領結算紀錄（供 _settleAllyExp 與跨檔解散 dissolvePartyOfSlot 共用）
+function _buildMercSettlementRecord(ally, partyLabel, reason) {
+    if (!ally) return null;
+    let banked = Math.max(0, Math.floor(Number(ally._expGained) || 0));
+    let alignmentDelta = Math.trunc(Number(ally._alignmentDelta) || 0);
+    let questLoot = [];
+    if (ally._questLoot && typeof ally._questLoot === 'object') {
+        Object.keys(ally._questLoot).forEach(id => {
+            let cnt = Math.max(0, Math.floor(Number(ally._questLoot[id]) || 0));
+            if (id && cnt > 0) questLoot.push([id, cnt]);
+        });
+    }
+    if (banked <= 0 && !alignmentDelta && !questLoot.length) return null;
+    let rec = {
+        uid: 'MX' + Date.now().toString(36) + '_' + Math.floor(Math.random() * 1e9).toString(36),
+        party: partyLabel || ((player && player.name ? player.name : '?') + '@' + (typeof currentSlot !== 'undefined' ? currentSlot : '?')),
+        slot: String(ally._slot), cls: ally.cls, name: ally.name || '', enSeed: ally.enSeed || '',
+        exp: banked, alignmentDelta: alignmentDelta, ts: Date.now(), reason: reason || 'dismiss', claimed: false
+    };
+    if (questLoot.length) rec.questLoot = questLoot;
+    return rec;
+}
 // 🤝 結算＝建立一筆待領紀錄（解散 reason='dismiss'／隊長回村 reason='town'）。只歸零 _expGained 計數，不動來源存檔、不動戰力快照；
 //    回村結算後傭兵留在隊上繼續累積下一筆。回傳 logSys 訊息片段（無累積經驗→''）。
 function _settleAllyExp(ally, reason) {
     try {
-        if (!ally) return '';
-        let banked = Math.floor(ally._expGained || 0);
-        let alignmentDelta = Math.trunc(Number(ally._alignmentDelta) || 0);
-        if (banked <= 0 && !alignmentDelta) return '';
-        let rec = {
-            uid: 'MX' + Date.now().toString(36) + '_' + Math.floor(Math.random() * 1e9).toString(36),                            // 唯一編號
-            party: (player && player.name ? player.name : '?') + '@' + (typeof currentSlot !== 'undefined' ? currentSlot : '?'),   // 來源隊伍（隊長名@存檔位）
-            slot: String(ally._slot), cls: ally.cls, name: ally.name || '', enSeed: ally.enSeed || '',                     // 傭兵存檔身分（領取時比對；enSeed＝唯一角色識別·防同存檔位重新創角誤領）
-            exp: banked, alignmentDelta: alignmentDelta, ts: Date.now(), reason: reason || 'dismiss', claimed: false
-        };
+        let rec = _buildMercSettlementRecord(ally, null, reason);
+        if (!rec) return '';
         ally._expGained = 0;
         ally._alignmentDelta = 0;
+        if (ally._questLoot) delete ally._questLoot;
         _mercLedgerOutbox.push(rec); _mercSyncPlayerOutbox(); _mercLedgerFlush();   // 🛡️ 審計#8：先鏡像進 player 再 flush（flush 失敗時 saveGame 會把待寫紀錄帶進存檔）
         let parts = [];
-        if (banked > 0) parts.push(`${banked.toLocaleString()} 經驗`);
-        if (alignmentDelta) parts.push(`性向 ${alignmentDelta > 0 ? '+' : ''}${alignmentDelta.toLocaleString()}`);
+        if (rec.exp > 0) parts.push(`${rec.exp.toLocaleString()} 經驗`);
+        if (rec.alignmentDelta) parts.push(`性向 ${rec.alignmentDelta > 0 ? '+' : ''}${rec.alignmentDelta.toLocaleString()}`);
         return `<span class="text-emerald-300">${ally._allyName} 累積的 ${parts.join('、')}已記入待領帳本（該角色下次載入或回村時領取）。</span>`;
     } catch (e) { return ''; }
 }
@@ -4000,6 +4372,139 @@ function _setAllyGuildNotice(type, text) {
     window._allyGuildNotice = text ? { type: type || 'err', text: String(text), at: Date.now() } : null;
 }
 
+// 🛡️ 鏈式僱傭與雙向死鎖防護：唯讀驗證存檔、安全跨檔解散子隊伍（Transactional Outbox 單一提交點）
+let _mercDissolveBusy = false;
+function _mercReadVerifiedSaveDoc(slotN) {
+    try {
+        let key = 'lineage_idle_save_' + String(slotN);
+        let raw = _lzGet(key);
+        if (!raw) return { ok: false, empty: true, key: key, raw: null, doc: null };
+        let stored = _saveUnwrap(raw);
+        if (!stored || !stored.payload || (stored.signed && !stored.ok)) return { ok: false, empty: false, key: key, raw: raw, doc: null };
+        let doc = JSON.parse(stored.payload);
+        if (!doc || !doc.p || !doc.p.cls) return { ok: false, empty: false, key: key, raw: raw, doc: null };
+        return { ok: true, empty: false, key: key, raw: raw, doc: doc };
+    } catch (e) {
+        return { ok: false, empty: false, key: 'lineage_idle_save_' + String(slotN), raw: null, doc: null };
+    }
+}
+function _mercSlotLedAllies(slotN) {
+    let info = _mercReadVerifiedSaveDoc(slotN);
+    if (!info.ok) return { ok: false, empty: !!info.empty, allies: [], leaderName: '' };
+    let list = Array.isArray(info.doc.p.allies) ? info.doc.p.allies.filter(Boolean) : [];
+    return { ok: true, empty: false, allies: list, leaderName: info.doc.p.name || ('存檔 ' + slotN) };
+}
+// 安全跨檔解散 slotB 的隊伍（招募前與解除既有關聯共用）。
+// 唯一提交點＝寫回 slotB 存檔（清空 allies＋寫入 slotB 的 mercLedgerOutbox＋寫入 slotB 的 mercPrefs）並讀回比對一致。
+function dissolvePartyOfSlot(slotB, opts) {
+    slotB = String(slotB);
+    opts = opts || {};
+    if (_mercDissolveBusy) return { ok: false, reason: 'busy', msg: '正在處理隊伍解除中，請稍候。' };
+    if (typeof currentSlot !== 'undefined' && String(currentSlot) === slotB) {
+        return { ok: false, reason: 'self', msg: '無法以此方式解除當前角色自己的隊伍。' };
+    }
+    if (_allySourceOpenElsewhere(slotB)) {
+        return { ok: false, reason: 'open_elsewhere', msg: `存檔 ${slotB} 正在另一個遊戲分頁中，為避免存檔互相覆蓋，請先關閉該分頁再試。` };
+    }
+    let first = _mercReadVerifiedSaveDoc(slotB);
+    if (!first.ok) {
+        return { ok: false, reason: 'corrupt', msg: `存檔 ${slotB} 讀取或簽章驗證失敗，已中止操作以保護存檔。` };
+    }
+    let team = Array.isArray(first.doc.p.allies) ? first.doc.p.allies.filter(Boolean) : [];
+    if (!team.length) {
+        // 若存檔已無隊員，順手清理可能殘留的衍生快取，防舊索引卡死
+        try { _mercEmployerBucketWrite(!!first.doc.p.classicMode, slotB, first.doc.p); } catch (e) {}
+        try { _mercEmployerCache.at = 0; _mercRoleLockMemo.at = 0; } catch (e) {}
+        return { ok: true, dissolved: 0, releasedSlots: [] };
+    }
+
+    let leaderName = first.doc.p.name || ('存檔 ' + slotB);
+    let memberNames = team.map(c => c._allyName || c.name || ('存檔 ' + c._slot));
+    let includesMe = (typeof currentSlot !== 'undefined') && team.some(c => String(c._slot) === String(currentSlot));
+    if (opts.skipConfirm !== true) {
+        let confirmText = opts.confirmText || (includesMe
+            ? `「${leaderName}」目前正僱用著包含你在內的 ${team.length} 名傭兵（${memberNames.join('、')}）。\n\n確定要解散「${leaderName}」的隊伍，讓所有隊員恢復自由嗎？\n（累積經驗將安全記入待領帳本，不會遺失）`
+            : (opts.mode === 'release'
+                ? `「${leaderName}」目前名下仍僱著 ${team.length} 名角色（${memberNames.join('、')}）。\n\n確定要解散該子隊伍並釋放這些角色嗎？\n（累積經驗將安全記入待領帳本，不會遺失）`
+                : `「${leaderName}」目前正率領 ${team.length} 名傭兵（${memberNames.join('、')}）。\n\n招募「${leaderName}」將會自動解散該隊伍，其隊員的累積經驗會安全記入待領帳本並恢復自由身。\n確定要繼續嗎？`));
+        if (typeof confirm === 'function' && !confirm(confirmText)) {
+            return { ok: false, reason: 'cancelled', msg: '' };
+        }
+    }
+
+    _mercDissolveBusy = true;
+    try {
+        // confirm 後重新驗證：防停留期間他分頁開啟或修改 slotB
+        if (_allySourceOpenElsewhere(slotB)) {
+            return { ok: false, reason: 'open_elsewhere', msg: `確認期間偵測到存檔 ${slotB} 在其他分頁開啟，已中止操作。` };
+        }
+        if (_lzGet(first.key) !== first.raw) {
+            return { ok: false, reason: 'stale', msg: `確認期間存檔 ${slotB} 資料已變動，請重新操作。` };
+        }
+        let doc = first.doc, srcP = doc.p;
+        let classicMode = !!srcP.classicMode;
+        let partyLabel = leaderName + '@' + slotB;
+        let recs = [];
+        let releasedSlots = [];
+        team.forEach(c => {
+            snapshotMercPrefs(c, srcP);
+            let rec = _buildMercSettlementRecord(c, partyLabel, 'dismiss');
+            if (rec) recs.push(rec);
+            if (c._slot != null) releasedSlots.push(String(c._slot));
+        });
+        // Transactional Outbox：清空 allies 與寫入 slotB 自己的 mercLedgerOutbox 包在同一次寫入
+        if (recs.length) {
+            if (!Array.isArray(srcP.mercLedgerOutbox)) srcP.mercLedgerOutbox = [];
+            let existingUids = new Set(srcP.mercLedgerOutbox.map(r => r && r.uid));
+            recs.forEach(r => { if (!existingUids.has(r.uid)) srcP.mercLedgerOutbox.push(r); });
+        }
+        srcP.allies = [];
+        let out = _saveWrap(JSON.stringify(doc));
+        let wrote = false;
+        try { wrote = !!_lzSet(first.key, out); } catch (e) { wrote = false; }
+        if (!wrote || _lzGet(first.key) !== out) {
+            return { ok: false, reason: 'write_failed', msg: `寫入存檔 ${slotB} 失敗（可能儲存空間不足），已中止操作，原資料未變動。` };
+        }
+        // 提交點已成功：衍生動作（帳本 flush、bucket 快取、舊索引清理）失敗不回滾，可自癒
+        try {
+            if (recs.length) {
+                let haveMem = new Set(_mercLedgerOutbox.map(r => r && r.uid));
+                recs.forEach(r => { if (!haveMem.has(r.uid)) _mercLedgerOutbox.push(r); });
+                _mercLedgerFlush();
+            }
+        } catch (e) {}
+        try { _mercEmployerBucketWrite(classicMode, slotB, srcP); } catch (e) {}
+        try {
+            let rows = _mercEmploymentRead(classicMode).filter(r => !(String(r.employerSlot) === slotB));
+            _mercEmploymentWrite(classicMode, rows);
+        } catch (e) {}
+        try { _mercEmployerCache.at = 0; _mercRoleLockMemo.at = 0; } catch (e) {}
+        if (includesMe) {
+            try { mercExpClaimPending(); } catch (e) {}
+        }
+        return { ok: true, dissolved: team.length, leaderName: leaderName, memberNames: memberNames, releasedSlots: releasedSlots, recs: recs };
+    } finally {
+        _mercDissolveBusy = false;
+    }
+}
+function resolveChainedMercenaryParty(slotB) {
+    let res = dissolvePartyOfSlot(slotB, { mode: 'release' });
+    if (!res.ok) {
+        if (res.msg) {
+            _setAllyGuildNotice('err', res.msg);
+            if (typeof logSys === 'function') logSys(`<span class="text-red-400">${_allyEscHtml(res.msg)}</span>`);
+        }
+    } else if (res.dissolved > 0) {
+        let okMsg = `已解除「${res.leaderName}」名下的 ${res.dissolved} 名傭兵（${res.memberNames.join('、')}），累積經驗已安全記入待領帳本。`;
+        _setAllyGuildNotice('ok', okMsg);
+        if (typeof logSys === 'function') logSys(`<span class="text-emerald-300 font-bold">🔓 ${_allyEscHtml(okMsg)}</span>`);
+        try { syncMercenaryEmploymentRegistry(true); } catch (e) {}
+        try { updateUI(); } catch (e) {}
+    }
+    let _c = document.getElementById('interaction-content'); if (_c) renderAllyNPC(_c);
+    return res.ok;
+}
+
 function toggleAlly(slotN) {
     slotN = String(slotN);
     if (!player.allies) player.allies = [];
@@ -4011,6 +4516,15 @@ function toggleAlly(slotN) {
         player.allies = player.allies.filter(a => a && a._slot !== slotN);
         logSys(`協力傭兵（存檔 ${slotN}）已解散。${_expMsg}`);
     } else {
+        // 🛡️ 受僱中防線：自己目前正擔任別人的傭兵時禁止再招募他人（杜絕鏈式僱傭與 A↔B 死鎖）
+        let _myEmployer = currentRoleMercenaryEmployer();
+        if (_myEmployer) {
+            let _msg = `你目前擔任「${_myEmployer.employerName || ('存檔 ' + _myEmployer.employerSlot)}」的傭兵，無法再招募其他隊員；請先由僱主解散，或使用上方「解除對方僱用」按鈕。`;
+            _setAllyGuildNotice('err', _msg);
+            logSys(`<span class="text-red-400">${_msg}</span>`);
+            let _c1 = document.getElementById('interaction-content'); if (_c1) renderAllyNPC(_c1);
+            return;
+        }
         let _allyCap = allyActiveCap();
         if ((player.allies.length || 0) >= _allyCap) {   // 非王族固定 3；王族為 3＋floor(魅力/15)，封頂 7。
             let _msg = `協力傭兵最多同時上場 ${_allyCap} 名，請先解除一名再招募。`;
@@ -4043,6 +4557,29 @@ function toggleAlly(slotN) {
             logSys(`<span class="text-red-400">${_msg}</span>`);
         }
         else {   // 💰 v3.7.87 用戶指定取消雇用費用：allyCost／金幣檢查／扣款全數移除（招募一律免費）
+            // 🛡️ 鏈式僱傭防線：所有前置檢查皆通過後，才檢查候選角色是否正率領子隊伍
+            let _led = _mercSlotLedAllies(slotN);
+            if (!_led.ok) {
+                let _msg = `存檔 ${slotN} 無法通過安全驗證，為保護存檔已中止招募。`;
+                _setAllyGuildNotice('err', _msg);
+                logSys(`<span class="text-red-400">${_msg}</span>`);
+                let _c3 = document.getElementById('interaction-content'); if (_c3) renderAllyNPC(_c3);
+                return;
+            }
+            if (_led.allies.length > 0) {
+                let _dres = dissolvePartyOfSlot(slotN);
+                if (!_dres.ok) {
+                    if (_dres.msg) {
+                        _setAllyGuildNotice('err', _dres.msg);
+                        logSys(`<span class="text-red-400">${_dres.msg}</span>`);
+                    }
+                    let _c4 = document.getElementById('interaction-content'); if (_c4) renderAllyNPC(_c4);
+                    return;
+                }
+                if (_dres.dissolved > 0) {
+                    logSys(`<span class="text-amber-200">🔓 已自動解散「${_dres.leaderName}」原有的 ${_dres.dissolved} 名隊員（${_dres.memberNames.join('、')}），經驗已記入待領帳本。</span>`);
+                }
+            }
             let a = buildAlly(slotN);
             if (!a) {
                 let _msg = `存檔 ${slotN} 沒有可用的角色。`;
@@ -4220,7 +4757,8 @@ function _allyConsumeLeaderItem(leader, item, count) {
 // 傭兵公會清單必須和實際 equipItem 共用職業資格判定；否則隊長背包會列出隊員永遠無法穿上的裝備。
 function _allyCanEquipLeaderItem(source, item) {
     let def = item && DB.items[item.id];
-    if (!def || !source || !(def.type === 'wpn' || def.slot) || (def.slot === 'petwpn' || def.slot === 'petarm')) return false;
+    if (!def || !source || def.relicStone || (typeof isRelicStoneItem === 'function' && isRelicStoneItem(item))) return false;
+    if (!(def.type === 'wpn' || def.slot) || (def.slot === 'petwpn' || def.slot === 'petarm')) return false;
     if (def.isArrow && source.eq && source.eq.wpn) {
         let weapon = DB.items[source.eq.wpn.id];
         if (weapon && weapon.shahaBow) return false;
@@ -4230,11 +4768,14 @@ function _allyCanEquipLeaderItem(source, item) {
 }
 function openAllyEquipmentManager(slotN) {
     let div = document.getElementById('interaction-content');
-    if (div) renderAllyEquipmentManager(div, slotN);
+    if (div) {
+        _allyGuildSaveScroll(div, slotN);
+        renderAllyEquipmentManager(div, slotN);
+    }
 }
 function closeAllyEquipmentManager() {
     let div = document.getElementById('interaction-content');
-    if (div) renderAllyNPC(div);
+    if (div) renderAllyNPC(div, { restoreScroll: true });
 }
 function allyEquipItem(slotN, encodedUid) {
     let itemUid = decodeURIComponent(String(encodedUid || ''));
@@ -4340,11 +4881,14 @@ function _saveManagedAllyQuest(slotN, mutate) {
 }
 function openAllyQuestManager(slotN) {
     let div = document.getElementById('interaction-content');
-    if (div) renderAllyQuestManager(div, slotN);
+    if (div) {
+        _allyGuildSaveScroll(div, slotN);
+        renderAllyQuestManager(div, slotN);
+    }
 }
 function closeAllyQuestManager() {
     let div = document.getElementById('interaction-content');
-    if (div) renderAllyNPC(div);
+    if (div) renderAllyNPC(div, { restoreScroll: true });
 }
 function allyAcceptTrialQuest(slotN, key) {
     let cfg = typeof TRIAL_Q === 'undefined' ? null : TRIAL_Q[key];
@@ -4471,64 +5015,435 @@ function renderAllyQuestManager(div, slotN) {
     }
     div.innerHTML = `<div class="flex flex-col gap-3 p-1"><div class="flex items-center justify-between gap-2"><div><div class="text-amber-300 font-bold">${ctx.ally._allyName || source.name || ('存檔 ' + ctx.slotN)} 的專屬任務</div><div class="text-xs text-slate-400">達到等級即可由隊長接取；試煉道具與完成獎勵都會放進隊長背包。</div></div><button onclick="closeAllyQuestManager()" class="btn py-1 px-3 text-xs bg-slate-700 border-slate-500 text-slate-100">返回</button></div><div class="flex flex-col gap-2">${rows}${fifty}</div></div>`;
 }
-function renderAllyNPC(div) {
+// ===== 🏛️ 傭兵公會重製 UI 狀態、試煉角標（唯讀）、編隊記憶 1/2/3 =====
+const _allyGuildUiState = {
+    rulesOpen: false,
+    presetsOpen: false,
+    blockedOpen: false,
+    emptyOpen: false,
+    scrollTop: 0,
+    focusSlot: ''
+};
+const _ALLY_CLS_ACCENT = {
+    royal: '#fbbf24', knight: '#38bdf8', elf: '#34d399', mage: '#a78bfa',
+    dark: '#f472b6', dragon: '#fb923c', illusion: '#22d3ee', warrior: '#f87171', fencer: '#f59e0b'
+};
+function _allyEscHtml(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+}
+function _allyGuildSaveScroll(div, slotN) {
+    try {
+        let sc = div && (div.closest ? div.closest('#interaction-modal .overflow-y-auto, [style*="overflow-y"]') : null) || div;
+        _allyGuildUiState.scrollTop = sc ? (sc.scrollTop || 0) : 0;
+        _allyGuildUiState.focusSlot = slotN != null ? String(slotN) : '';
+    } catch (e) {}
+}
+function _allyGuildToggle(field) {
+    if (field in _allyGuildUiState) _allyGuildUiState[field] = !_allyGuildUiState[field];
+    let div = document.getElementById('interaction-content');
+    if (div) renderAllyNPC(div);
+}
+// 唯讀試煉任務角標：絕不修改任何存檔或觸發接取/交付（可傳入單次渲染共用的 verifiedInfo 避免重複解壓）
+function _allyTrialBadgeReadOnly(ally, slotN, verifiedInfo) {
+    try {
+        if (!ally) return null;
+        let info = verifiedInfo || _mercReadVerifiedSaveDoc(slotN);
+        if (!info.ok || !info.doc || !info.doc.p) return null;
+        let source = info.doc.p;
+        if (ally.enSeed && source.enSeed && ally.enSeed !== source.enSeed) return null;
+        let hasTurnIn = false, hasAccept = false;
+        if (typeof TRIAL_Q !== 'undefined' && typeof trialQStateFor === 'function') {
+            Object.keys(TRIAL_Q).forEach(key => {
+                let cfg = TRIAL_Q[key];
+                if (!cfg || cfg.cls !== source.cls) return;
+                let st = trialQStateFor(source, key);
+                if (st === 1 && typeof _allyQuestCanTurnIn === 'function' && _allyQuestCanTurnIn(ally, cfg.reqs)) hasTurnIn = true;
+                else if (st === 0 && (source.lv || 1) >= cfg.lv) hasAccept = true;
+            });
+        }
+        if (typeof TRIAL_50_CFG !== 'undefined' && TRIAL_50_CFG[source.cls]) {
+            let cfg50 = TRIAL_50_CFG[source.cls];
+            let st50 = Math.floor(Number(source.trialStage) || 0);
+            if (st50 === 0 && (source.lv || 1) >= 50) hasAccept = true;
+            else if (st50 >= 1 && st50 <= cfg50.stages.length) {
+                let stage = cfg50.stages[st50 - 1];
+                if (typeof _allyQuestCanTurnIn === 'function' && _allyQuestCanTurnIn(ally, [[stage.id, stage.cnt]])) hasTurnIn = true;
+            } else if (st50 === cfg50.stages.length + 1) {
+                let need = Math.max(1, Math.floor(Number(cfg50.exMatCnt) || 1));
+                if (typeof _allyQuestCanTurnIn === 'function' && _allyQuestCanTurnIn(ally, [[cfg50.exMat, need]])) hasTurnIn = true;
+            }
+        }
+        if (hasTurnIn) return { kind: 'turnin', label: '可交' };
+        if (hasAccept) return { kind: 'accept', label: '可接' };
+        return null;
+    } catch (e) { return null; }
+}
+// 編隊記憶（1/2/3）：存在獨立 localStorage 鍵，不寫入角色存檔或帳本
+let _mercPresetBusy = false;
+function _mercPresetsKey() {
+    let slot = (typeof currentSlot !== 'undefined' && currentSlot != null) ? String(currentSlot) : '0';
+    let id = (player && player.cls) ? _mercRoleIdentity(player) : 'none';
+    return 'fb5_merc_presets_v1_' + slot + '_' + id;
+}
+function _mercPresetsRead() {
+    try {
+        let raw = _lsGet(_mercPresetsKey());
+        let obj = raw ? JSON.parse(raw) : {};
+        return (obj && typeof obj === 'object') ? obj : {};
+    } catch (e) { return {}; }
+}
+function _mercPresetsWrite(obj) {
+    try { return _lsSet(_mercPresetsKey(), JSON.stringify(obj || {})); } catch (e) { return false; }
+}
+function saveMercPreset(idx) {
+    idx = String(idx);
+    let allies = (player && Array.isArray(player.allies)) ? player.allies.filter(Boolean) : [];
+    if (!allies.length) {
+        _setAllyGuildNotice('err', '目前沒有出戰中的傭兵，無法儲存為編隊記憶。');
+        let c0 = document.getElementById('interaction-content'); if (c0) renderAllyNPC(c0);
+        return false;
+    }
+    let map = _mercPresetsRead();
+    map[idx] = {
+        savedAt: Date.now(),
+        members: allies.map(a => ({ slot: String(a._slot), name: a._allyName || a.name || ('存檔 ' + a._slot), cls: a.cls || '', enSeed: a.enSeed || '' }))
+    };
+    let savedOk = _mercPresetsWrite(map);
+    if (savedOk) _setAllyGuildNotice('ok', `已將目前 ${allies.length} 名隊員儲存至「編隊 ${idx}」。`);
+    else _setAllyGuildNotice('err', '儲存編隊記憶失敗（可能瀏覽器儲存空間不足）。');
+    let c = document.getElementById('interaction-content'); if (c) renderAllyNPC(c);
+    return savedOk;
+}
+function clearMercPreset(idx) {
+    idx = String(idx);
+    let map = _mercPresetsRead();
+    if (!map[idx]) return;
+    if (!confirm(`確定要清除「編隊 ${idx}」的記憶嗎？`)) return;
+    delete map[idx];
+    _mercPresetsWrite(map);
+    let c = document.getElementById('interaction-content'); if (c) renderAllyNPC(c);
+}
+function applyMercPreset(idx) {
+    idx = String(idx);
+    if (_mercPresetBusy) return false;
+    let map = _mercPresetsRead();
+    let preset = map[idx];
+    if (!preset || !Array.isArray(preset.members) || !preset.members.length) {
+        _setAllyGuildNotice('err', `編隊 ${idx} 尚未儲存任何隊員。`);
+        let c0 = document.getElementById('interaction-content'); if (c0) renderAllyNPC(c0);
+        return false;
+    }
+    if (currentRoleMercenaryEmployer()) {
+        _setAllyGuildNotice('err', '你目前正擔任別人的傭兵，無法套用編隊。');
+        let c1 = document.getElementById('interaction-content'); if (c1) renderAllyNPC(c1);
+        return false;
+    }
+    let hiredMap = mercEmploymentMap();
+    let cap = allyActiveCap();
+    let curAllies = (player.allies || []).filter(Boolean);
+    let curSlots = new Set(curAllies.map(a => String(a._slot)));
+    let validTargets = [], skipped = [];
+    preset.members.forEach(m => {
+        let s = String(m.slot);
+        if (s === String(currentSlot)) { skipped.push(`${m.name}（為目前角色）`); return; }
+        let sum = slotSummary(s);
+        if (!sum) { skipped.push(`${m.name}（存檔已空）`); return; }
+        if (m.enSeed && sum.enSeed && m.enSeed !== sum.enSeed) { skipped.push(`${m.name}（該存檔已更換角色）`); return; }
+        if (!!sum.classic !== !!player.classicMode) { skipped.push(`${sum.name}（不同模式）`); return; }
+        if (!curSlots.has(s) && hiredMap[s]) { skipped.push(`${sum.name}（已受僱於 ${hiredMap[s].employerName}）`); return; }
+        if (typeof antharasHelperSlots === 'function' && antharasHelperSlots().includes(s)) { skipped.push(`${sum.name}（安塔瑞斯助戰中）`); return; }
+        if (validTargets.length >= cap) { skipped.push(`${sum.name}（超過目前名額 ${cap}）`); return; }
+        validTargets.push({ slot: s, name: sum.name || m.name });
+    });
+    if (!validTargets.length) {
+        _setAllyGuildNotice('err', `編隊 ${idx} 中沒有任何可召喚的成員（${skipped.join('、') || '無有效成員'}），已中止套用，目前隊伍未變動。`);
+        let c1b = document.getElementById('interaction-content'); if (c1b) renderAllyNPC(c1b);
+        return false;
+    }
+    let targetSet = new Set(validTargets.map(x => x.slot));
+    let toDismiss = curAllies.filter(a => !targetSet.has(String(a._slot)));
+    let toSummon = validTargets.filter(x => !curSlots.has(x.slot));
+    if (!toDismiss.length && !toSummon.length) {
+        _setAllyGuildNotice('ok', skipped.length ? `目前隊伍已與「編隊 ${idx}」可用成員一致（略過：${skipped.join('、')}）。` : `目前隊伍已與「編隊 ${idx}」一致。`);
+        let c2 = document.getElementById('interaction-content'); if (c2) renderAllyNPC(c2);
+        return true;
+    }
+    // 預先檢查待召喚成員是否有子隊伍，全部納入同一份確認清單（絕不先解散舊隊伍才發現要取消）
+    let subDissolves = [];
+    for (let i = 0; i < toSummon.length; i++) {
+        let x = toSummon[i];
+        let led = _mercSlotLedAllies(x.slot);
+        if (!led.ok) {
+            _setAllyGuildNotice('err', `存檔 ${x.slot}（${x.name}）無法通過安全驗證，已中止套用編隊。`);
+            let c2b = document.getElementById('interaction-content'); if (c2b) renderAllyNPC(c2b);
+            return false;
+        }
+        if (led.allies.length > 0) {
+            subDissolves.push({ slot: x.slot, name: x.name, members: led.allies.map(a => a._allyName || a.name || ('存檔' + a._slot)) });
+        }
+    }
+    let lines = [`確定要套用「編隊 ${idx}」嗎？`];
+    if (toDismiss.length) lines.push(`• 將解散：${toDismiss.map(a => a._allyName || a.name).join('、')}`);
+    if (toSummon.length) lines.push(`• 將召喚：${toSummon.map(x => x.name).join('、')}`);
+    if (subDissolves.length) lines.push(`• 將先自動解散子隊伍：${subDissolves.map(s => `${s.name}（${s.members.join('、')}）`).join('；')}`);
+    if (skipped.length) lines.push(`• 將略過：${skipped.join('、')}`);
+    if (!confirm(lines.join('\n'))) return false;
+
+    _mercPresetBusy = true;
+    let failedSummon = [];
+    try {
+        // 先處理需要解散的子隊伍；若有任一失敗立即中止，不解散原本隊員
+        for (let i = 0; i < subDissolves.length; i++) {
+            let sd = subDissolves[i];
+            let dres = dissolvePartyOfSlot(sd.slot, { skipConfirm: true });
+            if (!dres.ok) {
+                _setAllyGuildNotice('err', dres.msg || `無法解除「${sd.name}」的子隊伍，已中止套用編隊。`);
+                let cErr = document.getElementById('interaction-content'); if (cErr) renderAllyNPC(cErr);
+                return false;
+            }
+        }
+        toDismiss.forEach(a => { toggleAlly(a._slot); });
+        toSummon.forEach(x => {
+            toggleAlly(x.slot);
+            if (!isAllyActive(x.slot)) failedSummon.push(x.name);
+        });
+    } finally {
+        _mercPresetBusy = false;
+    }
+    if (failedSummon.length) {
+        _setAllyGuildNotice('err', `已套用「編隊 ${idx}」，但以下成員召喚失敗：${failedSummon.join('、')}。`);
+    } else {
+        _setAllyGuildNotice('ok', `已成功套用「編隊 ${idx}」${skipped.length ? `（略過：${skipped.join('、')}）` : ''}。`);
+    }
+    let c3 = document.getElementById('interaction-content'); if (c3) renderAllyNPC(c3);
+    return !failedSummon.length;
+}
+
+function renderAllyNPC(div, opts) {
+    opts = opts || {};
     const _activeCap = allyActiveCap();
     const _royalCha = Math.max(0, Math.floor((player.d && player.d.cha) || 0));
+    const _alliesNow = (player.allies || []).filter(Boolean);
+    const _activeCnt = _alliesNow.length;
+    const _isFull = _activeCnt >= _activeCap;
+    const _myEmployer = currentRoleMercenaryEmployer();
+    const _hiredMap = mercEmploymentMap();   // 🧑‍🤝‍🧑 v3.7.93 一次掃完全部存檔位
+
     const _capHint = player.cls === 'royal'
         ? `<br><span class="text-amber-300">王族魅力不影響傭兵能力；每滿 15 點魅力可多帶 1 名。目前魅力 ${_royalCha}，可同時帶 ${_activeCap}/7 名。</span>`
         : `<br><span class="text-slate-400">目前可同時帶 ${_activeCap} 名傭兵。</span>`;
-    const _hiredMap = mercEmploymentMap();   // 🧑‍🤝‍🧑 v3.7.93 一次掃完全部存檔位；逐列各查一次會變成 7×7 次解壓
-    let rows = allySlotList().map(n => {
+    const _nextCha = (player.cls === 'royal' && _activeCap < ROYAL_ALLY_ACTIVE_MAX) ? ((_activeCap - ALLY_ACTIVE_MAX + 1) * 15) : 0;
+    const _statusRight = player.cls === 'royal'
+        ? (_nextCha ? `魅力 ${_royalCha}（下1名需 ${_nextCha}）` : `魅力 ${_royalCha}（已滿編 7 名）`)
+        : `上限 ${_activeCap} 名`;
+
+    let activeCards = [], recruitCards = [], blockedCards = [], emptySlots = [];
+    let chainedWarnings = [];
+    const _docCache = Object.create(null);   // 單次渲染區域快取：避免同一存檔重複解壓與驗簽
+
+    allySlotList().forEach(n => {
         let sum = slotSummary(n);
         let active = isAllyActive(n);
-        if (!sum) return `<div class="w-full text-left py-2 px-3 text-sm bg-slate-900/60 border border-slate-700 rounded opacity-60">存檔 ${n}：<span class="text-slate-500">（空）</span></div>`;
-        let _classic = !!sum.classic;                                  // 🎮 經典模式存檔
-        let _modeMatch = (_classic === !!player.classicMode);          // 🎮 只能招募與自己同模式（一般/經典）的存檔（🏛️v3.0.83 傳統已取消）
-        let _tag = _classic ? '<span style="color:#fbbf24;font-weight:bold;">⚔經典</span> ' : '';
-        let _nameStyle = _classic ? 'style="color:#fbbf24;"' : 'class="text-amber-300"';
-        let _hired = active ? null : (_hiredMap[n] || null);   // 🧑‍🤝‍🧑 v3.7.93 已受僱於別的角色→本列不給招募
-        // 🔄 v3.7.87 用戶指定移除「重新招募」按鈕（改為進安全區自動刷新）；召喚不再顯示費用（已取消收費）
-        let _btn = active
-            ? `<div class="flex flex-wrap justify-end gap-1.5 shrink-0">
-                    <button onclick="openAllyEquipmentManager('${n}')" class="btn py-1 px-3 text-sm font-bold bg-sky-950 border-sky-700 text-sky-100" title="在安全區使用隊長背包管理此隊員的裝備">裝備</button>
-                    <button onclick="openAllyQuestManager('${n}')" class="btn py-1 px-3 text-sm font-bold bg-amber-950 border-amber-700 text-amber-100" title="在安全區替符合等級的隊員接取專屬試煉">任務</button>
-                    <button onclick="dismissAlly('${n}')" class="btn py-1 px-3 text-sm font-bold bg-red-950 border-red-700 text-red-200" title="只解散這名協力傭兵（累積經驗會記入待領帳本）">解散</button>
-               </div>`
-            : (!_modeMatch
-                ? `<span class="text-xs text-slate-500 px-2 text-right">非同模式存檔<br>不可招募</span>`
-                : _hired
-                    ? `<span class="text-xs px-2 text-right" style="color:#fbbf24;" title="同一個角色同時只能受僱於一位僱主；請先由現任僱主解散。">已受僱於 ${_hired.employerName}<br>不可重複招募</span>`
-                    : `<button onclick="toggleAlly('${n}')" class="btn py-1 px-4 text-sm font-bold bg-emerald-900 border-emerald-700 text-emerald-200">召喚</button>`);
-        // 🔋 出戰中傭兵剩餘資源：騎士/戰士(純物理)不顯示；龍騎士以 HP 為資源(技能吃HP)；其餘職業顯示 MP
-        let _res = '';
+        if (!sum && !active) { emptySlots.push(n); return; }
+        let _la = active ? _alliesNow.find(a => a && String(a._slot) === String(n)) : null;
+        if (!sum && active && _la) {
+            sum = { cls: _la.cls || '未知', rawCls: _la.cls || '', lv: _la.lv || 1, name: _la._allyName || _la.name || ('存檔 ' + n), classic: !!player.classicMode, _missingSource: true };
+        }
+        let _classic = !!sum.classic;
+        let _modeMatch = (_classic === !!player.classicMode);
+        let _tag = _classic ? '<span style="color:#fbbf24;font-weight:700;font-size:11px;margin-right:4px;">⚔經典</span>' : '';
+        let _accent = _ALLY_CLS_ACCENT[sum.rawCls] || '#64748b';
+        let _vInfo = _docCache[n] || (_docCache[n] = _mercReadVerifiedSaveDoc(n));
+        let _ledList = (_vInfo.ok && Array.isArray(_vInfo.doc.p.allies)) ? _vInfo.doc.p.allies.filter(Boolean) : [];
+        let _ledCount = _ledList.length;
+        let _ledNames = _ledCount ? _ledList.map(x => _allyEscHtml(x._allyName || x.name || ('存檔' + x._slot))).join('、') : '';
+        let _isFocused = (_allyGuildUiState.focusSlot && String(_allyGuildUiState.focusSlot) === String(n));
+        let _cardStyle = `background:rgba(30,41,59,0.72);border:1px solid ${_isFocused ? '#fbbf24' : (_classic ? 'rgba(217,119,6,0.7)' : '#475569')};border-left:4px solid ${_accent};border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px;${_isFocused ? 'box-shadow:0 0 0 1px rgba(251,191,36,0.5);' : ''}`;
+
         if (active) {
-            let _la = (player.allies || []).find(a => a && String(a._slot) === String(n));
+            let _statParts = [];
+            if (sum._missingSource) _statParts.push('<span style="color:#fca5a5;">⚠️ 來源存檔已不存在，建議解散此隊員</span>');
             if (_la) {
-                if (_la.cls === 'dragon') _res = `　<span class="text-rose-300 font-bold">HP ${Math.max(0, Math.floor(_la.curHp||0))}/${Math.floor(_la.mhp||0)}</span>`;
-                else if (_la.cls !== 'knight' && _la.cls !== 'warrior') _res = `　<span class="text-sky-300 font-bold">MP ${Math.max(0, Math.floor(_la.mp||0))}/${Math.floor(_la.mmp||0)}</span>`;
-                let _questBucket = _allyQuestLootBucket(_la), _quest = Object.keys(_questBucket).filter(id => (_questBucket[id] || 0) > 0).map(id => `${(DB.items[id] || {}).n || id}×${_questBucket[id]}`);
-                if (_quest.length) _res += `<br><span class="text-emerald-300 text-xs">任務進度：${_quest.join('、')}</span>`;
+                let hpTxt = `HP ${Math.max(0, Math.floor(_la.curHp || 0))}/${Math.floor(_la.mhp || 0)}`;
+                _statParts.push(`<span style="color:${_la.cls === 'dragon' ? '#fda4af;font-weight:700' : '#fca5a5'};">${hpTxt}</span>`);
+                if (_la.cls !== 'knight' && _la.cls !== 'warrior' && _la.cls !== 'dragon') {
+                    _statParts.push(`<span style="color:#7dd3fc;">MP ${Math.max(0, Math.floor(_la.mp || 0))}/${Math.floor(_la.mmp || 0)}</span>`);
+                }
+                let wpnId = _la.eq && _la.eq.wpn && _la.eq.wpn.id;
+                let wpnDef = wpnId && DB.items[wpnId];
+                let wpnEn = _la.eq && _la.eq.wpn && _la.eq.wpn.en ? `+${_la.eq.wpn.en}` : '';
+                if (wpnDef) _statParts.push(`<span style="color:#cbd5e1;">⚔ ${_allyEscHtml(wpnEn + wpnDef.n)}</span>`);
+                else if (_la.d && _la.d.ac != null) _statParts.push(`<span style="color:#cbd5e1;">AC ${_la.d.ac}</span>`);
+            }
+            let _questLine = '';
+            if (_la) {
+                let _qb = _allyQuestLootBucket(_la), _ql = Object.keys(_qb).filter(id => (_qb[id] || 0) > 0).map(id => `${(DB.items[id] || {}).n || id}×${_qb[id]}`);
+                if (_ql.length) _questLine = `<div style="font-size:11px;color:#6ee7b7;">📦 任務進度：${_allyEscHtml(_ql.join('、'))}</div>`;
+            }
+            let _badge = sum._missingSource ? null : _allyTrialBadgeReadOnly(_la, n, _vInfo);
+            let _badgeHtml = _badge
+                ? `<span style="margin-left:4px;font-size:10px;padding:1px 5px;border-radius:999px;background:${_badge.kind === 'turnin' ? '#059669' : '#d97706'};color:#fff;font-weight:700;">●${_badge.label}</span>`
+                : '';
+            let _chainBar = '';
+            if (_ledCount > 0) {
+                chainedWarnings.push({ slot: n, name: sum.name, count: _ledCount, members: _ledNames });
+                _chainBar = `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;background:rgba(120,53,15,0.45);border:1px solid rgba(245,158,11,0.6);border-radius:6px;padding:6px 8px;font-size:12px;color:#fde68a;">
+                    <span>⚠️ 此隊員名下仍僱著 ${_ledCount} 名角色（${_ledNames}）</span>
+                    <button type="button" onclick="resolveChainedMercenaryParty('${n}')" style="min-height:32px;padding:4px 10px;border-radius:6px;background:#b45309;border:1px solid #f59e0b;color:#fff;font-size:12px;font-weight:700;white-space:nowrap;flex-shrink:0;">🔓 釋放</button>
+                </div>`;
+            }
+            activeCards.push(`<div data-ally-card="${n}" style="${_cardStyle}">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+                    <div style="font-size:14px;color:#f1f5f9;">${_tag}<span style="color:#94a3b8;font-size:12px;">存檔 ${n}</span> · <b style="color:${_accent};">${_allyEscHtml(sum.cls)} Lv.${sum.lv}</b> <b style="color:#f8fafc;margin-left:4px;">${_allyEscHtml(sum.name)}</b></div>
+                    <span style="font-size:11px;padding:2px 7px;border-radius:999px;background:${(_la && _la._benched) ? 'rgba(180,83,9,0.35)' : 'rgba(16,185,129,0.2)'};border:1px solid ${(_la && _la._benched) ? 'rgba(245,158,11,0.75)' : 'rgba(16,185,129,0.5)'};color:${(_la && _la._benched) ? '#fde68a' : '#6ee7b7'};font-weight:700;">${(_la && _la._benched) ? '⏸ 待命中(魅力不足)' : '出戰中'}</span>
+                </div>
+                <div style="font-size:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">${_statParts.join(' <span style="color:#475569;">·</span> ') || '<span style="color:#94a3b8;">—</span>'}</div>
+                ${_questLine}${_chainBar}
+                <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">
+                    <button type="button" onclick="openAllyEquipmentManager('${n}')" class="btn text-sm font-bold bg-sky-950 border-sky-700 text-sky-100" style="min-height:40px;padding:6px 4px;" title="在安全區使用隊長背包管理此隊員的裝備">裝備</button>
+                    <button type="button" onclick="openAllyQuestManager('${n}')" class="btn text-sm font-bold bg-amber-950 border-amber-700 text-amber-100" style="min-height:40px;padding:6px 4px;display:flex;align-items:center;justify-content:center;" title="在安全區替符合等級的隊員接取專屬試煉">任務${_badgeHtml}</button>
+                    <button type="button" onclick="dismissAlly('${n}')" class="btn text-sm font-bold bg-red-950 border-red-700 text-red-200" style="min-height:40px;padding:6px 4px;" title="只解散這名協力傭兵（累積經驗會記入待領帳本）">解散</button>
+                </div>
+            </div>`);
+        } else {
+            let _hired = _hiredMap[n] || null;
+            let _isAntharas = (typeof antharasHelperSlots === 'function' && antharasHelperSlots().includes(String(n)));
+            if (!_modeMatch || _hired || _isAntharas) {
+                let _reason = !_modeMatch ? '非同模式存檔不可招募'
+                    : _isAntharas ? '安塔瑞斯助戰中不可招募'
+                    : `已受僱於 ${_allyEscHtml(_hired.employerName)} 不可重複招募`;
+                blockedCards.push(`<div style="background:rgba(15,23,42,0.65);border:1px solid #334155;border-left:4px solid #475569;border-radius:8px;padding:8px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;opacity:0.8;">
+                    <div style="font-size:13px;color:#cbd5e1;">${_tag}<span style="color:#64748b;font-size:12px;">存檔 ${n}</span> · <b>${_allyEscHtml(sum.cls)} Lv.${sum.lv}</b> ${_allyEscHtml(sum.name)}</div>
+                    <span style="font-size:11px;color:${_hired ? '#fbbf24' : '#94a3b8'};text-align:right;flex-shrink:0;">${_reason}</span>
+                </div>`);
+            } else {
+                let _subHint = _ledCount > 0
+                    ? `<div style="font-size:11px;color:#fcd34d;">⚠️ 目前率領 ${_ledCount} 名隊員（${_ledNames}），召喚時將提示一併解散並釋放</div>`
+                    : '';
+                let _btnDisabled = (_isFull || !!_myEmployer);
+                let _btnLabel = _myEmployer ? '受僱中' : (_isFull ? '名額已滿' : '召喚出戰');
+                recruitCards.push(`<div data-ally-card="${n}" style="${_cardStyle}">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                        <div style="font-size:14px;color:#f1f5f9;">${_tag}<span style="color:#94a3b8;font-size:12px;">存檔 ${n}</span> · <b style="color:${_accent};">${_allyEscHtml(sum.cls)} Lv.${sum.lv}</b> <b style="color:#f8fafc;margin-left:4px;">${_allyEscHtml(sum.name)}</b></div>
+                        <button type="button" onclick="toggleAlly('${n}')" ${_btnDisabled ? 'disabled' : ''} class="btn text-sm font-bold bg-emerald-900 border-emerald-700 text-emerald-200" style="min-height:40px;padding:6px 16px;${_btnDisabled ? 'opacity:0.45;cursor:not-allowed;' : ''}">${_btnLabel}</button>
+                    </div>
+                    ${_subHint}
+                </div>`);
             }
         }
-        return `<div class="flex items-center justify-between gap-2 bg-slate-800/60 border ${_classic ? 'border-amber-600/70' : 'border-slate-600'} rounded p-3 text-sm">
-            <span>${_tag}存檔 ${n}：<b ${_nameStyle}>${sum.cls} Lv.${sum.lv}</b>　${sum.name}${_res}</span>
-            ${_btn}
-        </div>`;
-    }).join('');
+    });
+
+    // 頂部即時通知
     let _guildNoticeHtml = '';
     if (window._allyGuildNotice && window._allyGuildNotice.text && (Date.now() - (window._allyGuildNotice.at || 0)) < 15000) {
         let _gn = window._allyGuildNotice;
-        let _gnEsc = String(_gn.text).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-        _guildNoticeHtml = `<div id="ally-guild-notice" class="rounded-lg border border-red-500/80 bg-red-950/85 px-3 py-2 text-sm text-red-200 font-bold flex items-center justify-between gap-2"><span>⚠️ ${_gnEsc}</span><button type="button" class="text-xs px-2 py-0.5 rounded bg-red-900/80 border border-red-700 text-red-100 shrink-0" onclick="window._allyGuildNotice=null;var el=document.getElementById('ally-guild-notice');if(el)el.remove();">知道了</button></div>`;
+        let _isOk = _gn.type === 'ok';
+        _guildNoticeHtml = `<div id="ally-guild-notice" style="border-radius:8px;border:1px solid ${_isOk ? 'rgba(16,185,129,0.7)' : 'rgba(239,68,68,0.8)'};background:${_isOk ? 'rgba(6,78,59,0.8)' : 'rgba(127,29,29,0.85)'};padding:8px 10px;font-size:13px;color:${_isOk ? '#d1fae5' : '#fecaca'};font-weight:700;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span>${_isOk ? '✅' : '⚠️'} ${_allyEscHtml(_gn.text)}</span>
+            <button type="button" style="font-size:11px;padding:3px 8px;border-radius:6px;background:rgba(15,23,42,0.5);border:1px solid rgba(255,255,255,0.25);color:#fff;flex-shrink:0;" onclick="window._allyGuildNotice=null;var el=document.getElementById('ally-guild-notice');if(el)el.remove();">知道了</button>
+        </div>`;
     }
-    div.innerHTML = `<div class="flex flex-col gap-3 p-1">
-        ${_guildNoticeHtml}
-        <div class="text-slate-300 text-sm leading-relaxed">招募其他存檔位的角色一起作戰，<b class="text-emerald-300">完全免費</b>。協力傭兵若於戰鬥中倒地，15 秒後會自動消耗復活卷軸復活（亦可用返生術／回村免費復活）；<b class="text-emerald-300">你死亡並回城／原地復活後仍會留在身邊，可使用各傭兵旁的「解散」或「⚠ 全員退出」</b>；存讀檔不會使其消失。支援全職業（含劍士）依各自武器與設定出手。<br><span class="text-amber-300">同一個角色同時只能受僱於一位僱主——已被其他角色招募走的存檔不會出現「召喚」按鈕，須由現任僱主先解散。</span>${_capHint}<br><span class="text-slate-400">提示：<b class="text-sky-300">每次進入安全區（含載入存檔回到村莊）都會自動刷新一次隊員資料</b>——優先直寫結算經驗至來源角色（或記入待領帳本）並依來源存檔的最新狀態重建戰力快照，不需要也不再有「重新招募」按鈕。點「解散」只會解除該名傭兵並結算其累積經驗。</span></div>
-        ${(player.allies||[]).length ? `<div class="flex items-center justify-end gap-2">
-            <button onclick="dismissAllAllies()" class="btn py-1 px-3 text-xs font-bold bg-red-950 border-red-700 text-red-200" title="解除目前全部協力傭兵（含異常卡住、找不到對應存檔的傭兵）">⚠ 全員退出（${(player.allies||[]).length}）</button>
-        </div>` : ''}
-        ${rows}
+
+    // 受僱中 / 雙向死鎖顯性解除橫幅（唯讀偵測，玩家點擊才動作）
+    let _employerBannerHtml = '';
+    if (_myEmployer) {
+        let _empName = _allyEscHtml(_myEmployer.employerName || ('存檔 ' + _myEmployer.employerSlot));
+        _employerBannerHtml = `<div style="border-radius:8px;border:1px solid rgba(245,158,11,0.8);background:rgba(120,53,15,0.55);padding:10px;font-size:13px;color:#fef3c7;display:flex;flex-direction:column;gap:8px;">
+            <div>🔒 你目前正擔任 <b>${_empName}</b>（存檔 ${_allyEscHtml(_myEmployer.employerSlot)}）的傭兵，受僱期間無法另行招募其他隊員。</div>
+            <div style="display:flex;justify-content:flex-end;">
+                <button type="button" onclick="resolveChainedMercenaryParty('${_allyEscHtml(_myEmployer.employerSlot)}')" style="min-height:38px;padding:6px 12px;border-radius:6px;background:#b45309;border:1px solid #fbbf24;color:#fff;font-size:12px;font-weight:700;">🔓 解除 ${_empName} 的隊伍僱用</button>
+            </div>
+        </div>`;
+    }
+
+    // 收折式規則說明（保留原文一字不刪）
+    let _rulesHtml = _allyGuildUiState.rulesOpen
+        ? `<div style="background:rgba(15,23,42,0.75);border:1px solid #334155;border-radius:8px;padding:10px;font-size:12px;line-height:1.65;color:#cbd5e1;">招募其他存檔位的角色一起作戰，<b style="color:#6ee7b7;">完全免費</b>。協力傭兵若於戰鬥中倒地，15 秒後會自動消耗復活卷軸復活（亦可用返生術／回村免費復活）；<b style="color:#6ee7b7;">你死亡並回城／原地復活後仍會留在身邊，可使用各傭兵旁的「解散」或「⚠ 全員退出」</b>；存讀檔不會使其消失。支援全職業（含劍士）依各自武器與設定出手。<br><span style="color:#fcd34d;">同一個角色同時只能受僱於一位僱主——已被其他角色招募走的存檔不會出現「召喚」按鈕，須由現任僱主先解散。</span>${_capHint}<br><span style="color:#94a3b8;">提示：<b style="color:#7dd3fc;">每次進入安全區（含載入存檔回到村莊）都會自動刷新一次隊員資料</b>——優先直寫結算經驗至來源角色（或記入待領帳本）並依來源存檔的最新狀態重建戰力快照，不需要也不再有「重新招募」按鈕。點「解散」只會解除該名傭兵並結算其累積經驗。</span></div>`
+        : '';
+
+    // 編隊記憶 1 / 2 / 3 面板
+    let _presetsHtml = '';
+    if (_allyGuildUiState.presetsOpen) {
+        let pMap = _mercPresetsRead();
+        let pRows = ['1', '2', '3'].map(idx => {
+            let p = pMap[idx];
+            let desc = (p && Array.isArray(p.members) && p.members.length)
+                ? p.members.map(m => _allyEscHtml(m.name)).join('、')
+                : '<span style="color:#64748b;">（尚未儲存）</span>';
+            return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;background:rgba(30,41,59,0.7);border:1px solid #334155;border-radius:6px;padding:6px 8px;flex-wrap:wrap;">
+                <div style="font-size:12px;color:#e2e8f0;min-width:0;flex:1 1 140px;"><b style="color:#fbbf24;">編隊 ${idx}</b>：${desc}</div>
+                <div style="display:flex;gap:4px;flex-shrink:0;">
+                    <button type="button" onclick="saveMercPreset('${idx}')" style="min-height:34px;padding:4px 8px;border-radius:6px;background:#1e3a8a;border:1px solid #3b82f6;color:#dbeafe;font-size:12px;font-weight:700;">儲存目前</button>
+                    <button type="button" onclick="applyMercPreset('${idx}')" ${(!p || !p.members || !p.members.length || _myEmployer) ? 'disabled' : ''} style="min-height:34px;padding:4px 8px;border-radius:6px;background:#065f46;border:1px solid #10b981;color:#d1fae5;font-size:12px;font-weight:700;${(!p || !p.members || !p.members.length || _myEmployer) ? 'opacity:0.4;cursor:not-allowed;' : ''}">套用</button>
+                    ${p ? `<button type="button" onclick="clearMercPreset('${idx}')" style="min-height:34px;padding:4px 7px;border-radius:6px;background:#334155;border:1px solid #475569;color:#cbd5e1;font-size:12px;">✕</button>` : ''}
+                </div>
+            </div>`;
+        }).join('');
+        _presetsHtml = `<div style="background:rgba(15,23,42,0.8);border:1px solid #475569;border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:6px;">
+            <div style="font-size:12px;color:#94a3b8;">📋 儲存常用班底（僅存本機瀏覽器，不影響角色存檔與經驗帳本），一鍵切換練功／王戰隊伍：</div>
+            ${pRows}
+        </div>`;
+    }
+
+    // 頂部精簡狀態列
+    let _headerBar = `<div style="background:rgba(15,23,42,0.85);border:1px solid #334155;border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:8px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <div style="font-size:14px;font-weight:700;color:#f8fafc;">出戰 <span style="color:${_isFull ? '#fbbf24' : '#34d399'};">${_activeCnt}/${_activeCap}</span></div>
+            <div style="font-size:12px;color:#cbd5e1;">${_statusRight}</div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">
+            <button type="button" onclick="_allyGuildToggle('rulesOpen')" style="min-height:38px;padding:4px 6px;border-radius:6px;background:${_allyGuildUiState.rulesOpen ? '#334155' : '#1e293b'};border:1px solid ${_allyGuildUiState.rulesOpen ? '#94a3b8' : '#475569'};color:#e2e8f0;font-size:12px;font-weight:700;">${_allyGuildUiState.rulesOpen ? '▾ 隱藏規則' : '? 規則說明'}</button>
+            <button type="button" onclick="_allyGuildToggle('presetsOpen')" style="min-height:38px;padding:4px 6px;border-radius:6px;background:${_allyGuildUiState.presetsOpen ? '#1e3a8a' : '#1e293b'};border:1px solid ${_allyGuildUiState.presetsOpen ? '#60a5fa' : '#475569'};color:#e2e8f0;font-size:12px;font-weight:700;">📋 編隊記憶</button>
+            <button type="button" onclick="dismissAllAllies()" ${_activeCnt ? '' : 'disabled'} style="min-height:38px;padding:4px 6px;border-radius:6px;background:rgba(127,29,29,0.8);border:1px solid #b91c1c;color:#fecaca;font-size:12px;font-weight:700;${_activeCnt ? '' : 'opacity:0.4;cursor:not-allowed;'}" title="解除目前全部協力傭兵">⚠ 全員退出(${_activeCnt})</button>
+        </div>
     </div>`;
+
+    let _secActive = `<div style="display:flex;flex-direction:column;gap:8px;">
+        <div style="font-size:12px;font-weight:700;color:#6ee7b7;letter-spacing:0.5px;">① 出戰中（${activeCards.length}）</div>
+        ${activeCards.length ? activeCards.join('') : '<div style="font-size:12px;color:#64748b;background:rgba(15,23,42,0.5);border:1px dashed #334155;border-radius:8px;padding:10px;text-align:center;">目前尚未召喚任何協力傭兵，可從下方「可招募」名單選擇出戰。</div>'}
+    </div>`;
+
+    let _secRecruit = recruitCards.length ? `<div style="display:flex;flex-direction:column;gap:8px;">
+        <div style="font-size:12px;font-weight:700;color:#fcd34d;letter-spacing:0.5px;">② 可招募（${recruitCards.length}）</div>
+        ${recruitCards.join('')}
+    </div>` : '';
+
+    let _secBlocked = blockedCards.length ? `<div style="display:flex;flex-direction:column;gap:6px;">
+        <button type="button" onclick="_allyGuildToggle('blockedOpen')" style="width:100%;text-align:left;min-height:36px;padding:6px 10px;border-radius:6px;background:rgba(15,23,42,0.7);border:1px solid #334155;color:#94a3b8;font-size:12px;font-weight:700;">${_allyGuildUiState.blockedOpen ? '▾' : '▸'} 不可招募（受僱中／不同模式）（${blockedCards.length}）</button>
+        ${_allyGuildUiState.blockedOpen ? blockedCards.join('') : ''}
+    </div>` : '';
+
+    let _secEmpty = emptySlots.length ? `<div style="display:flex;flex-direction:column;gap:6px;">
+        <button type="button" onclick="_allyGuildToggle('emptyOpen')" style="width:100%;text-align:left;min-height:36px;padding:6px 10px;border-radius:6px;background:rgba(15,23,42,0.5);border:1px solid #1e293b;color:#64748b;font-size:12px;">${_allyGuildUiState.emptyOpen ? '▾' : '▸'} 空存檔（${emptySlots.length}）：存檔 ${emptySlots.join('、')}</button>
+        ${_allyGuildUiState.emptyOpen ? emptySlots.map(n => `<div style="padding:6px 10px;font-size:12px;background:rgba(15,23,42,0.45);border:1px solid #1e293b;border-radius:6px;color:#64748b;">存檔 ${n}：（空）</div>`).join('') : ''}
+    </div>` : '';
+
+    div.innerHTML = `<div style="display:flex;flex-direction:column;gap:10px;padding:2px;">
+        ${_guildNoticeHtml}
+        ${_employerBannerHtml}
+        ${_headerBar}
+        ${_rulesHtml}
+        ${_presetsHtml}
+        ${_secActive}
+        ${_secRecruit}
+        ${_secBlocked}
+        ${_secEmpty}
+    </div>`;
+
+    if (opts.restoreScroll) {
+        try {
+            let sc = (div.closest ? div.closest('#interaction-modal .overflow-y-auto, [style*="overflow-y"]') : null) || div;
+            if (sc) sc.scrollTop = _allyGuildUiState.scrollTop || 0;
+            if (_allyGuildUiState.focusSlot) {
+                let fSlot = _allyGuildUiState.focusSlot;
+                setTimeout(() => {
+                    if (_allyGuildUiState.focusSlot === fSlot) _allyGuildUiState.focusSlot = '';
+                    let card = div.querySelector(`[data-ally-card="${fSlot}"]`);
+                    if (card) card.style.boxShadow = '';
+                }, 1400);
+            }
+        } catch (e) {}
+    }
 }
 // 🔧 全員退出：無條件清空 player.allies（含 _slot 對不到任何存檔列、卡在場上無法解除的傭兵）。player.allies 是傭兵唯一真相（isAllyActive/alliesTick 皆讀它），清空即完全脫困。
 function dismissAllAllies() {
