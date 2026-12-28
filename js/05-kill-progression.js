@@ -1059,6 +1059,7 @@ const HEART_X1000 = 1000;   // 🟣 珠珠自訂：四顆心掉率 ×1000（飛�
 const MORPH_RING_X1000 = 1000;   // 🟣 珠珠自訂：變形控制戒指掉率 ×1000（單獨調整，不動其他掉寶）
 const ANTQUEEN_WINGS_X1000 = 1000;   // 🟣 珠珠自訂：巨蟻女皇金／銀翅膀掉率 ×1000（單獨調整，不動其他掉寶）
 const KING_KEY_X1000 = 1000;   // 🟣 珠珠自訂：軍王的鑰匙掉率 ×1000（單獨調整，不動其他掉寶）
+const BLESSED_SCROLL_X1000 = 1000;   // 🟣 珠珠自訂：祝福卷軸掉率 ×1000（祝武卷 scroll_weapon_b／祝防卷 scroll_armor_b；單獨調整，不動其他掉寶）
 function calcHardcoreGradedDropRate(itemId, baseRatePct, mob, rawWorldMult, relicX2) {
     let pct = Math.max(0, Number(baseRatePct) || 0);
     if (pct <= 0) return 0;
@@ -1130,6 +1131,10 @@ function calcHardcoreGradedDropRate(itemId, baseRatePct, mob, rawWorldMult, reli
     // 🟣 珠珠自訂：軍王的鑰匙 ×1000（拉斯塔巴德守門人掉落，進四間軍王之室的鑰匙）
     if (itemId === 'item_king_key') {
         return Math.min(1, (effBase * clampedWorld * (relicX2 || 1) * KING_KEY_X1000) / 100);
+    }
+    // 🟣 珠珠自訂：祝福卷軸 ×1000（祝武卷／祝防卷；稀有級，表值經 bossScale 0.45／mobScale 0.40 壓縮後再 ×1000，全部衝到 100% 上限）
+    if (itemId === 'scroll_weapon_b' || itemId === 'scroll_armor_b') {
+        return Math.min(1, (effBase * clampedWorld * (relicX2 || 1) * BLESSED_SCROLL_X1000) / 100);
     }
     return Math.min(1, (effBase * clampedWorld * (relicX2 || 1) * DROP_X100) / 100);   // 🟣 掉寶 ×10（整體倍率）
 }
