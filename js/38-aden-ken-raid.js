@@ -394,7 +394,7 @@ function renderAdenKenRaidUI(targetContainer) {
 
     bodyHtml = `
       <div style="background:rgba(30,27,38,0.85);border:1px solid #a21caf;border-radius:6px;padding:10px;margin-bottom:10px;font-size:12px;color:#e2e8f0;line-height:1.6;">
-        <b style="color:#f0abfc;">📜 副本情報：</b>與六龍（哈爾巴斯／奧拉奇里亞）同級（Lv90～100 穩刷取向），每日每角色限通關 <b>1 次</b>（UTC+8 凌晨重置，與六龍次數獨立計算，<b>死亡／中離不扣次數</b>）。<br>
+        <b style="color:#f0abfc;">📜 副本情報：</b>與六龍（哈爾巴斯／奧拉奇里亞）同級（Lv90～100 穩刷取向），通關獎勵無次數限制（可重複挑戰、重複領獎，與六龍次數獨立計算，<b>死亡／中離不扣次數</b>）。<br>
         <b style="color:#fde047;">🎁 通關必得：</b>【反王的逆襲討伐箱】×1（必出 <b>亞丁聖徽 ×1～2</b>、遺物席琳結晶、闇魂結晶 ×2，高機率開出王室護符／守護符／神話裝備）＋【反王的闇魂結晶】×1！
       </div>
       ${stageHtml}

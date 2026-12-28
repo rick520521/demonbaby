@@ -798,7 +798,7 @@ function renderAntQueenNpc(el) {
       <div class="p-3 rounded-lg bg-slate-900/85 border border-amber-600/60 space-y-2">
         <div class="font-bold text-amber-300 text-base">👑 新版巨蟻女皇巢穴（4 層階層式副本）</div>
         <div class="text-xs text-slate-300 leading-relaxed space-y-1">
-          <div>• <b class="text-yellow-300">入場資格</b>：Lv.${ANTQUEEN_MIN_LEVEL} 以上（免費入場）｜每日每角色限通關 1 次（UTC+8 凌晨重置；挑戰失敗或中離不扣次數）。</div>
+          <div>• <b class="text-yellow-300">入場資格</b>：Lv.${ANTQUEEN_MIN_LEVEL} 以上（免費入場）｜通關獎勵無次數限制（可重複挑戰、重複領獎；挑戰失敗或中離不扣次數）。</div>
           <div>• <b class="text-rose-300">建議挑戰戰力</b>：<b class="text-amber-200">Lv.88+ 高階裝備</b>（建議攜帶傭兵隊伍與充足橘／白藥水；1～2F 適合試探手感，3F 至覺醒女皇階段火力極高）。</div>
           <div>• <b class="text-amber-200">副本進程</b>：1F 黃金沙道（黃金突擊蟻王）→ 2F 白蟻孵育廳（孵育白蟻總管）→ 3F 王室禁衛迴廊（王室黃金近衛蟻將）→ 4F 女皇黃金王座（<b class="c-mythic">巨蟻女皇・王座之主 → 變身【覺醒】黃金巨蟻女皇</b>）。</div>
           <div>• <b class="text-emerald-300">通關必得</b>：【巨蟻女皇的黃金寶箱】×1、【巨蟻女皇的黃金甲殼】×3、【女皇王室密蠟】×2；頭目直掉金／銀翅膀與神話級王冠／項鍊／覺醒雙翼！</div>

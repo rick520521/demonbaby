@@ -1927,7 +1927,7 @@ function startOblivion() {
 }
 // ======================= 🐉 四大龍侵蝕巢穴（v3.9 四大龍完整版）=======================
 // 由威頓村 NPC 多魯嘉貝爾進入；地龍/水龍/風龍/火龍各自 4 區推進（入口→通道→深處→棲息地），擊敗各區頭目自動深入，
-// 擊敗最終階「被侵蝕的瘋狂○○○」通關→自動回威頓村。每隻龍各自獨立計算每日通關 1 次（UTC+8 凌晨重置·失敗/離開不耗次數）。
+// 擊敗最終階「被侵蝕的瘋狂○○○」通關→自動回威頓村。通關獎勵無次數限制（2026-12-28 patch 29；失敗/離開不耗次數）。
 // 狀態存於 state.antharas（1~4·相容既有傳送/離場守衛）＋ state._dragonRaidKey（'antharas'|'fafurion'|'lindvior'|'valakas'）。
 const DRAGON_RAIDS = {
     antharas: {
@@ -2103,9 +2103,8 @@ function antharasClearedToday(raidKey) {
 function antharasClaimDailyClear(raidKey) {
     let cfg = _dragonRaidCfg(raidKey || (state && state._dragonRaidKey));
     let today = antharasDayKey();
+    // 🔧 珠珠自訂：通關獎勵每日一次限制取消（2026-12-28 patch 29）——六龍副本、亞丁肯恩、巨蟻女皇通關獎勵改為無限次：不再檢查今日是否已通關，一律結算（接續 2026-12-26 patch 16 的進場無限次）。仍寫入通關日紀錄，供世界頻道／面板顯示參考。
     let refs = antharasPartyParticipants(cfg.key);
-    let used = refs.filter(ref => antharasRoleClearDay(ref, cfg.key) === today);
-    if (used.length) return { ok: false, names: used.map(ref => ref.name), storageError: false };
 
     let written = [];
     for (let ref of refs) {
@@ -2154,7 +2153,7 @@ function antharasOnBossKill(bossName) {   // 清算時呼叫：最終階＝通�
         if (typeof cfg.onClear === 'function') { try { cfg.onClear(); } catch (e) { console.error(e); } }
         let retTown = cfg.returnTown || 'town_witon';
         let retName = cfg.returnTownName || '威頓村';
-        logSys(`<span class="${cfg.textCls} font-bold">🏆 你擊敗了${cfg.finalBossName}，成功制霸【${cfg.name}】！</span>主戰角色與本次出戰傭兵的「${cfg.shortName}」今日通關次數均已消耗，自動返回${retName}。`);
+        logSys(`<span class="${cfg.textCls} font-bold">🏆 你擊敗了${cfg.finalBossName}，成功制霸【${cfg.name}】！</span>通關獎勵已結算，自動返回${retName}。`);
         setMapSelectors(retTown); changeMap(true);
         if (!state.ff) saveGame();
         return;
@@ -2258,7 +2257,7 @@ function renderDorugaBell(div) {   // 🐉 NPC 多魯嘉貝爾：四大龍侵蝕
     }).join('');
     div.innerHTML = `
       <div class="text-sm space-y-3">
-        <div class="text-slate-300">六大巨龍副本（地／水／風／火四龍＋闇龍哈爾巴斯／光龍奧拉奇里亞）各自獨立計算每日通關次數（每隻龍每日各可通關 1 次·UTC+8 凌晨 12 點重置；成功時主戰與出戰傭兵皆消耗該龍次數，挑戰失敗不消耗）。副本內無法選擇地圖，亦禁止傳送術與瞬移卷軸。</div>
+        <div class="text-slate-300">六大巨龍副本（地／水／風／火四龍＋闇龍哈爾巴斯／光龍奧拉奇里亞）通關獎勵無次數限制（每隻龍可重複挑戰、重複領獎；挑戰失敗不消耗任何次數）。副本內無法選擇地圖，亦禁止傳送術與瞬移卷軸。</div>
         <div class="grid grid-cols-1 gap-2">${raidCards}</div>
         <div class="border-t border-slate-700 pt-2"><div class="font-bold text-amber-300 mb-2">助戰者設定（最多 4 位·未雇傭角色·六龍共通生效）</div><div class="text-xs text-slate-400 mb-2">每次對話都會依來源角色的最新存檔刷新助戰能力；若角色遭刪除或在同一存檔位重建，將自動解除。</div>${rows}</div>
       </div>`;
