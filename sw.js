@@ -5,12 +5,13 @@
    2. 帶 ?v= 版本號的 JS / CSS / JSON：Cache-First 持久快取（命中 0ms 秒開）；
       ?v= 變更時只精準抓取新版並自動清理同路徑舊版快取，未改動的檔案跨版本完全免重抓
    3. assets/** 與 public/assets/**：Cache-First 持久快取 + 上限 20,000 筆節流自動淘汰
+>       【珠珠自訂·patch 33 2026-12-29】補回 v4.64.3 同步合併時遺失的 isImagePath / isValidImageResponse（上游原版），否則所有圖檔請求都會拋 ReferenceError 而破圖
       【珠珠自訂·圖示保護 2026-12-26】assets/icons/** 獨立存於 myth-lineage-icons-v1、永不淘汰（圖示僅約 2,300 張小檔，換地圖時不再被清掉）
    【B-fix·同步合併 2026-12-24】圖檔快取上限 10,000 → 20,000（保留）；安裝逾時已由上游 v4.56 實作，這裡沿用上游的 INSTALL_FETCH_TIMEOUT_MS。
    4. 絕不無預警 skipWaiting() 打斷戰鬥；由 pwa-manager.js 在回村／登入時安全觸發 SKIP_WAITING
    5. 絕不觸碰 localStorage 存檔，也不快取第三方統計腳本
    ========================================================================= */
-const SW_VERSION = 'v4.64.3-bfix2';
+const SW_VERSION = 'v4.64.3-bfix3';
 const SHELL_CACHE = 'myth-lineage-shell-' + SW_VERSION;
 const VERSIONED_CODE_CACHE = 'myth-lineage-code-v1';
 const ICON_CACHE = 'myth-lineage-icons-v1';
@@ -198,6 +199,16 @@ async function cleanupOldVersions(cache, currentUrl) {
   } catch (e) {}
 }
 
+function isImagePath(pathname) {
+  return /\.(png|jpg|jpeg|webp|gif|svg|ico)$/i.test(pathname);
+}
+
+function isValidImageResponse(res) {
+  if (!res || !res.ok || res.status !== 200 || res.type !== 'basic' || res.redirected) return false;
+  const ct = (res.headers && res.headers.get('content-type') || '').toLowerCase();
+  return ct.startsWith('image/');
+}
+
 function isIconPath(pathname) {
   return /\/(assets|public\/assets)\/icons\//i.test(pathname);
 }
@@ -319,6 +330,7 @@ async function handleIconCacheFirst(request, url, event) {
 //    避免首次進圖大量抓圖時每張都全表掃描 cache.keys() 造成卡頓）。
 async function handleAssetCacheFirst(request, url, event) {
   const expectImg = url ? isImagePath(url.pathname) : false;
+  const isIcon = url ? isIconPath(url.pathname) : false;  // 【patch 33】補回同步合併時遺失的區域變數（patch 17 原有），否則 put 後的 trim 排程會拋錯而永遠不執行
   let cache = null;
   try {
     cache = await caches.open(ASSET_CACHE);
