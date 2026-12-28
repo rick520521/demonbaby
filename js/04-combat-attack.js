@@ -150,8 +150,8 @@ function _bossRelicOnHit(wpn, target, result, mainHardSkin) {
     } else if (key === 'bull_charge') {
         if (result.heavy && mapState && Array.isArray(mapState.mobs)) {
             let _anyBull = false;
-            mapState.mobs.forEach(m => { if (m && m.curHp > 0 && !m._dead) { m._bullShatterUntil = state.ticks + 30; _anyBull = true; } });
-            if (_anyBull) logCombat('<span class="font-bold text-amber-300">✦【蠻牛衝陣・破甲震擊】</span>重擊震碎全場敵人防禦 3 秒（100% 無視硬皮）！', 'player-special');
+            mapState.mobs.forEach(m => { if (m && m.curHp > 0 && !m._dead) { m._bullShatterUntil = state.ticks + 30; if (typeof applyMobSunder === 'function') applyMobSunder(m, 1, { sourceKey: 'player:bull_charge', cap: 4, icdTicks: 10 }); _anyBull = true; } });
+            if (_anyBull) logCombat('<span class="font-bold text-amber-300">✦【蠻牛衝陣・破甲震擊】</span>重擊震碎全場敵人防禦 3 秒並施加 1 層碎甲！', 'player-special');
         }
     }
 }
@@ -191,11 +191,11 @@ function _bossRelicArmorOnAttack(target, dmg, isMagic, isMeleeBasic) {
     if (isMeleeBasic && hasBossPower(player, 'ramas_fist') && target && target.curHp > 0 && !target._dead && Math.random() < 0.35) {
         let _rfDmg = Math.max(1, Math.floor(dmg * 0.70 * fragileMult(target)));
         target.curHp -= _rfDmg;
-        if (target.hardSkin > 0) target.hardSkin = Math.max(0, target.hardSkin - 3);
+        if (typeof applyMobSunder === 'function') applyMobSunder(target, 2, { sourceKey: 'player:ramas_fist', cap: 4, icdTicks: 10 });
         if (!target.st) target.st = newMobStatus();
         target.st.weaken = Math.max(target.st.weaken || 0, 60);
         target.justHit = 'earth'; mobWake(target);
-        logCombat(`<span class="font-bold text-amber-300">✦【破山連拳】</span>鐵拳震碎防禦！追加 ${_rfDmg} 點無視硬皮傷害（硬皮-3、弱化 6 秒）！`, 'player-special');
+        logCombat(`<span class="font-bold text-amber-300">✦【破山連拳】</span>鐵拳震碎防禦！追加 ${_rfDmg} 點傷害（碎甲 +2 層、弱化 6 秒）！`, 'player-special');
         if (target.curHp <= 0) {
             let ri = mapState.mobs.findIndex(x => x && x.uid === target.uid && !x._dead);
             if (ri !== -1) killMob(ri);
@@ -468,7 +468,7 @@ function _bossRelicArmorOnHurt(mob, dmg, isPhysical) {
                     if (!m) return;
                     let _d = Math.max(1, Math.floor(_aqDmg * elementCounterMult('earth', m.e) * fragileMult(m)));
                     m.curHp -= _d; m.justHit = 'earth'; mobWake(m);
-                    if (m.curHp > 0) m._bullShatterUntil = state.ticks + 40;
+                    if (m.curHp > 0) { m._bullShatterUntil = state.ticks + 40; if (typeof applyMobSunder === 'function') applyMobSunder(m, 1, { sourceKey: 'player:antaras_bastion', cap: 4, icdTicks: 10 }); }
                     logCombat(`【地龍震波】震擊 <span class="${getMobColor(m.lv)}">${m.n}</span>，造成 ${_d} 點地屬性傷害！`, 'player-special');
                     if (m.curHp <= 0) {
                         let ri = mapState.mobs.findIndex(x => x && x.uid === uid && !x._dead);
@@ -737,7 +737,7 @@ function playerAttack() {
             let insight = Math.random() * 100 < insightRate;
             let slay = slayRate > 0 && (Math.random() * 100 < slayRate);
             if (insight || slay) {
-                if (_mainHardSkin > 0) result.dmg += Math.floor(_mainHardSkin * 0.65);   // 發動看破／殺戮時穿透殘餘硬皮
+                if (_mainHardSkin > 0) result.dmg += consumeHardSkinRefund(result, _mainHardSkin, 0.65);   // 發動看破／殺戮時只補回尚未穿透的殘餘硬皮（防雙重獲利）
             }
             if (insight && slay) {            // 兩者同時 → 屠殺 ×6
                 result.dmg *= 6;
@@ -754,7 +754,7 @@ function playerAttack() {
         if (player.cls === 'elf' && hasMastery('e_sword') && !result.ranged) {
             let _ir = Math.min(25, 15 + Math.floor(player.lv / 10));
             if (Math.random() * 100 < _ir) {
-                if (_mainHardSkin > 0) result.dmg += Math.floor(_mainHardSkin * 0.65);
+                if (_mainHardSkin > 0) result.dmg += consumeHardSkinRefund(result, _mainHardSkin, 0.65);
                 result.dmg *= 2;
                 killPrefix = '<span class="text-cyan-300 font-bold">【看破】你看穿敵人的破綻！</span> ';
             }
@@ -774,7 +774,7 @@ function playerAttack() {
         }
         // 🗡️ v5.6 天堂R 黑妖【暗殺者】：近戰普攻 20% 觸發雙擊猛斬（×1.5 並穿透 20% 硬皮）
         if (!result.ranged && typeof lrHasSkill === 'function' && lrHasSkill(player, 'sk_dark_assassin') && Math.random() < 0.20) {
-            if (_mainHardSkin > 0) result.dmg += Math.floor(_mainHardSkin * 0.20);
+            if (_mainHardSkin > 0) result.dmg += consumeHardSkinRefund(result, _mainHardSkin, 0.20);
             result.dmg = Math.max(1, Math.floor(result.dmg * 1.5));
         }
         if (player.buffs.sk_dragon_flameslash > 0 && !result.ranged) { result.dmg += 7; player.buffs.sk_dragon_flameslash = 0; player._flameSlashFire = true; }   // 🐉 燃燒擊砍：下一次近戰一般攻擊額外傷害+7並轉火屬性（一次性消耗）
@@ -782,11 +782,15 @@ function playerAttack() {
         if (player.cls === 'dragon' && !result.ranged && target.weakExpose > 0) result.dmg = Math.max(1, Math.floor(result.dmg * weakExposeDmgMult(target)));
         if (player.skills.includes('sk_warrior_berserk') && !result.ranged && Math.random() < 0.05) result.dmg *= 2;   // ⚔️ 狂暴：一般攻擊5%機率傷害x2
         if (player.buffs.sk_royal_bravewill > 0 && Math.random() < (player.mastery === 'k_royal_sword' ? 0.55 : 0.35)) {
-            if (_mainHardSkin > 0) result.dmg += Math.floor(_mainHardSkin * 0.6);
+            if (_mainHardSkin > 0) result.dmg += consumeHardSkinRefund(result, _mainHardSkin, 0.6);
             result.dmg = Math.max(1, Math.floor(result.dmg * 1.8));
         }   // 👑 勇猛意志（平衡補強）：35%(🏅劍術精通55%)機率傷害×1.8 並穿透 60% 硬皮
-        if (wpn && wpn.hardSkinMult && _mainHardSkin > 0) result.dmg = Math.max(1, Math.floor(result.dmg * wpn.hardSkinMult));   // 🦀 巨大鱷魚的狩獵牙：目標有硬皮值時一般攻擊傷害 ×1.5（貫穿故傷害未被硬皮扣減）
-        if (wpn && wpn.softMult && _mainHardSkin <= 0) result.dmg = Math.max(1, Math.floor(result.dmg * wpn.softMult));   // 🏺 不死將軍的珍愛巨劍：一般攻擊對「沒有硬皮值」的敵人傷害 ×1.3
+        if (wpn && wpn.hardSkinMult && _mainHardSkin > 0) {
+            let _baseH = (typeof getMobHardSkinBase === 'function') ? getMobHardSkinBase(target) : _mainHardSkin;
+            let _hsMul = (wpn.hardSkinMult >= 1.4) ? (_baseH >= 55 ? 1.25 : 1.15) : wpn.hardSkinMult;
+            result.dmg = Math.max(1, Math.floor(result.dmg * _hsMul));
+        }   // 🦀 巨大鱷魚的狩獵牙（硬皮 2.0）：baseH≥55 傷害 ×1.25、1~54 傷害 ×1.15
+        if (wpn && wpn.softMult && ((typeof getMobHardSkinBase === 'function') ? getMobHardSkinBase(target) : _mainHardSkin) <= 0) result.dmg = Math.max(1, Math.floor(result.dmg * wpn.softMult));   // 🏺 不死將軍的珍愛巨劍：對「沒有硬皮」的敵人傷害 ×1.3
         if (wpn && wpn.fullHpMult && target.curHp === target.hp) result.dmg = Math.max(1, Math.floor(result.dmg * wpn.fullHpMult));   // 🏺 遺忘者的狙擊弓：一般攻擊對滿血敵人傷害 ×3（傷害尚未扣、target.curHp 仍為滿血）
         if (wpn && wpn.silencedBonusDmg && target.st && target.st.magicseal > 0) result.dmg += wpn.silencedBonusDmg;   // 🏺 沉默的毒液：對「沉默(magicseal)」狀態敵人額外固定傷害 +20
         if (wpn && wpn.poisonedBonusDmg && target.st && target.st.poison > 0) result.dmg += wpn.poisonedBonusDmg;   // 🐍 艾庫卡伊拉的毒牙：對中毒狀態敵人額外固定傷害 +15
@@ -885,7 +889,7 @@ function playerAttack() {
                 let _pierceDmg = result.dmg;
                 if (wpn && wpn.pierceSubMult) _pierceDmg = Math.max(1, Math.floor(_dmgBeforeMainMult * wpn.pierceSubMult));   // 🏺 v3.6.44 艾爾摩尖頭槍：波及目標傷害 −10%
                 else if (_rsP && _rsP.subMult < 1) _pierceDmg = Math.max(1, Math.floor(_dmgBeforeMainMult * _rsP.subMult));
-                if (hasMastery('k_pierce') && _mainHardSkin > 0) _pierceDmg += _mainHardSkin;
+                if (hasMastery('k_pierce') && _mainHardSkin > 0) _pierceDmg += consumeHardSkinRefund(result, _mainHardSkin, 1.0, true);
                 if (wpn.bossLegendPower && wpn.bossLegendPower.key === 'bull_charge' && _pTargets.length > 0) _pierceDmg = Math.max(1, Math.floor(_pierceDmg * (1 + 0.25 * _pTargets.length)));   // ✦ 蠻牛衝陣：每波及 1 名敵人使穿透傷害 +25%
                 _pTargets.forEach(exIdx => {
                     let exT = mapState.mobs[exIdx];
@@ -954,7 +958,7 @@ function playerAttack() {
                 let _phRate = hasMastery('f_phantom') ? 0.42 : 0.22;
                 let _phMult = hasMastery('f_phantom') ? 0.90 : 0.65;
                 if (Math.random() < _phRate) {
-                    let _phDrBonus = hasMastery('f_phantom') ? Math.floor((target.dr || 0) * 0.35 + mobHardSkin(target) * 0.50) : 0;
+                    let _phDrBonus = hasMastery('f_phantom') ? Math.floor((target.dr || 0) * 0.35 + consumeHardSkinRefund(result, mobHardSkin(target), 0.50, true)) : 0;
                     let _phDmg = Math.max(1, Math.floor(result.dmg * _phMult) + _phDrBonus);
                     target.curHp -= _phDmg; target.justHit = 'magic'; mobWake(target);
                     if (typeof playSpellFx === 'function') { try { playSpellFx('幻影', target); } catch(e){} }
@@ -973,7 +977,7 @@ function playerAttack() {
                 logCombat(`<span class="font-bold text-orange-400">【焰刃】</span>熾焰劍鋒斬過 <span class="${getMobColor(target.lv)}">${target.n}</span>，追加 ${_fd0} 點火屬性傷害！`, 'player-special');
             }
             if (target.curHp > 0 && typeof lrOnPlayerMeleeHit === 'function') {
-                lrOnPlayerMeleeHit(target, result.dmg, _wasFullHp);   // ⚔️🗡️ v6.0 肆虐：爆發／影之侵襲／暗影之足：追擊者 近戰命中觸發
+                lrOnPlayerMeleeHit(target, result.dmg, _wasFullHp, result);   // ⚔️🗡️ v6.0 肆虐：爆發／影之侵襲／暗影之足：追擊者 近戰命中觸發
             }
             if (hasMastery('f_flame') && target.curHp > 0) {
                 let _fEn = capWpnEn((player.eq.wpn && player.eq.wpn.en) || 0);
@@ -1038,7 +1042,7 @@ function playerAttack() {
         // 🗡️ v4.30 劍士限定單手劍特性【劍氣連斬】：命中(非擦傷) 25%（秘法劍影 50%，並預留 bladeWaveRateBonus 供未來技能提升發動率）機率追加一道 75% 必中無視硬皮斬擊
         let _bladeWaveRate = Math.min(1, (((wpn && wpn.bossLegendPower && wpn.bossLegendPower.key === 'shadow_blade') ? 0.50 : 0.25) + ((player.d && Number(player.d.bladeWaveRateBonus)) || 0)));
         if (target.curHp > 0 && !result.graze && !result.ranged && !player.classicMode && player.cls === 'fencer' && wpn && getWeaponTags(player.eq.wpn.id).includes('單手劍') && Math.random() < _bladeWaveRate) {
-            let _swEcho = Math.max(1, Math.floor((result.dmg + Math.floor(_mainHardSkin * 0.5)) * 0.75));
+            let _swEcho = Math.max(1, Math.floor((result.dmg + consumeHardSkinRefund(result, _mainHardSkin, 0.5, true)) * 0.75));
             target.curHp -= _swEcho;
             if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(target, _swEcho, 'melee');
             if (typeof moonShatterOnDamage === 'function') moonShatterOnDamage(player, target, _swEcho);
@@ -1056,7 +1060,7 @@ function playerAttack() {
         }
         // 🐉 龍騎士鎖鏈劍／近戰【龍牙連擊】：命中(非擦傷) 30% 追加一次 85% 無視硬皮的龍力斬擊
         if (target.curHp > 0 && !result.graze && !result.ranged && player.cls === 'dragon' && Math.random() < 0.30) {
-            let _dkEcho = Math.max(1, Math.floor((result.dmg + Math.floor(_mainHardSkin * 0.5)) * 0.85));
+            let _dkEcho = Math.max(1, Math.floor((result.dmg + consumeHardSkinRefund(result, _mainHardSkin, 0.5, true)) * 0.85));
             target.curHp -= _dkEcho;
             if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(target, _dkEcho, 'melee');
             if (typeof moonShatterOnDamage === 'function') moonShatterOnDamage(player, target, _dkEcho);
@@ -1510,16 +1514,16 @@ function weaponSpellProc(target, attackHit, instOverride) {
 }
 // ===== 🌟 神話武器專屬權能（十神系列＋泰亞的混沌·單一真相，玩家與傭兵共用） =====
 const MYTHIC_POWER_META = {
-    einhasad_light:    { name: '聖光裁決',     rate: 18, cd: 30, fx: '審判',       color: '#fde047', desc: '攻擊 18%（每強化 +0.5%）召喚聖光轟擊全場敵人，立即回復 5% MHP 並展開 3 秒【殷海薩聖盾】承受傷害 -15%（CD 3 秒）。' },
-    grankain_judge:    { name: '闇黑審判',     rate: 18, cd: 30, fx: '審判落雷',   color: '#fb7185', desc: '攻擊 18%（每強化 +0.5%）斬出 220% 必爆破甲重斬並濺射全場 50%，同時賦予敵軍 4 秒脆弱（承受傷害 +20%，CD 3 秒）。' },
-    shilen_resolve:    { name: '席琳冥斬',     rate: 18, cd: 30, fx: '幻影',       color: '#c084fc', desc: '攻擊 18%（每強化 +0.5%）施展二連必爆暗影斬（共 200% 貫穿傷害），施加 6 秒深度流血並吸取 8% 傷害為 HP（CD 3 秒）。' },
-    sayha_obsession:   { name: '暴風裂空箭',   rate: 18, cd: 30, fx: '雷霆風暴',   color: '#67e8f9', desc: '攻擊 18%（每強化 +0.5%）降下暴風箭雨貫穿全場所有敵人，並獲得 3 秒【沙哈疾風】攻速 +20%（CD 3 秒）。' },
-    eva_oath:          { name: '究極聖潮',     rate: 20, cd: 30, fx: '冰雪颶風',   color: '#38bdf8', desc: '普攻與傷害施法 20%（每強化 +0.5%）捲起聖潮重創全場（吃魔攻與智力加成），並同時回復 6% HP 與 6% MP（CD 3 秒）。' },
-    maphr_doom:        { name: '大地崩滅',     rate: 18, cd: 30, fx: '大地崩裂',   color: '#a3e635', desc: '攻擊 18%（每強化 +0.5%）震裂全場大地造成穿透魔傷，並使敵軍陷入 4 秒虛弱狀態（CD 3 秒）。' },
-    paagrio_terror:    { name: '炎神狂怒',     rate: 18, cd: 30, fx: '流星雨',     color: '#fb923c', desc: '攻擊 18%（每強化 +0.5%）引爆全場熾炎衝擊，25% 機率使非首領敵人暈眩 2 秒並回復自身 6% MHP（CD 3 秒）。' },
-    aurakia_transcend: { name: '龍皇貫穿斬',   rate: 18, cd: 30, fx: '劍士地獄火', color: '#f59e0b', desc: '攻擊 18%（每強化 +0.5%）立即將目標弱點曝光疊滿至 3 層，並斬出 195% 龍炎貫穿與全場 60% 濺射（CD 3 秒）。' },
-    dantes_trial:      { name: '冥皇極速連刺', rate: 18, cd: 25, fx: '幻影：死亡', color: '#34d399', desc: '攻擊 18%（每強化 +0.5%）瞬發三連必中貫穿刺擊（共 200% 傷害），吸取 10% 傷害為 HP 並回復 5% MMP（CD 2.5 秒）。' },
-    theia_chaos:       { name: '混沌劍陣',     rate: 18, cd: 30, fx: '艾斯帕達',   color: '#f472b6', desc: '攻擊 18%（每強化 +0.5%）展開混沌劍陣對主目標斬出 220% 必爆斬擊與全場 60% 劍氣濺射，回復 5% HP 與 4% MP（CD 3 秒）。' }
+    einhasad_light:    { name: '聖光裁決',     rate: 18, cd: 30, fx: '聖光裁決',     color: '#fde047', desc: '攻擊 18%（每強化 +0.5%）召喚聖光轟擊全場敵人，立即回復 5% MHP 並展開 3 秒【殷海薩聖盾】承受傷害 -15%（CD 3 秒）。' },
+    grankain_judge:    { name: '闇黑審判',     rate: 18, cd: 30, fx: '闇黑審判',     color: '#fb7185', desc: '攻擊 18%（每強化 +0.5%）斬出 220% 必爆破甲重斬並濺射全場 50%，同時賦予敵軍 4 秒脆弱（承受傷害 +20%，CD 3 秒）。' },
+    shilen_resolve:    { name: '席琳冥斬',     rate: 18, cd: 30, fx: '席琳冥斬',     color: '#c084fc', desc: '攻擊 18%（每強化 +0.5%）施展二連必爆暗影斬（共 200% 貫穿傷害），施加 6 秒深度流血並吸取 8% 傷害為 HP（CD 3 秒）。' },
+    sayha_obsession:   { name: '暴風裂空箭',   rate: 18, cd: 30, fx: '暴風裂空箭',   color: '#67e8f9', desc: '攻擊 18%（每強化 +0.5%）降下暴風箭雨貫穿全場所有敵人，並獲得 3 秒【沙哈疾風】攻速 +20%（CD 3 秒）。' },
+    eva_oath:          { name: '究極聖潮',     rate: 20, cd: 30, fx: '究極聖潮',     color: '#38bdf8', desc: '普攻與傷害施法 20%（每強化 +0.5%）捲起聖潮重創全場（吃魔攻與智力加成），並同時回復 6% HP 與 6% MP（CD 3 秒）。' },
+    maphr_doom:        { name: '大地崩滅',     rate: 18, cd: 30, fx: '大地崩滅',     color: '#a3e635', desc: '攻擊 18%（每強化 +0.5%）震裂全場大地造成穿透魔傷，並使敵軍陷入 4 秒虛弱狀態（CD 3 秒）。' },
+    paagrio_terror:    { name: '炎神狂怒',     rate: 18, cd: 30, fx: '炎神狂怒',     color: '#fb923c', desc: '攻擊 18%（每強化 +0.5%）引爆全場熾炎衝擊，25% 機率使非首領敵人暈眩 2 秒並回復自身 6% MHP（CD 3 秒）。' },
+    aurakia_transcend: { name: '龍皇貫穿斬',   rate: 18, cd: 30, fx: '龍皇貫穿斬',   color: '#f59e0b', desc: '攻擊 18%（每強化 +0.5%）立即將目標弱點曝光疊滿至 3 層，並斬出 195% 龍炎貫穿與全場 60% 濺射（CD 3 秒）。' },
+    dantes_trial:      { name: '冥皇極速連刺', rate: 18, cd: 25, fx: '冥皇極速連刺', color: '#34d399', desc: '攻擊 18%（每強化 +0.5%）瞬發三連必中貫穿刺擊（共 200% 傷害），吸取 10% 傷害為 HP 並回復 5% MMP（CD 2.5 秒）。' },
+    theia_chaos:       { name: '混沌劍陣',     rate: 18, cd: 30, fx: '混沌劍陣',     color: '#f472b6', desc: '攻擊 18%（每強化 +0.5%）展開混沌劍陣對主目標斬出 220% 必爆斬擊與全場 60% 劍氣濺射，回復 5% HP 與 4% MP（CD 3 秒）。' }
 };
 function triggerMythicWeaponPower(actor, target, inst, wpn, isPlayer) {
     if (!actor || !wpn || !wpn.mythicPower) return false;
@@ -1776,8 +1780,8 @@ function procFreeMagicSkill(t, skId, en, areaHit, sourceItem, illusionRecoverMp)
     }
     let effMr = (t.st && t.st.mrhalf > 0) ? (t.mr / 2) : t.mr;
     let _fmWpn = (sourceItem && sourceItem.type === 'wpn') ? sourceItem : (player.eq && player.eq.wpn ? DB.items[player.eq.wpn.id] : null);
-    let _fmIgnMr = ((_fmWpn && _fmWpn.spellIgnoreMrPct) || 0) + (typeof bossRelicIgnoreMrPct === 'function' ? bossRelicIgnoreMrPct(player) : 0);
-    if (_fmIgnMr > 0) effMr = Math.floor(effMr * (1 - Math.min(75, _fmIgnMr) / 100));
+    let _fmIgnMr = ((_fmWpn && _fmWpn.spellIgnoreMrPct) || 0) + (typeof bossRelicIgnoreMrPct === 'function' ? bossRelicIgnoreMrPct(player) : 0) + (typeof rsGetSpellIgnoreMrPct === 'function' ? rsGetSpellIgnoreMrPct(player) : 0);
+    if (_fmIgnMr > 0) effMr = (typeof applySpellIgnoreMr === 'function') ? applySpellIgnoreMr(effMr, _fmIgnMr) : Math.floor(effMr * (1 - Math.min(50, _fmIgnMr) / 100));
     let mrFactor = mrMult(effMr);
     let isCrit = Math.random() * 100 < player.d.magicCrit;
     let spCoef = (sourceItem && sourceItem.type === 'wpn')
@@ -1965,8 +1969,8 @@ function _procWeaponSpellHit(t, sp, en, illusionRecoverMp) {
     let _procWpn = player.eq.wpn && DB.items[player.eq.wpn.id];
     let core = magicBaseDamage(roll(sp.dice[0], sp.dice[1]), player.d, sp.flat || 0, true) * weaponMagicDamageCoef(player.d, _procWpn, t, sp.ele);
     let effMr = (t.st && t.st.mrhalf > 0) ? (t.mr / 2) : t.mr;
-    let _procIgnMr = ((_procWpn && _procWpn.spellIgnoreMrPct) || 0) + (typeof bossRelicIgnoreMrPct === 'function' ? bossRelicIgnoreMrPct(player) : 0);
-    if (_procIgnMr > 0) effMr = Math.floor(effMr * (1 - Math.min(75, _procIgnMr) / 100));
+    let _procIgnMr = ((_procWpn && _procWpn.spellIgnoreMrPct) || 0) + (typeof bossRelicIgnoreMrPct === 'function' ? bossRelicIgnoreMrPct(player) : 0) + (typeof rsGetSpellIgnoreMrPct === 'function' ? rsGetSpellIgnoreMrPct(player) : 0);
+    if (_procIgnMr > 0) effMr = (typeof applySpellIgnoreMr === 'function') ? applySpellIgnoreMr(effMr, _procIgnMr) : Math.floor(effMr * (1 - Math.min(50, _procIgnMr) / 100));
     let mrFactor = mrMult(effMr);
     let _cm = elementCounterMult(sp.ele, t.e);   // ⚔️ 屬性剋制倍率 ×1.4(剋)/×0.6(被剋)/×1
     let d = Math.floor(core * mrFactor);
@@ -2022,8 +2026,8 @@ function laiaWandHitProc(t) {
     let sp = w.meleeHitSpell; let en = capWpnEn(inst.en);
     let core = magicBaseDamage(roll(sp.dice[0], sp.dice[1]), player.d, sp.flat || 0, true) * weaponMagicDamageCoef(player.d, w, t, sp.ele);
     let effMr = (t.st && t.st.mrhalf > 0) ? (t.mr / 2) : t.mr;
-    let _laiaIgnMr = ((w && w.spellIgnoreMrPct) || 0) + (typeof bossRelicIgnoreMrPct === 'function' ? bossRelicIgnoreMrPct(player) : 0);
-    if (_laiaIgnMr > 0) effMr = Math.floor(effMr * (1 - Math.min(75, _laiaIgnMr) / 100));
+    let _laiaIgnMr = ((w && w.spellIgnoreMrPct) || 0) + (typeof bossRelicIgnoreMrPct === 'function' ? bossRelicIgnoreMrPct(player) : 0) + (typeof rsGetSpellIgnoreMrPct === 'function' ? rsGetSpellIgnoreMrPct(player) : 0);
+    if (_laiaIgnMr > 0) effMr = (typeof applySpellIgnoreMr === 'function') ? applySpellIgnoreMr(effMr, _laiaIgnMr) : Math.floor(effMr * (1 - Math.min(50, _laiaIgnMr) / 100));
     let mrFactor = mrMult(effMr);
     let wasFrozen = !!(t.st && t.st.freeze > 0);
     let d = Math.floor(core * mrFactor);
@@ -2556,7 +2560,7 @@ function _enemyPhysicalAttackInner(mob, idx, stunChance = 0, atkDmg = null, atkD
                 let _bDice = mob.s === 'L' ? _bw.dmgL : _bw.dmgS;
                 let _bRes = getPhysicalDmg(_bDice, mob, _bw, null, false, true);
                 if (_bRes.hit) {
-                    let _bDmg = Math.max(1, _bRes.dmg + Math.floor(mobHardSkin(mob) * 0.6));
+                    let _bDmg = Math.max(1, _bRes.dmg + consumeHardSkinRefund(_bRes, mobHardSkin(mob), 0.6));
                     mob.curHp -= _bDmg; mob.justHit = getWpnEle(player.eq.wpn, _bw); mobWake(mob);
                     logCombat(`<span class="font-bold text-amber-200">【盾擊反打】</span>格擋後趁隙反攻 <span class="${getMobColor(mob.lv)}">${mob.n}</span>，造成 ${_bDmg} 點傷害！`, 'player-special');
                     if (mob.curHp <= 0) { killMob(idx); _relicOnDamageHeal(); if (player.hp <= 0) killPlayer(); return; }
@@ -2568,7 +2572,7 @@ function _enemyPhysicalAttackInner(mob, idx, stunChance = 0, atkDmg = null, atkD
                 for (let _xb = 0; _xb < 3 && mob.curHp > 0; _xb++) {
                     let _xRes = getPhysicalDmg(_xbDice, mob, _bw, _xbArr, false, true);
                     if (_xRes.hit) {
-                        let _xd = Math.max(1, Math.floor(_xRes.dmg * 0.75) + Math.floor(mobHardSkin(mob) * 0.5));
+                        let _xd = Math.max(1, Math.floor(_xRes.dmg * 0.75) + consumeHardSkinRefund(_xRes, mobHardSkin(mob), 0.5));
                         mob.curHp -= _xd; _xbTotal += _xd; _xbHits.push(_xd);
                     }
                 }
@@ -2695,7 +2699,7 @@ function aggroVictimPool(allies) {
 function enemyAttackChooseVictim(mob, idx) {
     try { if (typeof playMobAttack === 'function') playMobAttack(mob); } catch (e) {}   // 🔊 怪物一般攻擊音（每次普攻動作一次·不分打玩家/傭兵·查無對應則靜音）
     if (player.dead) { enemyPhysicalAttack(mob, idx, 0, null, null, true); return; }   // 玩家已死：照舊（enemyPhysicalAttack 內部即 return）
-    let allies = (player.allies || []).filter(a => a && !a._downed && (a.curHp || 0) > 0);
+    let allies = (player.allies || []).filter(a => a && !a._downed && !a._benched && (a.curHp || 0) > 0);
     let ironTarget = (typeof ironGuardTauntTarget === 'function') ? ironGuardTauntTarget(mob) : null;
     if (ironTarget === player) { enemyPhysicalAttack(mob, idx, 0, null, null, true); return; }
     if (ironTarget) { enemyAttackAlly(mob, ironTarget, true); return; }
@@ -3008,6 +3012,7 @@ function pvpChaoticDeathItemLoss() {
 }
 
 function killPlayer() {
+    if (!player || player.dead) return;
     // ✦ 王魂傳奇【浴火涅槃】：裝備不死鳥的赤焰之弓時免疫一次致死傷害（冷卻 60 秒）
     {
         let _pw = (player && player.eq && player.eq.wpn) ? DB.items[player.eq.wpn.id] : null;
@@ -3119,6 +3124,10 @@ function killPlayer() {
     if (!_duelDeath) {
         document.getElementById('btn-revive').classList.remove('hidden');
         updateReviveInPlaceBtn();   // 視條件顯示「原地復活」按鈕
+    }
+    // 🛡️ v4.63.1 (N-5)：一般死亡懲罰結算後先寫出「安全區存活版」快照，再更新 UI（明文排除決鬥／時空裂痕／已提早 return 的主線劇情戰）
+    if (!_duelDeath && !(typeof state !== 'undefined' && state && state.riftRun) && typeof saveGameAfterDeath === 'function') {
+        saveGameAfterDeath();
     }
     updateUI();
 }
@@ -3308,7 +3317,7 @@ function castMobMagic(mob, sk) {
     }
     let redirectable = !!sk.dmg || ['stone', 'paralyze', 'silence', 'magicseal', 'freeze', 'sleep', 'scald', 'stun', 'slowatk', 'poison', 'burn', 'bleed', 'frost_breath', 'weaken', 'disease', 'potionfrost', 'foulwater'].includes(sk.type);   // 🌊 v3.6.20 汙濁之水：單體·依仇恨權重打玩家或某傭兵（寵物中招走 js/22）
     if (!redirectable) { applyMobMagic(mob, sk); return; }
-    let allies = (player.allies || []).filter(a => a && !a._downed && (a.curHp || 0) > 0);
+    let allies = (player.allies || []).filter(a => a && !a._downed && !a._benched && (a.curHp || 0) > 0);
     let pets = (typeof petsOutList === 'function') ? petsOutList().filter(p => p && !p._downed && (p.hp || 0) > 0) : [];
     let sums = (typeof summonV2List === 'function') ? summonV2List().filter(s => s && !s._downed && (s.hp || 0) > 0) : [];   // 🧙 v3.2.82 召喚物加入魔法受害者池
     if (typeof necroSkeletonList === 'function') sums = sums.concat(necroSkeletonList().filter(s => s && !s._downed && (s.hp || 0) > 0));   // 🏺 v3.8.12 骷髏復生實體
@@ -3529,6 +3538,9 @@ function _applyMobMagicInner(mob, sk) {
             logCombat(`<span class="font-bold" style="color:#e7d2a7;">【${_tsd ? _tsd.n : '十字聖印遺物石'}】</span>十字聖印閃耀，<span class="${getMobColor(mob.lv)}">${mob.n}</span> 的${sk.skn || '法術'}被完全無效化！`, 'player-special');
             return;
         }
+    }
+    if (sk.fx && typeof playSpellFxOnPlayer === 'function') {
+        try { playSpellFxOnPlayer(sk.fx, 1.0); } catch (e) {}
     }
     // 🌑 v3.3.33→v5.0 血壁空間（吉爾塔斯）：先進入 10 秒倒數預警（明確預告反射類型），倒數歸零後展開反射（dur 秒）
     if(sk.type === 'reflectwall') {

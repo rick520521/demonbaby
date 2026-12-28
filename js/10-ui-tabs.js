@@ -1,30 +1,80 @@
 let _tabPointerDown = false, _tabWheelActive = false, _tabWheelTimer = null, _tabRebuildPending = false, _tabThrottleTimer = null;
+let _tabTouchMoving = false, _tabTouchHeld = false, _tabTouchTimer = null, _tabRebuildForce = false;
 const TAB_REBUILD_THROTTLE_MS = 250;
+const TAB_REBUILD_THROTTLE_MOBILE_MS = 1000;
 const TAB_WHEEL_IDLE_MS = 180;
 const CLASSIC_GRID_COLUMNS = 4;
 const CLASSIC_GRID_ROWS = 6;
 const CLASSIC_PAGE_CELLS = CLASSIC_GRID_COLUMNS * CLASSIC_GRID_ROWS;
+function _flushTabRebuild() {
+    if (!_tabRebuildPending) return;
+    let f = _tabRebuildForce;
+    _tabRebuildPending = false;
+    _tabRebuildForce = false;
+    renderTabs(f);
+}
+function _armTabTouch(ms) {
+    _tabTouchMoving = true;
+    if (_tabTouchTimer) clearTimeout(_tabTouchTimer);
+    _tabTouchTimer = setTimeout(function () {
+        _tabTouchTimer = null;
+        if (_tabTouchHeld) { _armTabTouch(200); return; } // 🛡️ 手指未離開，維持延後不重建
+        _tabTouchMoving = false;
+        _flushTabRebuild();
+    }, ms);
+}
 // 🗑️ v3.5.83 移除 plainInventoryItemName()：零引用，且與實際使用中的 _autoSellPlainItemName 功能重複。
 function _initTabGuard() {
     let panel = document.getElementById('tab-content-panel');
     if (!panel || panel._tabGuardInit) return;
     panel._tabGuardInit = true;
     panel.addEventListener('pointerdown', function(){ _tabPointerDown = true; });
-    // 狩獵掉落、箭矢消耗會要求重建背包。滾輪操作期間若直接替換 DOM，
-    // 瀏覽器會中斷慣性捲動，物品越多時越容易看起來像整頁卡住。
+    // 狩獵掉落、箭矢消耗會要求重建背包。滾輪／觸控慣性捲動期間若直接替換 DOM，
+    // 瀏覽器會中斷慣性捲動並在 iOS WebKit 造成圖層記憶體尖峰。
+    const _opt = { passive: true, capture: true };
     panel.addEventListener('wheel', function(){
         _tabWheelActive = true;
         if (_tabWheelTimer) clearTimeout(_tabWheelTimer);
         _tabWheelTimer = setTimeout(function(){
             _tabWheelTimer = null;
             _tabWheelActive = false;
-            if (_tabRebuildPending) {
-                _tabRebuildPending = false;
-                renderTabs();
-            }
+            _flushTabRebuild();
         }, TAB_WHEEL_IDLE_MS);
-    }, { passive:true, capture:true });
-    let _release = function(){ if (!_tabPointerDown) return; _tabPointerDown = false; if (_tabRebuildPending) { _tabRebuildPending = false; setTimeout(function(){ renderTabs(); }, 0); } };   // 放開後(讓 click 先觸發)再補一次重建
+    }, _opt);
+    let _touchDone = function (ev) {
+        if (ev && ev.touches && ev.touches.length) return; // 仍有其他手指在螢幕上
+        _tabTouchHeld = false;
+        if (_tabTouchMoving) _armTabTouch(200);
+    };
+    panel.addEventListener('touchstart', function (ev) {
+        _tabTouchHeld = true;
+        _armTabTouch(1500);
+        if (ev && ev.target && typeof ev.target.addEventListener === 'function') {
+            ev.target.addEventListener('touchend', _touchDone, { once: true, passive: true });
+            ev.target.addEventListener('touchcancel', _touchDone, { once: true, passive: true });
+        }
+    }, _opt);
+    panel.addEventListener('touchmove', function () { _tabTouchHeld = true; _armTabTouch(1500); }, _opt);
+    panel.addEventListener('scroll', function () {
+        if (_tabTouchMoving) _armTabTouch(_tabTouchHeld ? 1500 : 200);
+    }, _opt);
+    document.addEventListener('touchend', _touchDone, _opt);
+    document.addEventListener('touchcancel', _touchDone, _opt);
+    // 真正的點擊立即解除延後，維持操作回饋
+    document.addEventListener('click', function () {
+        if (!_tabTouchMoving) return;
+        if (_tabTouchTimer) { clearTimeout(_tabTouchTimer); _tabTouchTimer = null; }
+        _tabTouchMoving = false;
+        _tabTouchHeld = false;
+        setTimeout(_flushTabRebuild, 0);
+    }, true);
+    let _release = function (ev) {
+        if (!_tabPointerDown) return;
+        _tabPointerDown = false;
+        // 🛡️ v4.63.10：iOS 接管捲動時會送出 pointercancel，此時正開始捲動不可立即重建
+        if (ev && ev.type === 'pointercancel') { _armTabTouch(200); return; }
+        setTimeout(_flushTabRebuild, 0);
+    };
     document.addEventListener('pointerup', _release);
     document.addEventListener('pointercancel', _release);
 }
@@ -276,6 +326,9 @@ function renderClassicSkillBook(sDiv) {
         else stateBook.tier = activeTier;
     }
 
+    const quick = window.QuickLearn ? window.QuickLearn.scan() : Object.create(null);
+    const _qlDot = ids => ids.some(id => quick[id]) ? ' has-ql' : '';
+
     const _renderSkillCell = (id, tier, showTierBadge) => {
         if (!id) return '<div class="classic-skill-cell classic-skill-empty"></div>';
         let sk = DB.skills[id];
@@ -295,6 +348,16 @@ function renderClassicSkillBook(sDiv) {
         let gradeRing = ' style="box-shadow:inset 0 0 0 1.5px ' + _gm.ring + (_skGrade === '唯一' ? ',0 0 6px rgba(251,146,60,0.85)' : (_skGrade === '神話' ? ',0 0 5px rgba(250,204,21,0.55)' : '')) + ';"';
         let tBadge = showTierBadge ? '<span class="classic-skill-tbadge" style="color:' + _gm.color + ';border-color:' + _gm.border + '88;">' + bTier + '</span>' : '';
         let tipTitle = sk.n + '（' + bTier + '級・' + _skGrade + '）';
+        if (!learned && quick[id]) {
+            let q = quick[id];
+            let from = q.source === 'wh' ? '共同倉庫' : '背包';
+            let bookName = (DB.items && DB.items[q.itemId] && DB.items[q.itemId].n) || '技能書';
+            let qlTitle = tipTitle + '｜點擊快速學習（消耗' + from + '的《' + bookName + '》×1）';
+            return '<button type="button" class="classic-skill-cell tip-host classic-skill-learnable"' + tierAttr + gradeRing
+                + ' data-tip-skill="' + id + '" title="' + qlTitle + '" onclick="' + select + 'QuickLearn.learn(\'' + id + '\')">'
+                + img + tBadge
+                + '<span class="classic-skill-ql' + (q.source === 'wh' ? ' is-wh' : '') + '">可學</span></button>';
+        }
         if (learned && usable && sk.type === 'manual') return '<button class="classic-skill-cell tip-host' + dim + '"' + tierAttr + gradeRing + ' data-tip-skill="' + id + '" title="' + tipTitle + '" onclick="' + select + 'manualCast(\'' + id + '\')">' + img + tBadge + '</button>';
         return '<div class="classic-skill-cell tip-host' + dim + '"' + tierAttr + gradeRing + ' data-tip-skill="' + id + '" title="' + tipTitle + '" onclick="' + select + '">' + img + tBadge + (!learned ? '<span class="classic-skill-lock">◆</span>' : '') + '</div>';
     };
@@ -378,9 +441,9 @@ function renderClassicSkillBook(sDiv) {
         tierButtons += '<button class="classic-skill-tier-hit tier-' + t + (hasT ? '' : ' disabled') + '" ' + (hasT ? 'onclick="classicSkillChooseTier(' + t + ')"' : 'disabled') + ' title="' + t + '級' + tierScopeLabel + '"></button>';
     }
     let sprite = 538 + Math.max(1, Math.min(10, activeTier || 1));
-    let modeButtons = '<button class="' + (stateBook.mode === 'general' ? 'active' : '') + '" onclick="classicSkillChooseMode(\'general\')">共通</button>'
-        + (classSkills.length ? '<button class="' + (stateBook.mode === 'class' ? 'active' : '') + '" onclick="classicSkillChooseMode(\'class\')">' + (player.cls === 'elf' ? '精靈' : '職業') + '</button>' : '')
-        + (granted.length ? '<button class="' + (stateBook.mode === 'equipment' ? 'active' : '') + '" onclick="classicSkillChooseMode(\'equipment\')">裝備</button>' : '');
+    let modeButtons = '<button class="' + (stateBook.mode === 'general' ? 'active' : '') + _qlDot(accessibleGeneral) + '" onclick="classicSkillChooseMode(\'general\')">共通</button>'
+        + (classSkills.length ? '<button class="' + (stateBook.mode === 'class' ? 'active' : '') + _qlDot(classSkills) + '" onclick="classicSkillChooseMode(\'class\')">' + (player.cls === 'elf' ? '精靈' : '職業') + '</button>' : '')
+        + (granted.length ? '<button class="' + (stateBook.mode === 'equipment' ? 'active' : '') + _qlDot(granted) + '" onclick="classicSkillChooseMode(\'equipment\')">裝備</button>' : '');
     let elfCatMeta = isElfClassView && activeElfCat !== 'all' ? CLASSIC_ELF_SKILL_CATS.find(c => c.key === activeElfCat) : null;
     let heading = stateBook.mode === 'general'
         ? (activeTier + '級共通魔法')
@@ -399,6 +462,7 @@ function renderClassicSkillBook(sDiv) {
         + '<div class="classic-skill-stat classic-skill-stat-sp">' + _spv + '</div>'
         + '<div class="classic-skill-stat classic-skill-stat-mr">' + _mrv + '</div>'
         + '</div>';
+    if (window.QuickLearn) window.QuickLearn.watch(sDiv, quick);
 }
 const INV_ITEM_CATEGORIES = [
     { key: 'all',      short: '全', title: '全部道具' },
@@ -613,15 +677,86 @@ function matchInvEquipFilter(type, item, d) {
     return true;
 }
 
+function _isEquipWindowVisible() {
+    if (typeof document === 'undefined' || !document.getElementById) return false;
+    let win = document.getElementById('equipment-window');
+    return !!(win && !win.classList.contains('hidden'));
+}
+function _isTabPanelVisible(tabId) {
+    if (typeof document === 'undefined' || !document.getElementById) return false;
+    let el = document.getElementById(tabId);
+    if (!el || el.classList.contains('hidden')) return false;
+    // 手機雙 UI 模式下，位於 battle/map/more 導覽時右側欄整體隱藏，背包／裝備／技能分頁皆不可見
+    if (document.body && document.body.classList.contains('ui-mobile')) {
+        let nav = document.body.getAttribute('data-mob-nav');
+        if (tabId === 'tab-weapons' || tabId === 'tab-armors' || tabId === 'tab-items') return nav === 'bag';
+        if (tabId === 'tab-equip' || tabId === 'tab-skill') return nav === 'char';
+    }
+    return true;
+}
+function updateArrowSlotCountInPlace(cnt) {
+    if ((typeof state !== 'undefined' && state && state.ff) || (typeof catchupActive === 'function' && catchupActive()) || (typeof isAfkDimmed === 'function' && isAfkDimmed())) return;
+    let n = Math.max(0, Math.floor(Number(cnt) || 0));
+    if (_isTabPanelVisible('tab-equip')) {
+        let eDiv = document.getElementById('tab-equip');
+        let arrowEl = eDiv && eDiv.querySelector('[data-eq-slot="arrow"]');
+        if (arrowEl && arrowEl.classList.contains('tip-host')) {
+            let badge = arrowEl.querySelector('.classic-icon-corner-value.is-count');
+            if (n > 1) {
+                let txt = n.toLocaleString();
+                if (badge) { if (badge.textContent !== txt) badge.textContent = txt; }
+                else {
+                    let box = arrowEl.querySelector('.classic-icon-box');
+                    if (box) {
+                        let sp = document.createElement('span');
+                        sp.className = 'classic-icon-corner-value is-count';
+                        sp.textContent = txt;
+                        box.appendChild(sp);
+                    }
+                }
+            } else if (badge) {
+                badge.remove();
+            }
+        }
+    }
+    if (_isEquipWindowVisible()) {
+        let host = document.getElementById('equipment-window-slots');
+        let slotEl = host && host.querySelector('[data-eq-slot="arrow"]');
+        if (slotEl && slotEl.classList.contains('is-filled')) {
+            let badge = slotEl.querySelector('.equipment-slot-count');
+            if (n > 1) {
+                let txt = n.toLocaleString();
+                if (badge) { if (badge.textContent !== txt) badge.textContent = txt; }
+                else {
+                    let sp = document.createElement('span');
+                    sp.className = 'equipment-slot-count';
+                    sp.textContent = txt;
+                    slotEl.appendChild(sp);
+                }
+            } else if (badge) {
+                badge.remove();
+            }
+        }
+    }
+}
+
 function renderTabs(force) {
     if (typeof _deferItemTransactionEffect === 'function' && _deferItemTransactionEffect(renderTabs, arguments)) return;
     if(state.ff || (typeof catchupActive === 'function' && catchupActive()) || (typeof isAfkDimmed === 'function' && isAfkDimmed())) return; // 補跑／黑屏省電期間不刷新畫面
-    // 🚀 使用者正按住分頁面板(點擊中)或正在輸入法組字中：延後非強制重建，避免按鈕失效或中斷組字
-    if(!force && (_tabPointerDown || _tabWheelActive || _invSearchComposing)) { _tabRebuildPending = true; return; }
-    // 🚀 戰鬥 tick 內的高頻變動(扣箭/耗肉)：合併成一次重建(節流 250ms)，降低狩獵卡頓；使用者操作(非 tick)維持即時回饋
-    if(!force && state.inTick) { if(!_tabThrottleTimer) _tabThrottleTimer = setTimeout(function(){ _tabThrottleTimer = null; renderTabs(); }, TAB_REBUILD_THROTTLE_MS); return; }
+    // 🚀 v4.63.10：觸控／慣性捲動期間（含 force=true）一律延後重建，避免 iOS WebKit 滑動中重建引發圖層記憶體尖峰
+    if (_tabTouchMoving || (!force && (_tabPointerDown || _tabWheelActive || _invSearchComposing))) {
+        _tabRebuildPending = true;
+        if (force) _tabRebuildForce = true;
+        return;
+    }
+    // 🚀 戰鬥 tick 內的高頻變動(扣箭/耗肉)：合併成一次重建(桌機 250ms／手機 1000ms)，降低狩獵卡頓；使用者操作(非 tick)維持即時回饋
+    if (!force && state.inTick) {
+        let _ms = (typeof document !== 'undefined' && document.body && document.body.classList.contains('ui-mobile')) ? TAB_REBUILD_THROTTLE_MOBILE_MS : TAB_REBUILD_THROTTLE_MS;
+        if (!_tabThrottleTimer) _tabThrottleTimer = setTimeout(function(){ _tabThrottleTimer = null; renderTabs(); }, _ms);
+        return;
+    }
     if(_tabThrottleTimer) { clearTimeout(_tabThrottleTimer); _tabThrottleTimer = null; }
-    // ===== 分頁子簽章（v4.47）：各分頁獨立比對，只重建有變動的分頁（window.__uiDiffOff=true 可一鍵回退整包重建） =====
+    // ===== 分頁子簽章（v4.47 / v4.63.3 P-4）：各分頁獨立比對，跳過隱藏分頁且不覆寫跳過分頁之 _subSig =====
     let _dd = player.d || {};
     let _statSum = (_dd.str||0)+(_dd.dex||0)+(_dd.con||0)+(_dd.int||0)+(_dd.wis||0);
     let _skSig = (player.skills||[]).join(',');
@@ -648,15 +783,37 @@ function renderTabs(force) {
         item:  `${_itemParts.join(';')}#${player.cls}#${player.lv}#${_skSig}#${_invItemCat}.${_invRelicTier}.${_invRelicSlot}#${_invSearchTerm}#${_qjItmSig}`,
         skill: `${_skSig}#${(player.grantedSkills||[]).join(',')}#${player.cls}#${player.lv}#${player.elfEle||''}#${player.mastery||''}#${Math.round(_dd.magicDmg||0)}.${Math.round(_dd.mr||0)}`
     };
-    let _prevSub = renderTabs._subSig;
-    let _fullRebuild = !!(force || window.__uiDiffOff || !_prevSub);
-    let _dirtyEquip = _fullRebuild || _sub.equip !== _prevSub.equip;
-    let _dirtyWpn   = _fullRebuild || _sub.wpn   !== _prevSub.wpn;
-    let _dirtyArm   = _fullRebuild || _sub.arm   !== _prevSub.arm;
-    let _dirtyItem  = _fullRebuild || _sub.item  !== _prevSub.item;
-    let _dirtySkill = _fullRebuild || _sub.skill !== _prevSub.skill;
+    let _prevSub = renderTabs._subSig || {};
+    let _fullRebuild = !!(force || window.__uiDiffOff || !renderTabs._subSig);
+    let _wantEquip = _fullRebuild || _sub.equip !== _prevSub.equip;
+    let _wantWpn   = _fullRebuild || _sub.wpn   !== _prevSub.wpn;
+    let _wantArm   = _fullRebuild || _sub.arm   !== _prevSub.arm;
+    let _wantItem  = _fullRebuild || _sub.item  !== _prevSub.item;
+    let _wantSkill = _fullRebuild || _sub.skill !== _prevSub.skill;
+
+    let _lazySkip = !window.__uiDiffOff;
+    let _visEquip = !_lazySkip || _isTabPanelVisible('tab-equip') || _isEquipWindowVisible();
+    let _visWpn   = !_lazySkip || _isTabPanelVisible('tab-weapons');
+    let _visArm   = !_lazySkip || _isTabPanelVisible('tab-armors');
+    let _visItem  = !_lazySkip || _isTabPanelVisible('tab-items');
+    let _visSkill = !_lazySkip || _isTabPanelVisible('tab-skill');
+
+    let _dirtyEquip = _wantEquip && _visEquip;
+    let _dirtyWpn   = _wantWpn   && _visWpn;
+    let _dirtyArm   = _wantArm   && _visArm;
+    let _dirtyItem  = _wantItem  && _visItem;
+    let _dirtySkill = _wantSkill && _visSkill;
+
+    // 僅更新實際有重建的分頁簽章；被跳過的隱藏分頁絕不覆寫（force 時清除其快取簽章以保證切頁必重畫）
+    let _nextSub = Object.assign({}, _prevSub);
+    if (_dirtyEquip) _nextSub.equip = _sub.equip; else if (force) delete _nextSub.equip;
+    if (_dirtyWpn)   _nextSub.wpn   = _sub.wpn;   else if (force) delete _nextSub.wpn;
+    if (_dirtyArm)   _nextSub.arm   = _sub.arm;   else if (force) delete _nextSub.arm;
+    if (_dirtyItem)  _nextSub.item  = _sub.item;  else if (force) delete _nextSub.item;
+    if (_dirtySkill) _nextSub.skill = _sub.skill; else if (force) delete _nextSub.skill;
+    renderTabs._subSig = _nextSub;
+
     if (!_dirtyEquip && !_dirtyWpn && !_dirtyArm && !_dirtyItem && !_dirtySkill) return;
-    renderTabs._subSig = _sub;
     // 真的要重建時，只記錄將被重建分頁的捲動位置，重建後還原（未變動分頁完全不動 DOM 與捲動）
     let _scroll = {};
     let _dirtyMap = { 'tab-equip': _dirtyEquip, 'tab-weapons': _dirtyWpn, 'tab-armors': _dirtyArm, 'tab-items': _dirtyItem, 'tab-skill': _dirtySkill };
@@ -725,6 +882,7 @@ function renderTabs(force) {
         let _setCls = isSetActive ? ` set-slot-lit ${_setN >= 5 ? 'set-tier-5' : (_setN >= 3 ? 'set-tier-3' : 'set-tier-2')}` : '';
 
         let el = document.createElement('div');
+        el.setAttribute('data-eq-slot', s.k);
         // 🔧 底色優先序：席琳套裝(綠) > 舊套裝(琥珀金，原綠色讓給席琳) > 一般
         el.className = `list-item text-base rounded mb-1 ${isSherineActive
             ? 'bg-green-900 border border-green-400 ring-1 ring-green-400/60 shadow-[0_0_10px_rgba(74,222,128,0.6)]'
@@ -833,7 +991,7 @@ if (_dirtyWpn || _dirtyArm || _dirtyItem) player.inv.forEach(i => {
     let _sbFrame = (d.type === 'skillbk' && typeof getSkillBookFrameClass === 'function') ? getSkillBookFrameClass(d) : '';
     let _rsFrame = (d.relicStone && typeof rsGetStoneFrameClass === 'function') ? rsGetStoneFrameClass(i) : '';
     let _dimStyle = dimIcon ? ' style="opacity:0.3;filter:grayscale(0.6);"' : '';   // 🔅 無法裝備→圖示黯淡＋去彩度
-    let imgHtml = `<img src="${imgUrl}" onerror="retryIconImg(this,'opacity');" class="w-6 h-6 object-contain pointer-events-none ${glowClass}${_sbFrame ? ' ' + _sbFrame : ''}${_rsFrame ? ' ' + _rsFrame : ''}"${_dimStyle}>`;
+    let imgHtml = `<img loading="lazy" src="${imgUrl}" onerror="retryIconImg(this,'opacity');" class="w-6 h-6 object-contain pointer-events-none ${glowClass}${_sbFrame ? ' ' + _sbFrame : ''}${_rsFrame ? ' ' + _rsFrame : ''}"${_dimStyle}>`;
     let _invCornerTier = '';
     let _invTopSlot = '';
     if (d.relicStone && typeof RELIC_STONE_META !== 'undefined' && RELIC_STONE_META[i.id] && typeof rsTierMeta === 'function') {
@@ -1378,7 +1536,7 @@ function weaponPurposeLabels(d) {
         let p = d.procBurstPoison;
         out.push(`猛爆劇毒 ${p.rateBase == null ? 1 : p.rateBase}%＋每強化${p.ratePerEn == null ? 1 : p.ratePerEn}%（每秒100點真實傷害，持續5秒，最多1層）`);
     }
-    if (d.hardWear) out.push(`碎甲（命中時額外削減${d.hardWear}點硬皮）`);
+    if (d.hardWear) out.push(`碎甲（命中觸發碎甲層數，降低目標硬皮並壓制鋼甲再生）`);
     if (d.strawCurse) out.push(`稻草詛咒 ${d.strawCurse.rate}%（命中時附加${d.strawCurse.stacks || 3}層；後續每次受攻擊消耗1層並追加80點水屬性固定魔法傷害）`);
     if (d.stunHitBonus) out.push(`衝擊之暈強化（暈眩命中率+${d.stunHitBonus}%）`);
     if (d.vanderStunHit) out.push('范德劍術（施放衝擊之暈時，本次近距離命中+1）');
@@ -1453,7 +1611,7 @@ function relicPurposeLabels(d) {
 
     if (d.dotCrit) out.push('持續傷害爆擊（我方中毒、出血等持續傷害可爆擊）');
     if (d.eleWpnMult) out.push(`${eleName(d.eleWpnMult.ele)}武器強化（對應屬性一般攻擊傷害×${d.eleWpnMult.mult}）`);
-    if (d.hardSkinMult) out.push(`破甲專攻（攻擊有硬皮的敵人傷害×${d.hardSkinMult}）`);
+    if (d.hardSkinMult) out.push(`破甲專攻（對高階硬皮敵人傷害×1.25、低階×1.15）`);
     if (d.softMult) out.push(`柔軟專攻（攻擊無硬皮的敵人傷害×${d.softMult}）`);
     if (d.heavyRatePct) out.push(`重擊率額外+${d.heavyRatePct}%`);
     if (d.heavyMult) out.push(`重擊威力（重擊傷害×${d.heavyMult}）`);
@@ -1512,6 +1670,35 @@ function tooltipEscRegExp(value) {
 function tooltipItemDescription(d, itemId) {
     let desc = String((d && d.d) || '');
     if (!desc) return '';
+    // 💎 v4.63.6 遺物石解說僅保留純背景風味文案：移除舊裝備時代殘留的未縮放技能觸發率、舊套裝、數值與武器類別字樣（實際生效能力以遺物石卡片為單一真相）
+    if (d && d.relicStone) {
+        const _rsMechRe = /%|％|[+＋]\s*\d|-\s*\d|×\s*\d|x\s*\d|裝備時|裝備後|裝備者|攻擊時|命中時|受擊時|擊殺時|受到.*時|施放|觸發|機率|免疫|恢復|回復|反擊（|居合（|貫穿|穿透\s*\d|雙擊\s*\d|切割|鈍擊|重擊|格檔\s*\d|共鳴|弱點曝光|出血|一般攻擊|套裝（|臂甲（|單手|雙手|奇古獸|鎖鏈劍|MR|AC|HP|MP|ER|DR|力量\s*[+＋]|敏捷\s*[+＋]|體質\s*[+＋]|智力\s*[+＋]|精神\s*[+＋]|魅力\s*[+＋]|負重\s*[+＋]|傷害減免|攻擊速度|移動速度|爆擊率|每\s*\d+\s*秒|持續\s*\d+|最多\s*\d+|同時裝備|變身|野外頭目|迷魅術|會心一擊|屠宰者|額外傷害|額外命中|額外魔法|魔法傷害|物理傷害|近距離|遠距離|抗性\s*[+＋]|使「.+」|造成.*傷害|恢復量|無視.*抗性|硬皮值/;
+        const _rsParenRe = /[（(][^）)]*(?:%|％|×\d|\+\d|-\d|共鳴|連射|龍的一擊|一般限定|需裝備箭矢|裝於副手|雙手|單手|近距離|魔法傷害|HP\/MP|受魔抗|經典模式)[^）)]*[）)]/g;
+        const _parts = desc.trim().split('。').map(p => p.trim()).filter(Boolean);
+        const _kept = [];
+        for (let i = 0; i < _parts.length; i++) {
+            let p = _parts[i];
+            if (i > 0 && _rsMechRe.test(p)) continue;
+            p = p.replace(_rsParenRe, '').trim();
+            if (p.includes('；')) {
+                const sub = p.split('；').map(x => x.trim()).filter(Boolean);
+                p = sub.filter((x, idx) => idx === 0 || !_rsMechRe.test(x)).join('；');
+            }
+            if (p.includes('——')) {
+                const sub = p.split('——');
+                if (sub.length === 2 && _rsMechRe.test(sub[1])) p = sub[0].trim();
+            }
+            if (p.includes('，')) {
+                const segs = p.split('，');
+                while (segs.length > 1 && /(%|％|[+＋]\s*\d|×\s*\d|恢復\s*\d|使「.+」|使體力回復術|受到異常狀態|傷害加倍)/.test(segs[segs.length - 1])) segs.pop();
+                p = segs.join('，').trim();
+            }
+            p = p.replace(/[，、；：\-—]+$/, '').trim();
+            if (p) _kept.push(p);
+        }
+        if (!_kept.length && _parts.length) _kept.push(_parts[0].replace(_rsParenRe, '').trim());
+        return _kept.join('。') + (_kept.length ? '。' : '');
+    }
 
     const statPatterns = [];
     const addValue = (label, value, suffix) => {
@@ -1609,16 +1796,16 @@ function buildItemDescHTML(item) {
                 let _qCap = _qNames[_gm.maxQualityTier] || '大師';
                 let _classic = (typeof player !== 'undefined' && player && player.classicMode);
                 let _bonusTxt = _classic
-                    ? '經典模式不啟用階級增傷'
+                    ? '經典模式不啟用階級破防'
                     : (_gm.rank === 1
-                        ? '無額外階級戰鬥加成'
+                        ? '無額外階級破防'
                         : (_isMagW
-                            ? `魔法傷害 +${_gm.magicDmgPct}%、無視魔抗 +${_gm.ignMrPct}%`
-                            : `物理傷害 +${_gm.physDmgPct}%、無視硬皮 +${_gm.ignHardPct}%`));
+                            ? `無視魔抗 +${_gm.ignMrPct}%`
+                            : `無視硬皮 +${_gm.ignHardPct}%`));
                 let _gradeHead = `<div style="margin-bottom:4px;padding:4px 7px;border-radius:5px;border:1px solid ${_gm.borderColor}66;background:rgba(15,23,42,0.72);font-size:12px;line-height:1.45;">`
                     + `<span class="wpn-grade-pill" style="color:${_gm.color};border-color:${_gm.borderColor};">⚔️ ${_gm.badge}</span>`
                     + ` <span class="text-slate-300" style="font-size:11px;">${(typeof getWeaponGradeWorldTag === 'function') ? getWeaponGradeWorldTag(_gm) : _gm.worldTag}</span>`
-                    + `<div style="color:${_gm.rank > 1 && !_classic ? '#fde68a' : '#94a3b8'};margin-top:2px;">階級加成：${_bonusTxt}</div>`
+                    + `<div style="color:${_gm.rank > 1 && !_classic ? '#fde68a' : '#94a3b8'};margin-top:2px;">階級破防：${_bonusTxt}</div>`
                     + `<div class="text-slate-400" style="font-size:11px;">重鑄上限：${_gm.maxReforgeSlots} 槽 ｜ 品質上限：【${_qCap}】</div>`
                     + `</div>`;
                 desc = _gradeHead + (desc ? desc : '');
@@ -1722,8 +1909,8 @@ function buildItemDescHTML(item) {
         }
     }
 
-    // 👇 裝備特效標籤：顯示「名稱＋精簡機制說明」，讓玩家不必只靠特效名稱猜用途。涵蓋 武器/防具/飾品。
-    if (d.type === 'wpn' || d.type === 'arm' || d.type === 'acc' || d.relicStone) {
+    // 👇 裝備特效標籤：顯示「名稱＋精簡機制說明」，讓玩家不必只靠特效名稱猜用途。涵蓋 武器/防具/飾品（💎 遺物石專屬能力與王魂傳奇已統一整合於下方 rsBuildStoneDescHTML，不重複顯示舊裝備特效）。
+    if (d.type === 'wpn' || d.type === 'arm' || d.type === 'acc') {
         let _eff = [];
         if (d.unBonus) _eff.push('不死／狼人加成（額外造成1D20傷害）');   // 🧹 v3.5.87 #128：unDice / sp:'elf' 全 DB.items 零定義（恆假死運算元）→ 只留 unBonus
         if (d.eff === 'pierce')     _eff.push('穿透 ' + (d.pierceChance !== undefined ? d.pierceChance : 100) + '%（命中後追加攻擊另一名敵人）');
@@ -1914,8 +2101,9 @@ function buildItemDescHTML(item) {
     }
     // 👆
 
-    // 👇🌟 新增以下這段：統一處理所有裝備的基礎能力加成顯示 🌟👇
+    // 👇🌟 新增以下這段：統一處理所有裝備的基礎能力加成顯示（💎 遺物石已整合於下方 rsBuildStoneDescHTML，不重複顯示未縮放舊能力）🌟👇
     let statsArr = [];
+    if (!d.relicStone) {
     if(d.str) statsArr.push(`力量(STR)${formatBonus(d.str)}`);
     if(d.dex) statsArr.push(`敏捷(DEX)${formatBonus(d.dex)}`);
     if(d.con) statsArr.push(`體質(CON)${formatBonus(d.con)}`);
@@ -1967,6 +2155,7 @@ function buildItemDescHTML(item) {
     if(d.paralyzeResist) statsArr.push(d.paralyzeResist >= 100 ? '免疫麻痺' : `麻痺抵抗+${d.paralyzeResist}%`);
     if(d.slowResist) statsArr.push(d.slowResist >= 100 ? '免疫緩速' : `緩速抵抗+${d.slowResist}%`);
     if(d.poisonResist) statsArr.push(d.poisonResist >= 100 ? '免疫中毒' : `中毒抵抗+${d.poisonResist}%`);
+    }
     
     if (statsArr.length > 0) {
         // 如果前面沒有換行過，就幫它換行
@@ -2021,8 +2210,8 @@ function buildItemDescHTML(item) {
         desc += `<br><span style="color:${_qColors[_qt]};font-weight:bold;">⚒️ 品質：【${_qNames[_qt]}】（裝備自身數值已套用品質倍率）</span>`;
     }
 
-    // 👑 亞丁城遺物突破：武器顯示固定傷害%，防具/飾品顯示綁定的隨機詞綴（讀 window.RELIC_AFFIX_POOLS/RELIC_WEAPON_STAR_BONUS/RELIC_STAR_LABELS/COLORS，跟遺物突破 UI 共用不重複維護）
-    if (item.relicStar && item.relicStar > 0) {
+    // 👑 亞丁城遺物突破：武器顯示固定傷害%，防具/飾品顯示綁定的隨機詞綴（遺物石星級已整合於 rsBuildStoneDescHTML，不重複顯示）
+    if (!d.relicStone && item.relicStar && item.relicStar > 0) {
         let _rLabels = (typeof RELIC_STAR_LABELS !== 'undefined') ? RELIC_STAR_LABELS : ['未突破', '★☆☆', '★★☆', '★★★'];
         let _rColors = (typeof RELIC_STAR_COLORS !== 'undefined') ? RELIC_STAR_COLORS : ['#9ca3af', '#4ade80', '#60a5fa', '#fbbf24'];
         let _rt = Math.min(item.relicStar, _rLabels.length - 1);
@@ -2070,8 +2259,8 @@ function buildItemDescHTML(item) {
         desc += `<br><span class="text-slate-400 text-xs">${d.grantSkillsEquipOnly ? '必須裝備才可使用。' : '騎士／王族／戰士放在背包即可使用；其他職業需裝備。'}</span>`;
     }
 
-    // 🛡️ 適用職業：以職業 logo 顯示可裝備此裝備的職業（騎士/妖精/法師/黑暗妖精/幻術士；黑暗妖精走 darkEquipOk 真實規則）
-    if (d.type === 'wpn' || d.type === 'arm' || d.type === 'acc' || d.relicStone) {
+    // 🛡️ 適用職業：以職業 logo 顯示可裝備此裝備的職業（遺物石不限職業皆可鑲嵌，不顯示舊裝備職業限制）
+    if (d.type === 'wpn' || d.type === 'arm' || d.type === 'acc') {
         const _EQ_CLASSES = [['knight','騎士'], ['elf','妖精'], ['mage','法師'], ['dark','黑暗妖精'], ['illusion','幻術士'], ['dragon','龍騎士'], ['warrior','戰士'], ['royal','王族'], ['fencer','劍士']];
         let _logos = _EQ_CLASSES
             .filter(([c]) => isRelic(d) ? reqAllowsClass(d, c) : (c === 'dark') ? darkEquipOk(d, item.id) : (c === 'illusion') ? illusionEquipOk(d, item.id) : (c === 'dragon') ? dragonEquipOk(d, item.id) : (c === 'warrior') ? warriorEquipOk(d, item.id) : (c === 'royal') ? royalEquipOk(d, item.id) : (c === 'fencer') ? fencerEquipOk(d, item.id) : reqAllowsClass(d, c))   // 🏺 遺物：職業適用純以 req 白名單判定（同 checkCanEquip 短路）
@@ -2085,8 +2274,8 @@ function buildItemDescHTML(item) {
         desc += `<br><span class="text-amber-300">重量: ${ITEM_WEIGHTS[d.n]}</span>`;
     }
 
-    // 🔧 安定值 / 無法強化 / 神話強化專用 / 材料強化專用（武器/防具/飾品）
-    if (d.type === 'wpn' || d.type === 'arm' || d.type === 'acc' || d.relicStone) {
+    // 🔧 安定值 / 無法強化 / 神話強化專用 / 材料強化專用（武器/防具/飾品；遺物石改於歐林洗練，不顯示無法強化）
+    if (d.type === 'wpn' || d.type === 'arm' || d.type === 'acc') {
         if (d.noEnhance) desc += `<br><span class="text-rose-300 font-bold">無法強化</span>`;
         else if (typeof isMythicEnhanceOnly === 'function' && isMythicEnhanceOnly(d)) {
             let _mCap = (typeof enhanceCap === 'function') ? enhanceCap(d) : 15;
@@ -3836,6 +4025,7 @@ function switchTab(t, btn) {
     if (_invSb) _invSb.classList.toggle('hidden', !(t === 'weapons' || t === 'armors' || t === 'items'));
     if (t === 'automation' && window.FullBackup && typeof window.FullBackup.renderQuotaBanners === 'function') window.FullBackup.renderQuotaBanners();
     if(typeof setEquipmentPanelEmbedded === 'function') setEquipmentPanelEmbedded(t === 'equip');
+    if (t === 'equip' || t === 'weapons' || t === 'armors' || t === 'items' || t === 'skill') renderTabs();
     if(t === 'audit' && typeof renderAuditTab === 'function') renderAuditTab();
     if(t === 'pvp' && typeof renderPvpTab === 'function') renderPvpTab();
     if(t === 'clan' && typeof renderClanTab === 'function') renderClanTab();
@@ -3887,10 +4077,8 @@ function _allyAutoBuffChips(a) {
 }
 
 function renderSquadPanel() {
-    // 🩹 v3.8.1 補跑期間不重建隊伍面板：傭兵/寵物/召喚物/城堡護衛 的 HP 變動都經由此函式（22 處呼叫·多為每 tick/每擊），
-    //    而它會整區重建 team 分頁 DOM——補跑上千 tick 時是主要拖慢來源（比照 renderMobs/flushTickRender 已有的 catchupActive 閘）。
-    //    補跑結束後由下一個 tick 的各實體 render 或 js/23 的 500ms interval 自動刷新（補跑中面板不可見·無感）。
-    if (typeof catchupActive === 'function' && catchupActive()) return;
+    // 🩹 v3.8.1 / 🚀 v4.63.4 (P-6c)：補跑／快進／黑屏省電期間不重建也不輪詢隊伍面板
+    if ((typeof state !== 'undefined' && state && state.ff) || (typeof catchupActive === 'function' && catchupActive()) || (typeof isAfkDimmed === 'function' && isAfkDimmed())) return;
     let panel = document.getElementById('squad-panel');
     if (!panel) return;
     if (!_autoCollapseInit) { _autoCollapseInit = true; }   // 🔧 v2.6.76 收合偏好停用：自動化設定已改分頁內嵌(v2.6.74)、傭兵隊伍面板取消收合恆展開（舊 fb5_*_collapsed 偏好不再套用·防「收合過就永遠展不開」）
@@ -3903,11 +4091,12 @@ function renderSquadPanel() {
     let _guards = (typeof guardV2List === 'function' && player && player.cls) ? guardV2List() : [];   // 🏰 城堡護衛（可招募的協同角色）
     if (!allies.length && !_pets.length && !_summonVisible && !_guards.length) { panel.style.display = 'none'; _squadSigTeam = ''; _squadSigSkill = ''; return; }
     panel.style.display = '';
-    let _sigAllies = allies.map(a => a._slot + ':' + (a._allyName || '') + ':' + (a._downed ? 'D' : '') + ':' + (a.lv || 1)).join('|');
+    let _sigAllies = allies.map(a => a._slot + ':' + (a._allyName || '') + ':' + (a._downed ? 'D' : '') + ':' + (a._benched ? 'B' : '') + ':' + (a.lv || 1)).join('|');
+    // 🚀 v4.63.4 (P-6c)：team 簽章僅含名單／形態／等級／倒地結構，寵物／召喚物／護衛血條與倒數改就地更新
     let sigTeam = _sigAllies
-        + '||P:' + _pets.map(p => p.uid + ':' + p.lv + ':' + (p._downed ? 'D' : '') + ':' + Math.round(p.hp / Math.max(1, p.mhp) * 20) + ':' + Math.round(p.mp / Math.max(1, p.mmp) * 20) + ':' + Math.round((p.exp || 0) / Math.max(1, petExpReq(p.lv)) * 20) + ':' + (p.potPct || 0) + ':' + Math.ceil((p._reviveCd || 0) / 10)).join('|')
-        + '||S:' + ((typeof summonTeamSignature === 'function') ? summonTeamSignature() : '')   // team 分頁：名單/倒地/等級＋寵物/召喚血量(5%階)變動才重建
-        + '||G:' + ((typeof guardTeamSignature === 'function') ? guardTeamSignature() : '');   // 🏰 城堡護衛血量/倒地/復活倒數變動才重建
+        + '||P:' + _pets.map(p => p.uid + ':' + p.form + ':' + p.lv + ':' + (p._downed ? 'D' : '') + ':' + (p.potPct || 0)).join('|')
+        + '||S:' + ((typeof summonTeamSignature === 'function') ? summonTeamSignature() : '')
+        + '||G:' + ((typeof guardTeamSignature === 'function') ? guardTeamSignature() : '');
     // 🤝 v4.41 A10：加入傭兵已學技能與裝備授予技能（如古代法師的隨手小抄等遺物）簽章，裝備／學技後立刻重建下拉清單
     let _sigAllySkills = allies.map(a => {
         let ks = Array.isArray(a.skills) ? a.skills.slice().sort().join(',') : '';
@@ -3916,31 +4105,41 @@ function renderSquadPanel() {
     }).join('|');
     let sigSkill = _sigAllies + '||E:' + allies.map(a => a.elfEle || '').join(',') + '||K:' + _sigAllySkills;   // 🩹 v3.2.74 skill 分頁只看傭兵名單/等級/技能→戰鬥中寵物/召喚掉血不重建·開啟的技能下拉不被關
     // 🧝 v3.8.5 追加 elfEle：來源妖精換屬性後 refreshAllyOnce 重建快照時名字/等級都沒變 → 簽章不動 → 技能下拉與自動維持勾選會停在舊屬性的清單（該隱藏的沒隱藏）
-    let _squadRebuilt = false;
+    let _squadRebuilt = false, _squadTeamRebuilt = false;
     if (sigTeam !== _squadSigTeam) {
         _squadSigTeam = sigTeam;
+        _squadTeamRebuilt = true;
         document.getElementById('squad-tab-team').innerHTML = allies.map(a => {
             let s = a._slot;
+            let safeName = (typeof _allyEscHtml === 'function') ? _allyEscHtml(a._allyName) : String(a._allyName || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+            let accent = (typeof _ALLY_CLS_ACCENT !== 'undefined' && _ALLY_CLS_ACCENT[a.cls]) || '#64748b';
+            if (a._benched) {
+                return `<div class="bg-slate-900/70 border border-amber-800/70 rounded p-2 flex items-center justify-between gap-2" style="opacity:0.75;border-left:3px solid #f59e0b;">
+                    <div class="text-sm"><span class="font-bold text-slate-300">${safeName}</span> <span class="text-slate-500 text-xs">Lv.${a.lv || 1}</span> <span class="text-amber-300 text-xs font-bold">【待命中・魅力不足】</span></div>
+                </div>`;
+            }
             if (a._downed) {   // 🤝 Phase 3：倒地→灰顯卡片。返生術＝手動鈕（消耗MP·無冷卻立即）；復活卷軸＝v2.6.6 改自動（15秒冷卻結束身上有卷軸即自動使用），此處只顯示狀態文字（不可點）。每幀更新。
-                return `<div class="bg-slate-900/70 border border-red-900 rounded p-2 flex items-center justify-between gap-2" style="opacity:0.85;">
-                    <div class="text-sm"><span class="font-bold text-slate-400">${a._allyName}</span> <span class="text-slate-600 text-xs">Lv.${a.lv || 1}</span> <span class="text-red-400 font-bold">【倒地】</span></div>
+                return `<div class="bg-slate-900/70 border border-red-900 rounded p-2 flex items-center justify-between gap-2" style="opacity:0.9;border-left:3px solid #ef4444;background:rgba(69,10,10,0.55);">
+                    <div class="text-sm"><span class="font-bold text-slate-300">${safeName}</span> <span class="text-slate-500 text-xs">Lv.${a.lv || 1}</span> <span class="text-red-400 font-bold">【倒地】</span></div>
                     <div class="flex items-center gap-1 shrink-0">
-                        <button id="squad-rez-${s}" class="py-1 px-2 text-xs font-bold rounded border whitespace-nowrap" style="background:#1e3a8a;border-color:#3b82f6;color:#bfdbfe;" onclick="reviveMercenary('${s}','rez')">返生術</button>
+                        <button id="squad-rez-${s}" class="py-1 px-2 text-xs font-bold rounded border whitespace-nowrap" style="background:#1e3a8a;border-color:#3b82f6;color:#bfdbfe;min-height:28px;" onclick="reviveMercenary('${s}','rez')">返生術</button>
                         <span id="squad-revive-${s}" class="py-1 px-2 text-xs font-bold rounded border whitespace-nowrap" style="background:#3f1d1d;border-color:#7f1d1d;color:#fca5a5;cursor:default;" title="倒地 15 秒後，若身上有復活卷軸將自動使用。">卷軸</span>
                     </div>
                 </div>`;
             }
-            return `<div class="bg-slate-800/60 border border-slate-600 rounded p-2 flex flex-col gap-1 ally-compact-card">
-                <div class="ally-compact-head text-sm">
-                    <span class="font-bold text-amber-200 ally-compact-name">${a._allyName}</span>
-                    <span class="text-slate-400 text-xs whitespace-nowrap">Lv.${a.lv || 1}</span>
-                    <div class="bar-bg ally-exp-bar"><div id="squad-exp-${s}" class="bar-fill bg-yellow-500" style="width:0%"></div><div id="squad-exp-txt-${s}" class="bar-text text-white">0%</div></div>
+            return `<div id="squad-card-${s}" class="bg-slate-800/60 border border-slate-600 rounded p-2 flex flex-col gap-1 ally-compact-card" style="border-left:3px solid ${accent};transition:border-color 0.2s;">
+                <div class="ally-compact-head text-sm" style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                    <div style="display:flex;align-items:center;gap:5px;min-width:0;">
+                        <span class="font-bold text-amber-200 ally-compact-name">${safeName}</span>
+                        <span class="text-slate-400 text-xs whitespace-nowrap">Lv.${a.lv || 1}</span>
+                    </div>
+                    <div id="squad-status-${s}" class="text-xs" style="color:#fca5a5;line-height:1.2;min-height:14px;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>
                 </div>
-                <div id="squad-status-${s}" class="text-xs" style="color:#fca5a5;line-height:1.2;"></div>
-                <div class="compact-dual-vitals">
-                    <div class="bar-bg compact-team-bar" title="HP"><div id="squad-hp-${s}" class="bar-fill bg-red-600" style="width:100%"></div><div id="squad-hp-txt-${s}" class="bar-text text-white">0/0</div></div>
-                    <div class="bar-bg compact-team-bar" title="MP"><div id="squad-mp-${s}" class="bar-fill bg-blue-600" style="width:100%"></div><div id="squad-mp-txt-${s}" class="bar-text text-white">0/0</div></div>
+                <div class="compact-dual-vitals" style="display:flex;flex-direction:column;gap:3px;">
+                    <div class="bar-bg compact-team-bar" style="height:15px;" title="HP"><div id="squad-hp-${s}" class="bar-fill bg-red-600" style="width:100%"></div><div id="squad-hp-txt-${s}" class="bar-text text-white" style="font-size:11px;font-weight:700;">0/0</div></div>
+                    <div class="bar-bg compact-team-bar" style="height:11px;" title="MP"><div id="squad-mp-${s}" class="bar-fill bg-blue-600" style="width:100%"></div><div id="squad-mp-txt-${s}" class="bar-text text-white" style="font-size:10px;">0/0</div></div>
                 </div>
+                <div class="bar-bg ally-exp-bar" style="height:7px;margin-top:1px;" title="累積經驗"><div id="squad-exp-${s}" class="bar-fill bg-yellow-500" style="width:0%"></div><div id="squad-exp-txt-${s}" class="bar-text text-white" style="font-size:9px;line-height:7px;">0%</div></div>
             </div>`;
         }).join('')
             + ((typeof renderPetTeamHTML === 'function') ? renderPetTeamHTML() : '')
@@ -3951,16 +4150,40 @@ function renderSquadPanel() {
     }
     if (sigSkill !== _squadSigSkill) {
         _squadSigSkill = sigSkill;
-        document.getElementById('squad-tab-skill').innerHTML = allies.map(a => {
+        let _bulkBar = allies.length ? `<div style="background:rgba(15,23,42,0.75);border:1px solid #334155;border-radius:6px;padding:6px;margin-bottom:6px;display:flex;flex-direction:column;gap:5px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                <span style="font-size:11px;color:#cbd5e1;font-weight:700;">⚡ 全隊快捷門檻（僅調 4 項門檻・不改已選技能）</span>
+                ${(_squadPresetUndo && _squadPresetUndo.owner === _squadUndoOwnerKey()) ? `<button type="button" onclick="undoSquadSkillPreset()" style="font-size:11px;padding:2px 7px;border-radius:4px;background:#334155;border:1px solid #64748b;color:#f1f5f9;">↩ 復原</button>` : ''}
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;">
+                ${Object.keys(SQUAD_SKILL_PRESETS).map(k => {
+                    let pr = SQUAD_SKILL_PRESETS[k];
+                    return `<button type="button" onclick="applySquadSkillPresetAll('${k}')" style="min-height:30px;padding:3px 4px;border-radius:5px;background:#1e293b;border:1px solid #475569;color:#e2e8f0;font-size:11px;font-weight:700;" title="${pr.tip}">${pr.label}</button>`;
+                }).join('')}
+            </div>
+        </div>` : '';
+        document.getElementById('squad-tab-skill').innerHTML = _bulkBar + allies.map(a => {
             let s = a._slot;
             let hpPct = (a._healHpPct != null) ? a._healHpPct : 70;
             let potPct = (a._potHpPct != null) ? a._potHpPct : ((a._hpSafePct != null) ? a._hpSafePct : 0);
             let skillPct = (a._hpSkillPct != null) ? a._hpSkillPct : ((a._hpSafePct != null) ? a._hpSafePct : 0);
             let mpPct = (a._castMpPct != null) ? a._castMpPct : 0;   // 🆕 v2.6.27 施法MP門檻
-            return `<div class="bg-slate-800/60 border border-slate-600 rounded p-2 flex flex-col gap-1">
-                <div class="text-sm font-bold text-amber-200">${a._allyName} <span class="text-slate-500 text-xs">Lv.${a.lv || 1}</span></div>
+            let safeName = (typeof _allyEscHtml === 'function') ? _allyEscHtml(a._allyName) : String(a._allyName || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+            let curPreset = _detectAllySkillPreset(mpPct, hpPct, potPct, skillPct);
+            let accent = (typeof _ALLY_CLS_ACCENT !== 'undefined' && _ALLY_CLS_ACCENT[a.cls]) || '#64748b';
+            return `<div class="bg-slate-800/60 border border-slate-600 rounded p-2 flex flex-col gap-1" style="border-left:3px solid ${accent};">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+                    <div class="text-sm font-bold text-amber-200">${safeName} <span class="text-slate-500 text-xs">Lv.${a.lv || 1}</span></div>
+                    <div style="display:flex;align-items:center;gap:3px;flex-wrap:wrap;">
+                        ${Object.keys(SQUAD_SKILL_PRESETS).map(k => {
+                            let pr = SQUAD_SKILL_PRESETS[k], on = (curPreset === k);
+                            return `<button type="button" onclick="applySquadSkillPresetOne('${s}','${k}')" style="font-size:10px;padding:2px 6px;border-radius:4px;background:${on ? '#b45309' : '#0f172a'};border:1px solid ${on ? '#fbbf24' : '#334155'};color:${on ? '#fff' : '#94a3b8'};font-weight:${on ? '700' : '400'};" title="${pr.tip}">${pr.short}</button>`;
+                        }).join('')}
+                        ${!curPreset ? '<span style="font-size:10px;color:#64748b;padding:0 2px;">自訂</span>' : ''}
+                    </div>
+                </div>
                 <div class="flex items-center gap-1 text-xs"><span class="text-cyan-400 font-bold shrink-0" style="width:3rem;">攻擊技能</span><select class="flex-1 min-w-0 bg-slate-900 border border-slate-600 text-cyan-300 px-1 py-1 rounded text-xs outline-none" onchange="setAllyAtkSkill('${s}', this.value)">${_allySkillOptions(a, 'atk', a._atkSkill || '')}</select><span class="shrink-0 flex items-center text-blue-300 whitespace-nowrap" title="MP％ 高於此值才施放攻擊技（0 = 不限）。">MP&gt;<input type="number" min="0" max="100" value="${mpPct}" class="w-10 bg-slate-900 border border-blue-700 text-center text-white rounded" onchange="setAllyCastMp('${s}', this.value)">%</span></div>
-                <div class="flex items-center gap-1 text-xs"><span class="text-green-400 font-bold shrink-0" style="width:3rem;">治癒魔法</span><select class="flex-1 min-w-0 bg-slate-900 border border-slate-600 text-green-300 px-1 py-1 rounded text-xs outline-none" onchange="setAllyHealSkill('${s}', this.value)">${_allySkillOptions(a, 'heal', a._healSkill || '')}</select><span class="shrink-0 flex items-center text-green-300 whitespace-nowrap" title="HP％ 低於此值才施放治癒。">HP&lt;<input type="number" min="0" max="100" value="${hpPct}" class="w-10 bg-slate-900 border border-green-700 text-center text-white rounded" onchange="setAllyHealHp('${s}', this.value)">%</span></div>
+                <div class="flex items-center gap-1 text-xs"><span class="text-green-400 font-bold shrink-0" style="width:3rem;">治癒魔法</span><select class="flex-1 min-w-0 bg-slate-900 border border-slate-600 text-green-300 px-1 py-1 rounded text-xs outline-none" onchange="setAllyHealSkill('${s}', this.value)">${_allySkillOptions(a, 'heal', a._healSkill || '')}</select><span class="shrink-0 flex items-center text-green-300 whitespace-nowrap" style="${a._healSkill ? '' : 'opacity:0.55;'}" title="${a._healSkill ? 'HP％ 低於此值才施放治癒。' : '尚未選擇治癒魔法，此門檻暫無作用。'}">HP&lt;<input type="number" min="0" max="100" value="${hpPct}" class="w-10 bg-slate-900 border border-green-700 text-center text-white rounded" onchange="setAllyHealHp('${s}', this.value)">%</span></div>
                 <div class="flex items-center gap-1 text-xs"><span class="text-purple-400 font-bold shrink-0" style="width:3rem;">轉換技能</span><select class="flex-1 min-w-0 bg-slate-900 border border-slate-600 text-purple-300 px-1 py-1 rounded text-xs outline-none" onchange="setAllyConvertSkill('${s}', this.value)">${_allySkillOptions(a, 'convert', a._convertSkill || '')}</select></div>
                 <div class="flex items-stretch gap-1 text-xs">
                     <span class="flex-1 flex items-center justify-center gap-0.5 text-amber-400 bg-slate-900/40 border border-amber-800 rounded py-0.5" title="低於此％時，喝隊長設定的藥水回血。0 = 關閉。">HP&lt;<input type="number" min="0" max="100" value="${potPct}" class="w-10 bg-slate-900 border border-amber-700 text-center text-white rounded" onchange="setAllyPotHp('${s}', this.value)">%喝水</span>
@@ -3975,6 +4198,7 @@ function renderSquadPanel() {
     // 每幀更新血/魔/經驗條（不重建 DOM）
     allies.forEach(a => {
         let s = a._slot, el;
+        if (a._benched) return;
         if (a._downed) {   // 🤝 倒地卡：更新兩種復活鈕（返生術=學會+MP夠即可立即；卷軸=死亡15秒後+持有）
             let rb = document.getElementById('squad-rez-' + s);
             if (rb) {
@@ -3996,8 +4220,14 @@ function renderSquadPanel() {
         }
         if ((el = document.getElementById('squad-hp-' + s))) {
             let mhp = Math.max(1, Math.floor(a.mhp || 1)), cur = Math.max(0, Math.floor(a.curHp || 0));
-            el.style.width = Math.max(0, (cur / mhp) * 100) + '%';
+            let hpRatio = Math.max(0, (cur / mhp) * 100);
+            el.style.width = hpRatio + '%';
             let t = document.getElementById('squad-hp-txt-' + s); if (t) t.innerText = cur + '/' + mhp;
+            let card = document.getElementById('squad-card-' + s);
+            if (card) {
+                let c = (hpRatio > 0 && hpRatio < 35) ? '#ef4444' : '#475569';
+                card.style.borderTopColor = card.style.borderRightColor = card.style.borderBottomColor = c;
+            }
         }
         if ((el = document.getElementById('squad-mp-' + s))) {
             let mmp = Math.max(1, Math.floor(a.mmp || 1)), cur = Math.max(0, Math.floor(a.mp || 0));
@@ -4016,6 +4246,11 @@ function renderSquadPanel() {
             el.textContent = _out.length ? ('⚠ ' + _out.join('·')) : '';
         }
     });
+    if (!_squadTeamRebuilt) {
+        if (typeof updatePetTeamBarsInPlace === 'function') updatePetTeamBarsInPlace(_pets);
+        if (typeof updateSummonTeamBarsInPlace === 'function') updateSummonTeamBarsInPlace();
+        if (typeof updateGuardTeamBarsInPlace === 'function') updateGuardTeamBarsInPlace(_guards);
+    }
 }
 
 function switchSquadTab(t) {
@@ -4032,14 +4267,83 @@ function switchSquadTab(t) {
     });
 }
 
+// ⚡ 隊伍技能分頁一鍵快捷預設（僅寫既有 4 項門檻欄位，零新存檔欄位）
+const SQUAD_SKILL_PRESETS = {
+    eco:     { label: '省水', short: '省水', mp: 70, heal: 70, pot: 35, hpSkill: 60, tip: 'MP>70%攻擊・HP<70%治癒・HP<35%喝水・HP<60%停耗血技' },
+    balance: { label: '平衡', short: '平衡', mp: 40, heal: 60, pot: 60, hpSkill: 40, tip: 'MP>40%攻擊・HP<60%治癒・HP<60%喝水・HP<40%停耗血技' },
+    boss:    { label: '王戰', short: '王戰', mp: 10, heal: 70, pot: 70, hpSkill: 30, tip: 'MP>10%攻擊・HP<70%治癒・HP<70%喝水・HP<30%停耗血技' },
+    safe:    { label: '保命', short: '保命', mp: 60, heal: 80, pot: 80, hpSkill: 70, tip: 'MP>60%攻擊・HP<80%治癒・HP<80%喝水・HP<70%停耗血技' }
+};
+let _squadPresetUndo = null;
+function _squadUndoOwnerKey() {
+    let slot = (typeof currentSlot !== 'undefined' && currentSlot != null) ? String(currentSlot) : '0';
+    let id = (typeof _mercRoleIdentity === 'function' && player && player.cls) ? _mercRoleIdentity(player) : String((player && (player.enSeed || player.name)) || '');
+    return slot + '|' + id;
+}
+function _detectAllySkillPreset(mp, heal, pot, hpSkill) {
+    for (let k in SQUAD_SKILL_PRESETS) {
+        let p = SQUAD_SKILL_PRESETS[k];
+        if (mp === p.mp && heal === p.heal && pot === p.pot && hpSkill === p.hpSkill) return k;
+    }
+    return '';
+}
+function applySquadSkillPresetOne(slot, key) {
+    let a = _findAlly(slot), pr = SQUAD_SKILL_PRESETS[key];
+    if (!a || !pr) return;
+    _squadPresetUndo = null;
+    a._castMpPct = pr.mp; a._healHpPct = pr.heal; a._potHpPct = pr.pot; a._hpSkillPct = pr.hpSkill;
+    if (typeof snapshotMercPrefs === 'function') snapshotMercPrefs(a);
+    try { saveGame(); } catch (e) {}
+    _squadSigSkill = '';
+    try { renderSquadPanel(); } catch (e) {}
+}
+function applySquadSkillPresetAll(key) {
+    let pr = SQUAD_SKILL_PRESETS[key];
+    let allies = (player && Array.isArray(player.allies)) ? player.allies.filter(Boolean) : [];
+    if (!pr || !allies.length) return;
+    _squadPresetUndo = {
+        owner: _squadUndoOwnerKey(),
+        items: allies.map(a => ({
+            slot: String(a._slot), enSeed: a.enSeed || '',
+            _castMpPct: a._castMpPct, _healHpPct: a._healHpPct, _potHpPct: a._potHpPct, _hpSkillPct: a._hpSkillPct
+        }))
+    };
+    allies.forEach(a => {
+        a._castMpPct = pr.mp; a._healHpPct = pr.heal; a._potHpPct = pr.pot; a._hpSkillPct = pr.hpSkill;
+        if (typeof snapshotMercPrefs === 'function') snapshotMercPrefs(a);
+    });
+    try { saveGame(); } catch (e) {}
+    _squadSigSkill = '';
+    try { renderSquadPanel(); } catch (e) {}
+}
+function undoSquadSkillPreset() {
+    if (!_squadPresetUndo || _squadPresetUndo.owner !== _squadUndoOwnerKey() || !Array.isArray(_squadPresetUndo.items)) {
+        _squadPresetUndo = null;
+        _squadSigSkill = '';
+        try { renderSquadPanel(); } catch (e) {}
+        return;
+    }
+    _squadPresetUndo.items.forEach(u => {
+        let a = _findAlly(u.slot);
+        if (!a) return;
+        if (u.enSeed && a.enSeed && u.enSeed !== a.enSeed) return;
+        a._castMpPct = u._castMpPct; a._healHpPct = u._healHpPct; a._potHpPct = u._potHpPct; a._hpSkillPct = u._hpSkillPct;
+        if (typeof snapshotMercPrefs === 'function') snapshotMercPrefs(a);
+    });
+    _squadPresetUndo = null;
+    try { saveGame(); } catch (e) {}
+    _squadSigSkill = '';
+    try { renderSquadPanel(); } catch (e) {}
+}
+
 function _findAlly(slot) { return (player.allies || []).find(a => a && String(a._slot) === String(slot)); }
-function setAllyAtkSkill(slot, val) { let a = _findAlly(slot); if (a) { a._atkSkill = val || ''; saveGame(); } }   // _atkSkill 即時生效（傭兵攻擊路徑直接讀 ally._atkSkill）
-function setAllyHealSkill(slot, val) { let a = _findAlly(slot); if (a) { a._healSkill = val || ''; saveGame(); } }   // _healSkill 儲存待 Phase 3 傭兵自動補血讀取
-function setAllyConvertSkill(slot, val) { let a = _findAlly(slot); if (a) { a._convertSkill = val || ''; saveGame(); } }   // 🔄 v2.6.4 轉換技能（type:'convert'／立方和諧）：即時生效（allyCubeTick/轉換施放路徑直接讀 ally._convertSkill）
-function setAllyHealHp(slot, val) { let a = _findAlly(slot); if (a) { a._healHpPct = Math.max(0, Math.min(100, parseInt(val) || 0)); saveGame(); } }
-function setAllyPotHp(slot, val) { let a = _findAlly(slot); if (a) { a._potHpPct = Math.max(0, Math.min(100, parseInt(val) || 0)); saveGame(); } }   // 🍶 v2.6.4 喝藥水門檻（獨立·低於此%→喝隊長藥水；0=關閉）
-function setAllyHpSkill(slot, val) { let a = _findAlly(slot); if (a) { a._hpSkillPct = Math.max(0, Math.min(100, parseInt(val) || 0)); saveGame(); } }   // 🛡️ v2.6.4 停耗HP技門檻（獨立·低於此%→暫停龍騎HP技/轉換技/立方和諧；0=關閉）
-function setAllyCastMp(slot, val) { let a = _findAlly(slot); if (a) { a._castMpPct = Math.max(0, Math.min(100, parseInt(val) || 0)); saveGame(); } }   // 🆕 v2.6.27 施法MP門檻（MP% 高於此才施放攻擊技·0=不限·allyActWithSkillGate 讀 allyCastMpPct）
+function setAllyAtkSkill(slot, val) { let a = _findAlly(slot); if (a) { a._atkSkill = val || ''; if (typeof snapshotMercPrefs === 'function') snapshotMercPrefs(a); saveGame(); } }   // _atkSkill 即時生效（傭兵攻擊路徑直接讀 ally._atkSkill）
+function setAllyHealSkill(slot, val) { let a = _findAlly(slot); if (a) { a._healSkill = val || ''; if (typeof snapshotMercPrefs === 'function') snapshotMercPrefs(a); saveGame(); _squadSigSkill = ''; try { renderSquadPanel(); } catch (e) {} } }   // _healSkill 儲存待 Phase 3 傭兵自動補血讀取
+function setAllyConvertSkill(slot, val) { let a = _findAlly(slot); if (a) { a._convertSkill = val || ''; if (typeof snapshotMercPrefs === 'function') snapshotMercPrefs(a); saveGame(); } }   // 🔄 v2.6.4 轉換技能（type:'convert'／立方和諧）：即時生效（allyCubeTick/轉換施放路徑直接讀 ally._convertSkill）
+function setAllyHealHp(slot, val) { let a = _findAlly(slot); if (a) { _squadPresetUndo = null; a._healHpPct = Math.max(0, Math.min(100, parseInt(val) || 0)); if (typeof snapshotMercPrefs === 'function') snapshotMercPrefs(a); saveGame(); _squadSigSkill = ''; try { renderSquadPanel(); } catch (e) {} } }
+function setAllyPotHp(slot, val) { let a = _findAlly(slot); if (a) { _squadPresetUndo = null; a._potHpPct = Math.max(0, Math.min(100, parseInt(val) || 0)); if (typeof snapshotMercPrefs === 'function') snapshotMercPrefs(a); saveGame(); _squadSigSkill = ''; try { renderSquadPanel(); } catch (e) {} } }   // 🍶 v2.6.4 喝藥水門檻（獨立·低於此%→喝隊長藥水；0=關閉）
+function setAllyHpSkill(slot, val) { let a = _findAlly(slot); if (a) { _squadPresetUndo = null; a._hpSkillPct = Math.max(0, Math.min(100, parseInt(val) || 0)); if (typeof snapshotMercPrefs === 'function') snapshotMercPrefs(a); saveGame(); _squadSigSkill = ''; try { renderSquadPanel(); } catch (e) {} } }   // 🛡️ v2.6.4 停耗HP技門檻（獨立·低於此%→暫停龍騎HP技/轉換技/立方和諧；0=關閉）
+function setAllyCastMp(slot, val) { let a = _findAlly(slot); if (a) { _squadPresetUndo = null; a._castMpPct = Math.max(0, Math.min(100, parseInt(val) || 0)); if (typeof snapshotMercPrefs === 'function') snapshotMercPrefs(a); saveGame(); _squadSigSkill = ''; try { renderSquadPanel(); } catch (e) {} } }   // 🆕 v2.6.27 施法MP門檻（MP% 高於此才施放攻擊技·0=不限·allyActWithSkillGate 讀 allyCastMpPct）
 // 🆕 v3.0.97 逐兵「自動維持」開關（覆寫 _mercAutoOn·存 ally._autoBuff·隨存檔）。關閉 self-buff→立即結束該 buff 並重算（比照玩家取消打勾立即結束）；召喚/HoT/淨化/立方 屬即時或全隊·僅停止再施放不強制解除。
 function setAllyAutoBuff(slot, sid, on) {
     let a = _findAlly(slot); if (!a || !sid) return;

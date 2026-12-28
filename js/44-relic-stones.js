@@ -414,7 +414,7 @@ const RELIC_RUNEWORDS = [
   { id: 'rw_thunder_chain', name: '雷鳴連閃', icon: '⚡', hostTypes: ['wpn'], reqTags: ['combo', 'wind'], color: '#4ade80',
     desc: '每累積 3 次命中／連擊／連射，自動釋放連鎖閃電彈射至多 3 名敵人造成風屬性魔傷。' },
   { id: 'rw_blood_pierce', name: '血刃穿心', icon: '🩸', hostTypes: ['wpn'], reqTags: ['pierce', 'blood'], color: '#f43f5e',
-    desc: '破硬皮總和溢出（>100% 部分）轉額外無視防禦真傷（上限 +35%），且吸血效果 ×1.5。' },
+    desc: '攻擊硬皮敵人時，依實際突破硬皮量（×0.12%）與目標碎甲層數（每層 +2%×硬皮比例）轉為額外增傷（上限 +20%），且吸血效果 ×1.5。' },
   { id: 'rw_frost_storm', name: '極寒碎雷', icon: '❄️', hostTypes: ['wpn'], reqTags: ['ice', 'wind'], color: '#38bdf8',
     desc: '命中 18% 附加 4 秒寒霜緩速，且對緩速／冰凍／潮濕敵人全傷害 +25%。' },
   { id: 'rw_tri_element', name: '三元天災', icon: '☄️', hostTypes: ['wpn'], reqTags: ['magic', 'ice', 'wind'], color: '#c084fc',
@@ -428,11 +428,11 @@ const RELIC_RUNEWORDS = [
   { id: 'rw_arcane_ward', name: '秘法聖盾', icon: '🔷', hostTypes: ['arm'], reqTags: ['guard', 'magic'], color: '#a78bfa',
     desc: 'MR +20、承受魔法傷害 -12%，受魔法攻擊時立即回復 3% 最大 MP。' },
   { id: 'rw_soul_dominion', name: '靈魂統御', icon: '👑', hostTypes: ['acc'], reqTags: ['summon', 'magic'], color: '#f472b6',
-    desc: '主角 25% 爆擊率／爆傷與破硬皮共享給所有寵物與召喚物，且全體寵物／召喚傷害 +20%。' },
+    desc: '主角 25% 爆擊率／爆傷共享給寵物與召喚物，寵物／召喚物硬皮穿透額外 +10，且全體傷害 +20%。' },
   { id: 'rw_plague_spread', name: '瘟疫擴散', icon: '☣️', hostTypes: ['wpn', 'arm', 'acc'], reqTags: ['poison', 'poison'], color: '#a3e635',
     desc: '敵人死亡時將其身上剩餘流血／中毒／灼燒 100% 傳染給另 1 名敵人，且所有 DoT 可觸發爆擊。' },
   { id: 'rw_swift_hunt', name: '迅捷狩獵', icon: '🏹', hostTypes: ['wpn', 'arm', 'acc'], reqTags: ['combo', 'pierce'], color: '#facc15',
-    desc: '攻速 +12%，每累積 5 次普攻命中使下一擊額外無視 50% 硬皮並必定爆擊。' }
+    desc: '攻速 +12%，每累積 5 次普攻命中使下一擊主動破甲 +20、必定爆擊並施加 2 層碎甲（無視冷卻）。' }
 ];
 
 // 📦 銘文改造（RELIC_STONE_MODS）、精魄融合（rsFuseStones）、混沌腐化（RELIC_CORRUPTIONS / rsCorruptStone）
@@ -615,19 +615,137 @@ function rsPreviewNearRunewords(hostItem, candidateStone, replaceIdx = -1) {
 }
 
 // 收集全身已裝備之唯一項目（遺物石ID／已啟動符文之語）
+const _RS_EQ_SLOT_LABELS = {
+  wpn: '主手武器', offwpn: '副手武器', helm: '頭盔', armor: '盔甲', shin: '脛甲',
+  shield: '副手／盾牌', cloak: '斗篷', tshirt: '內衣', gloves: '手套', boots: '鞋子',
+  ring1: '戒指 1', ring2: '戒指 2', ring3: '戒指 3', ring4: '戒指 4',
+  amulet: '項鍊', ear1: '耳環 1', ear2: '耳環 2', belt: '腰帶', eye: '魔眼', totem: '圖騰', doll: '魔法娃娃'
+};
+
+// 掃描已裝備遺物石之同名衝突表（與 rsApplyAllSocketedStones 排序邏輯完全一致：高 % 生效、低 % 標記為「同名衝突・未生效」）
+function rsGetEquippedConflictMap(actor = null) {
+  let ent = actor || (typeof player !== 'undefined' ? player : null);
+  let activeByStoneId = new Map();
+  let inactiveSlots = new Map();
+  if (!ent || !ent.eq) return { activeByStoneId, inactiveSlots };
+
+  let flat = [];
+  for (let k in ent.eq) {
+    let h = ent.eq[k];
+    if (!h || !Array.isArray(h.relicStones) || !h.relicStones.length) continue;
+    let mult = (k === 'offwpn') ? 0.5 : 1.0;
+    let hostName = (typeof DB !== 'undefined' && DB.items && DB.items[h.id]) ? DB.items[h.id].n : h.id;
+    let slotLabel = _RS_EQ_SLOT_LABELS[k] || k;
+    h.relicStones.forEach((st, idx) => {
+      if (!st || !RELIC_STONE_META[st.id]) return;
+      flat.push({
+        slot: k, slotLabel, host: h, hostUid: h.uid || k, hostName,
+        stone: st, slotIdx: idx, mult,
+        effPct: rsEffectivePowerPct(st),
+        score: rsEffectivePowerPct(st) * mult
+      });
+    });
+  }
+  flat.sort((a, b) => b.score - a.score);
+
+  for (const row of flat) {
+    let sid = row.stone.id;
+    if (!activeByStoneId.has(sid)) {
+      activeByStoneId.set(sid, {
+        slot: row.slot, slotLabel: row.slotLabel,
+        hostUid: row.hostUid, hostName: row.hostName,
+        stoneUid: row.stone.uid, effPct: row.effPct
+      });
+    } else {
+      let win = activeByStoneId.get(sid);
+      let meta = RELIC_STONE_META[sid];
+      inactiveSlots.set(`${row.hostUid}:${row.slotIdx}`, {
+        stoneId: sid,
+        stoneName: meta ? meta.stoneName : sid,
+        effPct: row.effPct,
+        conflictSlotLabel: win.slotLabel,
+        conflictHostName: win.hostName,
+        conflictEffPct: win.effPct
+      });
+    }
+  }
+  return { activeByStoneId, inactiveSlots };
+}
+
+// 換裝穿戴前檢查：若目標裝備上的遺物石與身上其他部位同名衝突，回傳阻擋清單（選項 A：嚴格阻止重複穿戴）
+// excludeSlots 可為單一部位字串、陣列或 Set（包含本次換裝會自動卸下的互斥部位，如雙手武↔盾牌、副手武↔盾牌）
+function rsCheckEquipDuplicateStones(candidateItem, excludeSlots, actor = null) {
+  let ent = actor || (typeof player !== 'undefined' ? player : null);
+  if (!ent || !ent.eq || !candidateItem || !Array.isArray(candidateItem.relicStones) || !candidateItem.relicStones.length) {
+    return { ok: true, conflicts: [] };
+  }
+  let excludeSet = new Set(
+    excludeSlots instanceof Set ? excludeSlots
+    : Array.isArray(excludeSlots) ? excludeSlots
+    : (excludeSlots ? [excludeSlots] : [])
+  );
+  let otherByStoneId = new Map();
+  for (let k in ent.eq) {
+    if (excludeSet.has(k)) continue;
+    let h = ent.eq[k];
+    if (!h || !Array.isArray(h.relicStones)) continue;
+    if (candidateItem.uid && h.uid === candidateItem.uid) continue;
+    let hostName = (typeof DB !== 'undefined' && DB.items && DB.items[h.id]) ? DB.items[h.id].n : h.id;
+    let slotLabel = _RS_EQ_SLOT_LABELS[k] || k;
+    for (const st of h.relicStones) {
+      if (!st || !RELIC_STONE_META[st.id]) continue;
+      let eff = rsEffectivePowerPct(st);
+      let prev = otherByStoneId.get(st.id);
+      if (!prev || eff > prev.effPct) {
+        otherByStoneId.set(st.id, { slot: k, slotLabel, hostName, effPct: eff });
+      }
+    }
+  }
+  let conflicts = [];
+  let seenInCand = new Set();
+  for (const st of candidateItem.relicStones) {
+    if (!st || !RELIC_STONE_META[st.id]) continue;
+    let meta = RELIC_STONE_META[st.id];
+    let eff = rsEffectivePowerPct(st);
+    if (seenInCand.has(st.id)) {
+      conflicts.push({
+        stoneId: st.id, stoneName: meta.stoneName, effPct: eff,
+        otherSlotLabel: '同一裝備', otherHostName: (DB.items[candidateItem.id] && DB.items[candidateItem.id].n) || candidateItem.id,
+        otherEffPct: eff
+      });
+      continue;
+    }
+    seenInCand.add(st.id);
+    if (otherByStoneId.has(st.id)) {
+      let o = otherByStoneId.get(st.id);
+      conflicts.push({
+        stoneId: st.id, stoneName: meta.stoneName, effPct: eff,
+        otherSlotLabel: o.slotLabel, otherHostName: o.hostName, otherEffPct: o.effPct
+      });
+    }
+  }
+  return { ok: conflicts.length === 0, conflicts };
+}
+
 // 傳入 excludeHost 與 excludeIdx 時，會略過正要被替換的那單一孔位
 function _rsCollectEquippedUniques(excludeHost = null, excludeIdx = -1, actor = null) {
   let ent = actor || (typeof player !== 'undefined' ? player : null);
   let res = {
     stoneIds: new Set(),
+    stoneOwners: new Map(),
     otherRunewordIds: new Set()
   };
-  const scanHost = (h, isTargetHost) => {
+  const scanHost = (h, isTargetHost, slotKey) => {
     if (!h || !Array.isArray(h.relicStones)) return;
+    let hName = (typeof DB !== 'undefined' && DB.items && DB.items[h.id]) ? DB.items[h.id].n : (h.id || '');
+    let sLbl = slotKey ? (_RS_EQ_SLOT_LABELS[slotKey] || slotKey) : '此裝備';
     h.relicStones.forEach((st, idx) => {
       if (!st || !RELIC_STONE_META[st.id]) return;
       if (isTargetHost && idx === excludeIdx) return;
       res.stoneIds.add(st.id);
+      if (!res.stoneOwners.has(st.id)) {
+        res.stoneOwners.set(st.id, { isSameHost: isTargetHost, slotLabel: sLbl, hostName: hName, effPct: rsEffectivePowerPct(st) });
+      }
     });
     if (!isTargetHost) {
       let rws = rsEvalHostRunewords(h);
@@ -641,11 +759,11 @@ function _rsCollectEquippedUniques(excludeHost = null, excludeIdx = -1, actor = 
       if (!h) continue;
       let isTarget = !!(excludeHost && (h === excludeHost || (h.uid && excludeHost.uid && h.uid === excludeHost.uid)));
       if (isTarget) seenExcludeHost = true;
-      scanHost(h, isTarget);
+      scanHost(h, isTarget, k);
     }
   }
   if (excludeHost && !seenExcludeHost) {
-    scanHost(excludeHost, true);
+    scanHost(excludeHost, true, null);
   }
   return res;
 }
@@ -770,6 +888,11 @@ function isRelicStoneItem(it) {
 
 // 💎 v4.57 各階遺物石效能保底（上限維持 50% 不變，不影響 36-relic-breakthrough.js 的 >= 50 覺醒門檻）
 const RELIC_TIER_MIN_POWER_PCT = { 1: 10, 2: 18, 3: 26, 4: 35 };
+// 🛡️ v4.62.0 硬皮 2.0 各階遺物石破硬皮點數表（T1:4~10 / T2:6~14 / T3:8~20 / T4:12~26，T4 Lv50 專屬昇華另 +6 限一次）
+const RELIC_HARDSKIN_PEN_RANGE = { 1: [4, 10], 2: [6, 14], 3: [8, 20], 4: [12, 26] };
+const RELIC_HARDSKIN_TIER_MULT = { 1: 0.30, 2: 0.50, 3: 0.80, 4: 1.00 };
+// 🔮 v4.62.0 各階遺物石破魔抗分階倍率（對齊主動法術 56% 上限）
+const RELIC_SPELL_MR_TIER_MULT = { 1: 0.20, 2: 0.30, 3: 0.45, 4: 0.60 };
 
 function rsMinPowerPctForTier(tier) {
   let t = Math.max(1, Math.min(4, Math.floor(Number(tier) || 1)));
@@ -921,6 +1044,9 @@ function rsCanSocketStone(hostItem, stoneInst, replaceIdx = -1) {
   }
 
   let cur = Array.isArray(hostItem.relicStones) ? hostItem.relicStones : [];
+  if (replaceIdx >= 0 && cur[replaceIdx] && cur[replaceIdx].lock) {
+    return { ok: false, lockedOld: true, reason: `孔位 ${replaceIdx + 1} 舊石處於「上鎖保護」狀態，禁止覆蓋（請先解鎖或使用安全拆石）` };
+  }
   if (replaceIdx < 0 && cur.length >= maxSlots) {
     return { ok: false, reason: `此裝備卡槽已滿（${cur.length}/${maxSlots}），請選擇要覆蓋的孔位或先安全拆石` };
   }
@@ -928,7 +1054,14 @@ function rsCanSocketStone(hostItem, stoneInst, replaceIdx = -1) {
   // 全身唯一防重複檢查（石頭 ID／符文之語組合）
   let uniq = _rsCollectEquippedUniques(hostItem, replaceIdx);
   if (uniq.stoneIds.has(stoneInst.id)) {
-    return { ok: false, reason: `全身已鑲嵌相同遺物石【${meta.stoneName}】，每種遺物石全身限裝備 1 顆！` };
+    let owner = uniq.stoneOwners && uniq.stoneOwners.get(stoneInst.id);
+    let whereTxt = owner ? (owner.isSameHost ? '此裝備' : `${owner.slotLabel}・${owner.hostName}`) : '身上其他裝備';
+    return {
+      ok: false,
+      duplicate: true,
+      conflictWhere: whereTxt,
+      reason: `全身已鑲嵌相同遺物石【${meta.stoneName}】（位於【${whereTxt}】），每種遺物石全身限裝備 1 顆！`
+    };
   }
   // 符文之語組合全身唯一檢查
   let nextStones = cur.slice();
@@ -1162,10 +1295,20 @@ function rsComputeScaledStone(stoneInst, extraScaleMult = 1) {
 
   // D. 布林／質變型／王魂傳奇／被動特技（依效能 % 轉化或門檻解鎖）
   const specials = {};
-  if (op.ignHardSkin)   specials.hardSkinPenPct   = Math.round(p * 100); // 10%~50% (突破最高70%)
-  if (op.spellIgnoreMr) specials.spellIgnoreMrPct = Math.round(p * 100);
+  if (op.ignHardSkin) {
+    let _tIdx = Math.max(1, Math.min(4, Number(meta.tier) || 1));
+    let _rng = RELIC_HARDSKIN_PEN_RANGE[_tIdx] || [4, 10];
+    let _minP = (RELIC_TIER_MIN_POWER_PCT[_tIdx] || 10) / 100;
+    let _frac = Math.max(0, Math.min(1, (p - _minP) / Math.max(0.05, 0.70 - _minP)));
+    specials.hardSkinPenPct = Math.max(_rng[0], Math.round(_rng[0] + (_rng[1] - _rng[0]) * _frac)); // 點數制：T1 4~10 / T2 6~14 / T3 8~20 / T4 12~26
+  }
+  if (op.spellIgnoreMr) {
+    let _mrTierMult = RELIC_SPELL_MR_TIER_MULT[Number(meta.tier) || 1] || 0.30;
+    specials.spellIgnoreMrPct = Math.max(1, Math.round(p * 100 * _mrTierMult)); // T2 血祭短刀: 5% / 15% / 5★ 21%
+  }
   if (typeof op.spellIgnoreMrPct === 'number' && op.spellIgnoreMrPct > 0) {
-    specials.spellIgnoreMrPct = Math.max(specials.spellIgnoreMrPct || 0, _sInt(op.spellIgnoreMrPct, 1));
+    let _mrPctScale = (Number(meta.tier) || 1) >= 4 ? 1.6 : 1; // T4 長老法核(25)補償二次折半 → 14% / 20% / 5★ 28%
+    specials.spellIgnoreMrPct = Math.max(specials.spellIgnoreMrPct || 0, Math.max(1, Math.round(op.spellIgnoreMrPct * p * _mrPctScale)));
   }
   if (op.immPoison)     specials.poisonResist     = Math.round(p * 100);
   if (op.immFreeze)     specials.freezeResist     = Math.round(p * 100);
@@ -1410,6 +1553,8 @@ function rsApplyAllSocketedStats(ent, d) {
   let activeStonesByHost = new Map();
   let subCapped = { exp: 0, gold: 0, drop: 0, movespd: 0, potion: 0, resist: 0 };
   let isMainOwner = !(ent && ent._allyName);
+  let _ascHardSkinPenSum = 0, _maxSpHardSkinPen = 0, _spHardSkinPens = [];
+  let _ascSpellIgnMrSum = 0, _maxSpSpellIgnMr = 0;
 
   function _addStatObj(obj, isRangedWpn) {
     if (!obj) return;
@@ -1536,8 +1681,8 @@ function rsApplyAllSocketedStats(ent, d) {
     let asc = rsComputeExclusiveAscension(item.host, item.stone, item.mult);
     if (asc) {
       _addStatObj(asc.stats, isRangedHost);
-      if (asc.hardSkinPenPct) { rc.rawHardSkinPenSum += asc.hardSkinPenPct; rc.hardSkinPenPct = Math.min(85, rc.hardSkinPenPct + asc.hardSkinPenPct); }
-      if (asc.spellIgnoreMrPct) rc.spellIgnoreMrPct = Math.min(75, rc.spellIgnoreMrPct + asc.spellIgnoreMrPct);
+      if (asc.hardSkinPenPct) _ascHardSkinPenSum += asc.hardSkinPenPct;
+      if (asc.spellIgnoreMrPct) _ascSpellIgnMrSum += asc.spellIgnoreMrPct;
       if (asc.finalDmgPct) rc.exclFinalDmgPct += asc.finalDmgPct;
       if (asc.dmgReducePct) rc.dmgReducePct = Math.min(35, rc.dmgReducePct + asc.dmgReducePct);
     }
@@ -1553,8 +1698,8 @@ function rsApplyAllSocketedStats(ent, d) {
       let pr = sc.procs;
       let mu = sc.mults;
 
-      if (sp.hardSkinPenPct) { rc.rawHardSkinPenSum += sp.hardSkinPenPct; rc.hardSkinPenPct = Math.min(85, Math.max(rc.hardSkinPenPct, sp.hardSkinPenPct)); }
-      if (sp.spellIgnoreMrPct) rc.spellIgnoreMrPct = Math.min(75, Math.max(rc.spellIgnoreMrPct, sp.spellIgnoreMrPct));
+      if (sp.hardSkinPenPct) { _spHardSkinPens.push(sp.hardSkinPenPct); _maxSpHardSkinPen = Math.max(_maxSpHardSkinPen, sp.hardSkinPenPct); }
+      if (sp.spellIgnoreMrPct) _maxSpSpellIgnMr = Math.max(_maxSpSpellIgnMr, sp.spellIgnoreMrPct);
       if (pr.qiguProc && !rc.qiguProc) rc.qiguProc = pr.qiguProc;
       if (sp.undeadImmune && !rc.undeadImmune) rc.undeadImmune = sp.undeadImmune;
       if (sp.dotCrit && 'dotCrit' in d) d.dotCrit = true;
@@ -1661,6 +1806,21 @@ function rsApplyAllSocketedStats(ent, d) {
     }
   }
 
+  // 🛡️ v4.62.0 硬皮 2.0 遺物石 A 群組：已套副手×0.5 後由高至低取 100%/50%/25%（第 4 顆 0%），專屬昇華限 +6 一次，群上限 52；破魔抗對齊 SPELL_IGNMR_CAP (56%)
+  let _ascHsPts = (_ascHardSkinPenSum > 0) ? 6 : 0;
+  let _hsGroupPts = 0;
+  if (_spHardSkinPens.length > 0) {
+    _spHardSkinPens.sort((a, b) => b - a);
+    const _decayW = [1.0, 0.5, 0.25];
+    for (let _i = 0; _i < Math.min(3, _spHardSkinPens.length); _i++) {
+      _hsGroupPts += _spHardSkinPens[_i] * _decayW[_i];
+    }
+  }
+  rc.hardSkinPenPts = Math.min(typeof HS2 !== 'undefined' ? HS2.RELIC_GROUP_CAP : 52, Math.floor(_hsGroupPts + _ascHsPts));
+  rc.hardSkinPenPct = rc.hardSkinPenPts;
+  rc.rawHardSkinPenSum = rc.hardSkinPenPts;
+  rc.spellIgnoreMrPct = Math.min(typeof SPELL_IGNMR_CAP === 'number' ? SPELL_IGNMR_CAP : 56, _maxSpSpellIgnMr + _ascSpellIgnMrSum);
+
   // 🍀 v4.57 套用 T1／T2 啟靈詞綴之有上限項目（防全身疊滿數值失控）
   if (subCapped.exp > 0)     rc.nums.bonusExpPct  = Math.min(RELIC_T12_SUB_AFFIXES.exp.cap, subCapped.exp);
   if (subCapped.gold > 0)    rc.nums.bonusGoldPct = Math.min(RELIC_T12_SUB_AFFIXES.gold.cap, subCapped.gold);
@@ -1722,7 +1882,7 @@ function rsGetTargetDmgMult(attacker, target) {
   let m = (1 + racePct / 100) * (1 + elePct / 100);
   if (rc.exclFinalDmgPct > 0) m *= (1 + rc.exclFinalDmgPct / 100);
 
-  let hs = (typeof mobHardSkin === 'function') ? mobHardSkin(target) : (target.hardSkin || 0);
+  let hs = (typeof getMobHardSkinBase === 'function') ? getMobHardSkinBase(target) : ((target && (target.hardSkinMax || target.hardSkin)) || 0);
   for (let mu of rc.mults) {
     if (mu.fullHpMult > 1 && target.curHp === target.hp) m *= mu.fullHpMult;
     if (mu.hardSkinMult > 1 && hs > 0) m *= mu.hardSkinMult;
@@ -2134,8 +2294,16 @@ function rsOnBasicHit(ent, target, dmg, isRanged, ctx) {
   if (ctx && ctx.isCombo && rc.nums.mpOnComboHit > 0) {
     ent.mp = Math.min(ent.mmp || 9999, (ent.mp || 0) + rc.nums.mpOnComboHit);
   }
-  if (rc.nums.hardWear > 0 && target.hardSkin > 0) {
-    target.hardSkin = Math.max(0, target.hardSkin - rc.nums.hardWear);
+  if (rc.nums.hardWear > 0 && typeof applyMobSunder === 'function' && (typeof getMobHardSkinBase === 'function' ? getMobHardSkinBase(target) : (target.hardSkin || 0)) > 0) {
+    let _hw = rc.nums.hardWear;
+    let _hwProb = _hw <= 2 ? 0.30 : 0.50;
+    if (Math.random() < _hwProb) {
+      applyMobSunder(target, _hw > 10 ? 2 : 1, {
+        sourceKey: (isPlayer ? 'player' : (ent._allyName || 'ally')) + ':relic_hardwear',
+        cap: 4,
+        icdTicks: 15
+      });
+    }
   }
   if (ctx && ctx.heavy && rc.effSet.cleave && !isClassic) {
     ent._cleaveTicks = Math.max(ent._cleaveTicks || 0, 20);
@@ -2390,81 +2558,320 @@ function rsHandleGainRelicStone(id, cnt, silent, forceNormal) {
   return lastPush || true;
 }
 
-// ♻️ v4.57 每 5 分鐘定期自動分解掃描（由 js/03 gameLoop 定時呼叫；絕不誤拆上鎖／已覺醒／已洗練／已啟靈／受高階或首顆保護之遺物石）
-function rsAutoDismantleSweep() {
-  if (typeof player === 'undefined' || !player || !Array.isArray(player.inv)) return { ok: false, count: 0, shards: 0 };
-  let autoThresh = Math.max(0, Math.min(49, Math.floor(Number(player.rsAutoDismantleBelow) || 0)));
-  if (autoThresh <= 0) return { ok: false, count: 0, shards: 0 };
-  let keepTier = rsGetAutoKeepTier();
-  let keepFirst = rsGetAutoKeepFirst();
+// 🎯 v4.63.7 指定名稱固定自動粉碎：資料正規化、方案引用保護與優先權防呆判定
+function rsNormalizeDismantleList(ent) {
+  let p = ent || (typeof player !== 'undefined' ? player : null);
+  if (!p) return { ids: [], rareOk: [] };
+  const clean = a => [...new Set((Array.isArray(a) ? a : []).map(x => String(x || '').trim()).filter(Boolean))];
+  p.rsAutoDismantleIds = clean(p.rsAutoDismantleIds);
+  p.rsAutoDismantleRareOk = clean(p.rsAutoDismantleRareOk).filter(id => p.rsAutoDismantleIds.includes(id));
+  return { ids: p.rsAutoDismantleIds, rareOk: p.rsAutoDismantleRareOk };
+}
 
-  // 統計每種石頭的已保有狀態（身上鑲嵌或背包中不受本次拆解的顆數），供「圖鑑首顆保護」判定
-  let keptCountById = Object.create(null);
-  const _markKept = (id, n) => { if (id) keptCountById[id] = (keptCountById[id] || 0) + (n || 1); };
-  if (player.eq) {
-    for (let sl in player.eq) {
-      let host = player.eq[sl];
-      if (host && Array.isArray(host.relicStones)) host.relicStones.forEach(s => { if (s && s.id) _markKept(s.id, 1); });
-    }
-  }
-  if (Array.isArray(player.allies)) {
-    for (let a of player.allies) {
-      if (!a || !a.eq) continue;
-      for (let sl in a.eq) {
-        let host = a.eq[sl];
-        if (host && Array.isArray(host.relicStones)) host.relicStones.forEach(s => { if (s && s.id) _markKept(s.id, 1); });
+function rsIsNamedAutoDismantle(stoneId, ent) {
+  let p = ent || (typeof player !== 'undefined' ? player : null);
+  if (!p || !stoneId) return false;
+  return Array.isArray(p.rsAutoDismantleIds) && p.rsAutoDismantleIds.includes(stoneId);
+}
+
+function rsIsNamedRareOk(stoneId, ent) {
+  let p = ent || (typeof player !== 'undefined' ? player : null);
+  if (!p || !stoneId) return false;
+  return Array.isArray(p.rsAutoDismantleRareOk) && p.rsAutoDismantleRareOk.includes(stoneId);
+}
+
+function rsCollectPresetStoneUids(ent) {
+  let p = ent || (typeof player !== 'undefined' ? player : null);
+  let set = new Set();
+  if (!p || !Array.isArray(p.rsPresets)) return set;
+  for (const pr of p.rsPresets) {
+    if (!pr || !Array.isArray(pr.entries)) continue;
+    for (const en of pr.entries) {
+      if (!en || !Array.isArray(en.stones)) continue;
+      for (const st of en.stones) {
+        if (st && st.uid) set.add(st.uid);
       }
     }
   }
+  return set;
+}
 
-  const _isProtectedStack = (it) => {
-    let meta = RELIC_STONE_META[it.id];
-    if (!meta) return true;
-    if (it.lock) return true;
-    if ((it.relicStar || 0) > 0) return true;
-    if ((it.relicRefines || 0) > 0) return true;
-    if (it.relicSubKey) return true;
-    if ((it.relicPowerPct || 10) >= autoThresh) return true;
-    if (keepTier > 0 && (meta.tier || 1) >= keepTier) return true;
-    return false;
-  };
+function rsIsStoneInvested(st) {
+  if (!st) return false;
+  return !!((st.relicStar || 0) > 0 || (st.relicRefines || 0) > 0 || st.relicSubKey);
+}
 
-  for (let i = 0; i < player.inv.length; i++) {
-    let it = player.inv[i];
-    if (it && isRelicStoneItem(it) && _isProtectedStack(it)) {
-      _markKept(it.id, Math.max(1, Math.floor(Number(it.cnt) || 1)));
+function rsBuildAutoDismantleCtx(ent) {
+  let p = ent || (typeof player !== 'undefined' ? player : null);
+  let norm = rsNormalizeDismantleList(p);
+  let keepTier = rsGetAutoKeepTier();
+  let keepFirst = rsGetAutoKeepFirst();
+  let equippedUids = new Set();
+  let keptCountById = Object.create(null);
+  const markKept = (id, n) => { if (id) keptCountById[id] = (keptCountById[id] || 0) + (n || 1); };
+  if (p && p.eq) {
+    for (let sl in p.eq) {
+      let host = p.eq[sl];
+      if (host && Array.isArray(host.relicStones)) {
+        host.relicStones.forEach(s => {
+          if (s && s.id) {
+            markKept(s.id, 1);
+            if (s.uid) equippedUids.add(s.uid);
+          }
+        });
+      }
     }
   }
+  if (p && Array.isArray(p.allies)) {
+    for (let a of p.allies) {
+      if (!a || !a.eq) continue;
+      for (let sl in a.eq) {
+        let host = a.eq[sl];
+        if (host && Array.isArray(host.relicStones)) {
+          host.relicStones.forEach(s => {
+            if (s && s.id) {
+              markKept(s.id, 1);
+              if (s.uid) equippedUids.add(s.uid);
+            }
+          });
+        }
+      }
+    }
+  }
+  let inPlans = rsCollectPresetStoneUids(p);
+  let ids = new Set(norm.ids);
+  let rareOk = new Set(norm.rareOk);
 
-  // 依效能由高到低掃描候選，確保 keepFirst 優先保留該種石頭中效能最高的一顆
-  let candIdx = [];
+  // 先標記背包中「絕不會被粉碎」的石頭，讓圖鑑首顆保護能準確知道該種石頭是否已有保留個體
+  let autoThresh = Math.max(0, Math.min(49, Math.floor(Number(p && p.rsAutoDismantleBelow) || 0)));
+  if (p && Array.isArray(p.inv)) {
+    for (let i = 0; i < p.inv.length; i++) {
+      let it = p.inv[i];
+      if (!it || !isRelicStoneItem(it)) continue;
+      let meta = RELIC_STONE_META[it.id];
+      let cnt = Math.max(1, Math.floor(Number(it.cnt) || 1));
+      if (!meta || it.lock || (it.uid && inPlans.has(it.uid)) || rsIsStoneInvested(it)) {
+        markKept(it.id, cnt);
+        continue;
+      }
+      if (ids.has(it.id)) {
+        if (keepTier > 0 && (meta.tier || 1) >= keepTier && !rareOk.has(it.id)) markKept(it.id, cnt);
+      } else {
+        if (autoThresh <= 0 || (it.relicPowerPct || 10) >= autoThresh || (keepTier > 0 && (meta.tier || 1) >= keepTier)) {
+          markKept(it.id, cnt);
+        }
+      }
+    }
+  }
+  return { ids, rareOk, keepTier, keepFirst, equippedUids, inPlans, keptCountById, markKept, autoThresh };
+}
+
+// 優先權判定矩陣（命中指定名單時）：已鑲嵌 > 手動上鎖 > 方案引用 > 已養成 > T3/T4保護(未授權) > 首顆保護(未授權) > 一律粉碎（含50%完美）
+function rsNamedVerdict(stone, ctx) {
+  if (!stone || !ctx || !ctx.ids.has(stone.id)) return { action: 'not-listed', reason: '' };
+  let meta = RELIC_STONE_META[stone.id];
+  if (!meta) return { action: 'keep', reason: '未知定義', bucket: 'other' };
+  if (stone.uid && ctx.equippedUids.has(stone.uid)) return { action: 'keep', reason: '已鑲嵌', bucket: 'equipped' };
+  if (stone.lock) return { action: 'keep', reason: '上鎖', bucket: 'lock' };
+  if (stone.uid && ctx.inPlans.has(stone.uid)) return { action: 'keep', reason: '方案引用', bucket: 'plan' };
+  if (rsIsStoneInvested(stone)) return { action: 'keep', reason: '已養成', bucket: 'invested' };
+  let rareAuth = ctx.rareOk.has(stone.id);
+  if (ctx.keepTier > 0 && (meta.tier || 1) >= ctx.keepTier && !rareAuth) {
+    return { action: 'keep', reason: `T${meta.tier}高階保護`, bucket: 'rare', needsRareAuth: true };
+  }
+  return { action: 'crush', reason: '指定名單', rareAuth };
+}
+
+function rsDoesNameNeedRarePrompt(stoneId, ent) {
+  let meta = RELIC_STONE_META[stoneId];
+  if (!meta) return { needed: false, reasons: [] };
+  let reasons = [];
+  let keepTier = rsGetAutoKeepTier();
+  let keepFirst = rsGetAutoKeepFirst();
+  if (keepTier > 0 && (meta.tier || 1) >= keepTier) reasons.push(`屬於 T${meta.tier} 高階保護範圍`);
+  if (keepFirst) {
+    let p = ent || (typeof player !== 'undefined' ? player : null);
+    let owned = 0;
+    if (p && p.eq) {
+      for (let sl in p.eq) {
+        let h = p.eq[sl];
+        if (h && Array.isArray(h.relicStones)) owned += h.relicStones.filter(s => s && s.id === stoneId).length;
+      }
+    }
+    if (p && Array.isArray(p.inv)) {
+      p.inv.forEach(i => { if (i && i.id === stoneId && isRelicStoneItem(i)) owned += Math.max(1, Math.floor(Number(i.cnt) || 1)); });
+    }
+    if (owned <= 1) reasons.push('目前受「保留圖鑑首顆」保護');
+  }
+  return { needed: reasons.length > 0, reasons };
+}
+
+function rsAddNamedAutoDismantle(stoneId, rareOk = false) {
+  if (typeof player === 'undefined' || !player || !stoneId) return { ok: false, reason: '無效遺物石 ID' };
+  rsNormalizeDismantleList(player);
+  if (!player.rsAutoDismantleIds.includes(stoneId)) player.rsAutoDismantleIds.push(stoneId);
+  if (rareOk) {
+    if (!player.rsAutoDismantleRareOk.includes(stoneId)) player.rsAutoDismantleRareOk.push(stoneId);
+  } else {
+    player.rsAutoDismantleRareOk = player.rsAutoDismantleRareOk.filter(x => x !== stoneId);
+  }
+  if (typeof state !== 'undefined' && state) state._rsAutoDismantleAt = (state.ticks || 0) + 3000;
+  if (typeof saveGame === 'function') saveGame();
+  return { ok: true, rareOk: !!rareOk };
+}
+
+function rsRemoveNamedAutoDismantle(stoneId) {
+  if (typeof player === 'undefined' || !player || !stoneId) return { ok: false };
+  rsNormalizeDismantleList(player);
+  player.rsAutoDismantleIds = player.rsAutoDismantleIds.filter(x => x !== stoneId);
+  player.rsAutoDismantleRareOk = player.rsAutoDismantleRareOk.filter(x => x !== stoneId);
+  if (typeof saveGame === 'function') saveGame();
+  return { ok: true };
+}
+
+// 預覽指定名單內石頭「立即粉碎」明細（不改動背包）
+function rsPreviewNamedDismantle(ent) {
+  let p = ent || (typeof player !== 'undefined' ? player : null);
+  let empty = { crushCount: 0, crushShards: 0, keptTotal: 0, reasons: { lock: 0, plan: 0, invested: 0, rare: 0, first: 0 }, byId: Object.create(null) };
+  if (!p || !Array.isArray(p.inv)) return empty;
+  let ctx = rsBuildAutoDismantleCtx(p);
+  if (!ctx.ids.size) return empty;
+  let localKept = Object.assign(Object.create(null), ctx.keptCountById);
+
+  let indices = [];
+  for (let i = 0; i < p.inv.length; i++) {
+    let it = p.inv[i];
+    if (it && isRelicStoneItem(it) && ctx.ids.has(it.id)) indices.push(i);
+  }
+  indices.sort((a, b) => (p.inv[b].relicPowerPct || 10) - (p.inv[a].relicPowerPct || 10));
+
+  for (const idx of indices) {
+    let it = p.inv[idx];
+    let cnt = Math.max(1, Math.floor(Number(it.cnt) || 1));
+    if (!empty.byId[it.id]) empty.byId[it.id] = { total: 0, crush: 0, kept: 0 };
+    empty.byId[it.id].total += cnt;
+    let v = rsNamedVerdict(it, ctx);
+    if (v.action === 'keep') {
+      empty.keptTotal += cnt;
+      empty.byId[it.id].kept += cnt;
+      if (v.bucket && empty.reasons[v.bucket] != null) empty.reasons[v.bucket] += cnt;
+      continue;
+    }
+    let canCrush = cnt;
+    if (ctx.keepFirst && !v.rareAuth && !(localKept[it.id] > 0)) {
+      canCrush = cnt - 1;
+      localKept[it.id] = (localKept[it.id] || 0) + 1;
+      empty.keptTotal += 1;
+      empty.reasons.first += 1;
+      empty.byId[it.id].kept += 1;
+    }
+    if (canCrush > 0) {
+      empty.crushCount += canCrush;
+      empty.crushShards += rsShardYieldForStone(it) * canCrush;
+      empty.byId[it.id].crush += canCrush;
+    }
+  }
+  return empty;
+}
+
+// 一鍵立即粉碎「指定名單」內所有合法可粉碎之遺物石（執行瞬間重新套用完整保護判定）
+function rsExecuteNamedDismantleNow() {
+  if (typeof player === 'undefined' || !player || !Array.isArray(player.inv)) return { ok: false, count: 0, shards: 0 };
+  let ctx = rsBuildAutoDismantleCtx(player);
+  if (!ctx.ids.size) return { ok: false, count: 0, shards: 0, reason: '指定固定粉碎名單目前為空' };
+
+  let indices = [];
   for (let i = 0; i < player.inv.length; i++) {
     let it = player.inv[i];
-    if (it && isRelicStoneItem(it) && !_isProtectedStack(it)) candIdx.push(i);
+    if (it && isRelicStoneItem(it) && ctx.ids.has(it.id)) indices.push(i);
   }
-  if (!candIdx.length) return { ok: false, count: 0, shards: 0 };
-  candIdx.sort((a, b) => (player.inv[b].relicPowerPct || 10) - (player.inv[a].relicPowerPct || 10));
+  indices.sort((a, b) => (player.inv[b].relicPowerPct || 10) - (player.inv[a].relicPowerPct || 10));
 
   let totalCount = 0;
   let totalShards = 0;
   let removeSet = new Set();
-  for (const idx of candIdx) {
+  for (const idx of indices) {
     let it = player.inv[idx];
     let cnt = Math.max(1, Math.floor(Number(it.cnt) || 1));
+    let v = rsNamedVerdict(it, ctx);
+    if (v.action !== 'crush') continue;
+    let canCrush = cnt;
+    if (ctx.keepFirst && !v.rareAuth && !(ctx.keptCountById[it.id] > 0)) {
+      canCrush = cnt - 1;
+      ctx.markKept(it.id, 1);
+    }
+    if (canCrush <= 0) continue;
+    totalCount += canCrush;
+    totalShards += rsShardYieldForStone(it) * canCrush;
+    if (canCrush >= cnt) removeSet.add(idx);
+    else it.cnt = cnt - canCrush;
+  }
+  if (removeSet.size > 0) player.inv = player.inv.filter((_, idx) => !removeSet.has(idx));
+  if (totalCount > 0) {
+    gainItem(RELIC_SHARD_ID, totalShards, true, true);
+    if (typeof renderTabs === 'function') renderTabs(true);
+    if (typeof updateUI === 'function') updateUI();
+    if (typeof saveGame === 'function') saveGame();
+    if (typeof logSys === 'function') {
+      logSys(`<span class="text-cyan-300 font-bold">♻️【指定粉碎】</span>已立即粉碎名單內 <b>${totalCount}</b> 顆遺物石 → <b>遺物碎片 ×${totalShards}</b>！`);
+    }
+  }
+  return { ok: totalCount > 0, count: totalCount, shards: totalShards };
+}
+
+// ♻️ v4.57 / v4.63.7 每 5 分鐘定期自動分解掃描（由 js/03 gameLoop 定時呼叫；同時處理「指定名稱固定粉碎」與「百分比門檻」，兩者獨立運作、嚴格防誤拆）
+function rsAutoDismantleSweep() {
+  if (typeof player === 'undefined' || !player || !Array.isArray(player.inv)) return { ok: false, count: 0, shards: 0 };
+  let ctx = rsBuildAutoDismantleCtx(player);
+  if (ctx.autoThresh <= 0 && !ctx.ids.size) return { ok: false, count: 0, shards: 0 };
+
+  let candIdx = [];
+  for (let i = 0; i < player.inv.length; i++) {
+    let it = player.inv[i];
+    if (!it || !isRelicStoneItem(it)) continue;
+    let meta = RELIC_STONE_META[it.id];
+    if (!meta) continue;
+    let nv = rsNamedVerdict(it, ctx);
+    if (nv.action === 'crush') {
+      candIdx.push({ idx: i, mode: 'named', rareAuth: !!nv.rareAuth });
+      continue;
+    }
+    if (nv.action === 'keep') {
+      // 命中名單但因保護規則保留者，絕不落入百分比門檻誤拆
+      continue;
+    }
+    // 未列名者走原百分比門檻判定
+    if (ctx.autoThresh <= 0) continue;
+    if (it.lock || (it.uid && ctx.inPlans.has(it.uid)) || rsIsStoneInvested(it)) continue;
+    if ((it.relicPowerPct || 10) >= ctx.autoThresh) continue;
+    if (ctx.keepTier > 0 && (meta.tier || 1) >= ctx.keepTier) continue;
+    candIdx.push({ idx: i, mode: 'thresh', rareAuth: false });
+  }
+  if (!candIdx.length) return { ok: false, count: 0, shards: 0 };
+  // 依效能由高到低掃描，確保圖鑑首顆保護優先留住最高 % 的那一顆
+  candIdx.sort((a, b) => (player.inv[b.idx].relicPowerPct || 10) - (player.inv[a.idx].relicPowerPct || 10));
+
+  let totalCount = 0;
+  let namedCount = 0;
+  let threshCount = 0;
+  let totalShards = 0;
+  let removeSet = new Set();
+  for (const entry of candIdx) {
+    let it = player.inv[entry.idx];
+    let cnt = Math.max(1, Math.floor(Number(it.cnt) || 1));
     let canDismantle = cnt;
-    if (keepFirst && !(keptCountById[it.id] > 0)) {
+    if (ctx.keepFirst && !entry.rareAuth && !(ctx.keptCountById[it.id] > 0)) {
       canDismantle = cnt - 1;
-      _markKept(it.id, 1);
+      ctx.markKept(it.id, 1);
     }
     if (canDismantle <= 0) continue;
     let perYield = rsShardYieldForStone(it);
     totalCount += canDismantle;
+    if (entry.mode === 'named') namedCount += canDismantle;
+    else threshCount += canDismantle;
     totalShards += perYield * canDismantle;
-    if (canDismantle >= cnt) {
-      removeSet.add(idx);
-    } else {
-      it.cnt = cnt - canDismantle;
-    }
+    if (canDismantle >= cnt) removeSet.add(entry.idx);
+    else it.cnt = cnt - canDismantle;
   }
   if (removeSet.size > 0) {
     player.inv = player.inv.filter((_, idx) => !removeSet.has(idx));
@@ -2474,10 +2881,13 @@ function rsAutoDismantleSweep() {
     if (typeof renderTabs === 'function') renderTabs(true);
     if (typeof updateUI === 'function') updateUI();
     if (typeof logSys === 'function') {
-      logSys(`<span class="text-cyan-300">♻️【定期自動分解】已清理背包 <b>${totalCount}</b> 顆低於 ${autoThresh}% 遺物石 → <b>遺物碎片 ×${totalShards}</b>（每 5 分鐘檢查一次）</span>`);
+      let detailParts = [];
+      if (namedCount > 0) detailParts.push(`指定名單 ${namedCount} 顆`);
+      if (threshCount > 0) detailParts.push(`低於 ${ctx.autoThresh}% 共 ${threshCount} 顆`);
+      logSys(`<span class="text-cyan-300">♻️【定期自動分解】已清理背包 <b>${totalCount}</b> 顆遺物石（${detailParts.join('、')}）→ <b>遺物碎片 ×${totalShards}</b>（每 5 分鐘檢查一次）</span>`);
     }
   }
-  return { ok: totalCount > 0, count: totalCount, shards: totalShards };
+  return { ok: totalCount > 0, count: totalCount, namedCount, threshCount, shards: totalShards };
 }
 
 // 強化爆裝時自動回收鑲嵌於該裝備的遺物石（絕不隨裝備消失）
@@ -2580,6 +2990,30 @@ function rsSocketStone(hostUid, stoneUid, replaceIdx = -1) {
     logSys(`<span class="text-cyan-300 font-bold">💎 鑲嵌成功：</span>【${meta.stoneName} (${rsEffectivePowerPct(stoneObj)}%)】已鑲嵌至【${DB.items[h.item.id].n}】${replacedName ? `（覆蓋銷毀 ${replacedName}）` : ''}！${exMsg}${subMsg}`);
   }
   return { ok: true, isExclusiveMatch: chk.isExclusiveMatch, awakenedSub: newlyAwakenedSub };
+}
+
+// 🆓 針對歷史舊存檔「同名衝突・未生效」之孔位：允許 0 碎片／0 金幣免費無損退回背包
+function rsFreeReturnConflictStone(hostUid, slotIdx) {
+  let h = _rsFindHostEquip(hostUid);
+  if (!h || !Array.isArray(h.item.relicStones) || !h.item.relicStones[slotIdx]) {
+    return { ok: false, reason: '找不到指定孔位的遺物石' };
+  }
+  let cmap = rsGetEquippedConflictMap();
+  let key = `${h.item.uid || h.slot}:${slotIdx}`;
+  if (!cmap.inactiveSlots.has(key)) {
+    return { ok: false, reason: '此孔位遺物石正常生效中，請使用「安全拆石」取下' };
+  }
+  let st = h.item.relicStones.splice(slotIdx, 1)[0];
+  let meta = RELIC_STONE_META[st.id];
+  rsPushOrStackStone(st);
+  if (typeof calcStats === 'function') calcStats();
+  if (typeof renderTabs === 'function') renderTabs(true);
+  if (typeof updateUI === 'function') updateUI();
+  if (typeof saveGame === 'function') saveGame();
+  if (typeof logSys === 'function') {
+    logSys(`<span class="text-emerald-300 font-bold">🆓 免費退石成功：</span>同名衝突未生效的【${meta ? meta.stoneName : st.id} (${rsEffectivePowerPct(st)}%)】已免費完整退回背包（0 碎片／0 金幣）！`);
+  }
+  return { ok: true, stone: st };
 }
 
 // 付費安全拆石（100% 完整退回背包）
@@ -3120,6 +3554,8 @@ function rsBuildHostSocketsHTML(hostItem) {
   if (maxSlots <= 0) return '';
   let stones = Array.isArray(hostItem.relicStones) ? hostItem.relicStones : [];
   let rws = rsEvalHostRunewords(hostItem);
+  let cmap = rsGetEquippedConflictMap();
+  let hostKey = hostItem.uid || '';
   let html = `<div style="margin-top:6px;padding:6px 8px;border-radius:6px;border:1px solid rgba(56,189,248,.45);background:rgba(15,23,42,.65);">`;
   html += `<div style="color:#38bdf8;font-weight:bold;font-size:12px;">💎 遺物石孔位（${stones.length} / ${maxSlots}）</div>`;
   for (let i = 0; i < maxSlots; i++) {
@@ -3134,14 +3570,19 @@ function rsBuildHostSocketsHTML(hostItem) {
     let sc = rsComputeScaledStone(st);
     let brief = rsFormatStoneBriefEffects(sc).slice(0, 3).join('；');
     let tagBadges = rsFormatTagBadgesHtml(st);
-    html += `<div style="font-size:11px;margin-top:3px;color:${qm.color};">◆ ${_rsTierBadgeHtml(meta.tier, false)} <b>${meta.stoneName} (${effPct}%・${qm.label})</b> ${tagBadges} <span class="text-slate-300">${brief}</span></div>`;
-    let sub = rsComputeSubAffixBonus(st);
-    if (sub) {
-      html += `<div style="font-size:11px;color:#34d399;margin-left:10px;">🍀 【T${sub.tier} 農圖機能】${sub.text}</div>`;
-    }
-    let asc = rsComputeExclusiveAscension(hostItem, st);
-    if (asc) {
-      html += `<div style="font-size:11px;color:#fde047;margin-left:10px;">⭐ 【古物昇華・神話共鳴】：${asc.summary}</div>`;
+    let conflict = hostKey ? cmap.inactiveSlots.get(`${hostKey}:${i}`) : null;
+    if (conflict) {
+      html += `<div style="font-size:11px;margin-top:4px;padding:4px 7px;border-radius:5px;background:rgba(127,29,29,0.38);border-left:3px solid #ef4444;color:#fca5a5;">◆ ${_rsTierBadgeHtml(meta.tier, false)} <b>${meta.stoneName} (${effPct}%・${qm.label})</b> — <b style="color:#fecaca;background:rgba(185,28,28,0.85);padding:1px 5px;border-radius:4px;">⚠️ 同名衝突・未生效</b><div style="font-size:10.5px;color:#fecaca;margin-top:2px;">（與【${_rsEscHtml(conflict.conflictSlotLabel)}・${_rsEscHtml(conflict.conflictHostName)}】${conflict.conflictEffPct}% 同名重複，已保留最高效能者；可至奇岩歐林「免費退回背包」）</div></div>`;
+    } else {
+      html += `<div style="font-size:11px;margin-top:3px;color:${qm.color};">◆ ${_rsTierBadgeHtml(meta.tier, false)} <b>${meta.stoneName} (${effPct}%・${qm.label})</b> ${tagBadges}${st.lock ? ' 🔒' : ''} <span class="text-slate-300">${brief}</span></div>`;
+      let sub = rsComputeSubAffixBonus(st);
+      if (sub) {
+        html += `<div style="font-size:11px;color:#34d399;margin-left:10px;">🍀 【T${sub.tier} 農圖機能】${sub.text}</div>`;
+      }
+      let asc = rsComputeExclusiveAscension(hostItem, st);
+      if (asc) {
+        html += `<div style="font-size:11px;color:#fde047;margin-left:10px;">⭐ 【古物昇華・神話共鳴】：${asc.summary}</div>`;
+      }
     }
   }
   if (rws.length) {
@@ -3204,8 +3645,9 @@ function rsGetExchangeOffers() {
   ];
 }
 
-// 執行結晶／材料／金幣兌換遺物碎片
+// 執行結晶／材料／金幣兌換遺物碎片（v4.63.7 已移除材料換碎片入口）
 function rsExchangeCurrencyForShards(currencyId, qty = 1) {
+  return { ok: false, reason: '材料換碎片功能已移除，請透過分解遺物石取得遺物碎片' };
   if (typeof player === 'undefined' || !player) return { ok: false, reason: '玩家資料尚未載入' };
   let offers = rsGetExchangeOffers();
   let offer = offers.find(o => o.id === currencyId);
@@ -3497,67 +3939,220 @@ if (typeof document !== 'undefined' && !window._rsQuickEscBound) {
   });
 }
 
-function rsOpenStoneQuickModal(stoneUid) {
+function _rsRuleGuardBannerHtml() {
+  return `<div style="padding:7px 10px;border-radius:8px;border:1px solid rgba(251,191,36,0.45);background:linear-gradient(135deg,rgba(15,23,42,0.95),rgba(30,41,59,0.75));font-size:11.5px;line-height:1.5;margin-bottom:8px;">
+    <div style="color:#fde68a;font-weight:700;">🛡️ 遺物石規則：全身同名限裝 1 顆 ｜ 副手效能 ×50% ｜ 負重 0 ｜ 強化爆裝自動退石</div>
+    <div style="color:#cbd5e1;margin-top:2px;">⚠️ <b style="color:#fca5a5;">免費覆蓋會永久銷毀舊石</b>；欲保留舊石請先按「🛡️ 安全拆石」。若偵測到歷史同名衝突，可免費退回背包。</div>
+  </div>`;
+}
+
+// 事前數值遞減／上限提醒（副手折半、破硬皮多石 100/50/25/0% 遞減、T1/T2 農圖詞綴上限）
+function _rsGetSocketDiminishHints(hostItem, hostSlot, stoneInst, replaceIdx = -1) {
+  let hints = [];
+  if (!hostItem || !stoneInst) return hints;
+  let isOff = hostSlot === 'offwpn';
+  if (isOff) {
+    hints.push('⚠️ 副手武器鑲嵌：此裝備所有遺物石效能折半（×50%），下方預覽已自動折算。');
+  }
+  let sc = rsComputeScaledStone(stoneInst, isOff ? 0.5 : 1.0);
+  if (sc && sc.specials && sc.specials.hardSkinPenPct > 0 && typeof player !== 'undefined' && player && player.eq) {
+    let otherPenCnt = 0;
+    let seenIds = new Set();
+    for (let k in player.eq) {
+      let h = player.eq[k];
+      if (!h || !Array.isArray(h.relicStones)) continue;
+      let isTarget = (h === hostItem || (h.uid && hostItem.uid && h.uid === hostItem.uid));
+      let m = (k === 'offwpn') ? 0.5 : 1.0;
+      h.relicStones.forEach((st, idx) => {
+        if (!st || !RELIC_STONE_META[st.id]) return;
+        if (isTarget && idx === replaceIdx) return;
+        if (seenIds.has(st.id)) return;
+        seenIds.add(st.id);
+        let osc = rsComputeScaledStone(st, m);
+        if (osc && osc.specials && osc.specials.hardSkinPenPct > 0) otherPenCnt++;
+      });
+    }
+    if (otherPenCnt >= 1) {
+      let rateTxt = otherPenCnt === 1 ? '50%' : (otherPenCnt === 2 ? '25%' : '0%（不再生效）');
+      hints.push(`⚠️ 硬皮穿透遞減提醒：身上已有 ${otherPenCnt} 顆破硬皮石，此為第 ${otherPenCnt + 1} 顆（採計 ${rateTxt}，群組上限 52 點）。`);
+    }
+  }
+  let sub = rsComputeSubAffixBonus(stoneInst, isOff ? 0.5 : 1.0);
+  if (sub && sub.def && sub.def.cap > 0 && typeof player !== 'undefined' && player && player.eq) {
+    let curSum = 0;
+    let seenIds = new Set();
+    for (let k in player.eq) {
+      let h = player.eq[k];
+      if (!h || !Array.isArray(h.relicStones)) continue;
+      let isTarget = (h === hostItem || (h.uid && hostItem.uid && h.uid === hostItem.uid));
+      let m = (k === 'offwpn') ? 0.5 : 1.0;
+      h.relicStones.forEach((st, idx) => {
+        if (!st || !RELIC_STONE_META[st.id]) return;
+        if (isTarget && idx === replaceIdx) return;
+        if (seenIds.has(st.id)) return;
+        seenIds.add(st.id);
+        let os = rsComputeSubAffixBonus(st, m);
+        if (os && os.key === sub.key) curSum += os.val;
+      });
+    }
+    if (curSum + sub.val > sub.def.cap) {
+      hints.push(`⚠️ 農圖詞綴上限提醒：【${sub.def.label}】將達全身上限 +${sub.def.cap}${sub.def.unit}（目前已有 +${curSum}${sub.def.unit}），超出部分不計入。`);
+    }
+  }
+  return hints;
+}
+
+// 換裝穿戴阻止彈窗（選項 A：嚴格阻止穿戴同名衝突遺物石之裝備）
+function rsShowEquipConflictModal(candidateItem, conflicts) {
+  if (typeof document === 'undefined' || !candidateItem || !Array.isArray(conflicts) || !conflicts.length) return;
+  let old = document.getElementById('rs-equip-conflict-modal');
+  if (old) old.remove();
+  let _rawBaseName = (DB.items[candidateItem.id] && DB.items[candidateItem.id].n) || candidateItem.id;
+  let candName = ((candidateItem.en || 0) > 0 ? `+${candidateItem.en} ` : '') + _rawBaseName;
+  let rows = conflicts.map(c =>
+    `<div style="margin-bottom:6px;">• 【<b style="color:#fde68a;">${_rsEscHtml(c.stoneName)} (${c.effPct}%)</b>】與身上【<b style="color:#fca5a5;">${_rsEscHtml(c.otherSlotLabel)}：${_rsEscHtml(c.otherHostName)}</b>】(${c.otherEffPct}%) 同名重複</div>`
+  ).join('');
+  let modal = document.createElement('div');
+  modal.id = 'rs-equip-conflict-modal';
+  modal.setAttribute('role', 'dialog');
+  modal.setAttribute('aria-modal', 'true');
+  modal.style.cssText = 'position:fixed;inset:0;z-index:10260;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(0,0,0,0.78);';
+  modal.onclick = ev => { if (ev.target === modal) modal.remove(); };
+  modal.innerHTML = `<div style="width:min(92vw,460px);max-width:460px;max-height:84vh;max-height:calc(100dvh - 28px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));display:flex;flex-direction:column;overflow:hidden;background:#0a101d;border:2px solid #ef4444;border-radius:12px;padding:16px;box-shadow:0 20px 60px rgba(0,0,0,0.85);color:#f1f5f9;">
+    <div style="font-size:15px;font-weight:800;color:#fca5a5;margin-bottom:8px;flex-shrink:0;">🚫 無法裝備：偵測到同名遺物石衝突</div>
+    <div style="flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;">
+      <div style="background:rgba(69,10,10,0.48);border:1px solid rgba(248,113,113,0.6);border-radius:8px;padding:10px;font-size:12.5px;line-height:1.6;color:#fee2e2;margin-bottom:10px;">
+        <div style="margin-bottom:6px;">欲穿戴的【<b style="color:#ffffff;">${_rsEscHtml(candName)}</b>】含有重複遺物石：</div>
+        ${rows}
+        <div style="font-size:11.5px;color:#fecaca;margin-top:4px;">依全身唯一法則，同名遺物石全身限裝備 1 顆。請先至奇岩【遺物工匠・歐林】安全拆石後再穿戴。</div>
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;flex-shrink:0;margin-top:4px;">
+      <button type="button" onclick="document.getElementById('rs-equip-conflict-modal')?.remove();if(typeof closeModal==='function')closeModal();if(typeof openRelicArtisanModal==='function'){_rsNpcTab='socket';openRelicArtisanModal();}" class="btn px-3 py-2 text-xs bg-cyan-700 hover:bg-cyan-600 text-white font-bold" style="min-height:40px;">⚒️ 前往歐林拆石</button>
+      <button type="button" onclick="document.getElementById('rs-equip-conflict-modal')?.remove()" class="btn px-3 py-2 text-xs bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold" style="min-height:40px;">我知道了</button>
+    </div>
+  </div>`;
+  document.body.appendChild(modal);
+}
+
+let _rsQuickPendingOverwrite = null;
+
+function rsOpenStoneQuickModal(stoneUid, pendingOverwrite = null) {
   let s = rsFindStoneByUid(stoneUid);
   if (!s || typeof document === 'undefined') return false;
+  _rsQuickPendingOverwrite = pendingOverwrite || null;
   let modal = document.getElementById('rs-quick-modal');
   if (!modal) {
     modal = document.createElement('div');
     modal.id = 'rs-quick-modal';
     modal.className = 'fixed inset-0 hidden items-center justify-center p-4';
-    modal.style.cssText = 'position:fixed;inset:0;z-index:160;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.75);padding:16px;';
+    modal.style.cssText = 'position:fixed;inset:0;z-index:10255;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.78);padding:14px;';
     modal.onclick = ev => { if (ev.target === modal) rsCloseStoneQuickModal(); };
     document.body.appendChild(modal);
   }
   let st = s.stone;
   let meta = RELIC_STONE_META[st.id];
-  // 收集身上所有可鑲嵌的候選裝備
+  // 收集身上所有部位相符的候選裝備（包含因全身唯一被阻擋者，改為反灰標明衝突位置而非靜默消失）
   let hosts = [];
   if (player.eq) {
     for (let k in player.eq) {
       let e = player.eq[k];
       if (!e || rsGetMaxSockets(e) <= 0) continue;
+      let slotOk = meta.exclusiveTargets
+        ? meta.exclusiveTargets.includes(e.id)
+        : (rsHostSlotOf(e) === meta.origSlot);
+      if (!slotOk) continue;
       let canEmpty = rsCanSocketStone(e, st, -1);
-      let canReplace = !canEmpty.ok && Array.isArray(e.relicStones) && e.relicStones.length > 0 && rsCanSocketStone(e, st, 0).ok;
-      if (canEmpty.ok || canReplace) hosts.push({ slot: k, item: e, canEmpty: canEmpty.ok });
+      let curArr = Array.isArray(e.relicStones) ? e.relicStones : [];
+      let anyReplaceOk = curArr.some((_, idx) => rsCanSocketStone(e, st, idx).ok);
+      let dupReason = (!canEmpty.ok && !anyReplaceOk && canEmpty.duplicate) ? canEmpty.conflictWhere : null;
+      hosts.push({ slot: k, item: e, canEmpty: canEmpty.ok, dupWhere: dupReason });
     }
   }
+  let shards = rsCountShards();
   let hostHtml = hosts.length ? hosts.map(h => {
     let d = DB.items[h.item.id];
     let cur = Array.isArray(h.item.relicStones) ? h.item.relicStones : [];
     let maxS = rsGetMaxSockets(h.item);
-    let rIdx = cur.length < maxS ? -1 : 0;
+    let isOff = h.slot === 'offwpn';
+    let offBadge = isOff ? `<span style="margin-left:4px;font-size:10px;padding:1px 5px;border-radius:4px;background:rgba(154,52,18,0.55);border:1px solid #fb923c;color:#fed7aa;font-weight:700;">⚠️ 副手效能×50%</span>` : '';
+    if (h.dupWhere) {
+      return `<div class="p-2 rounded bg-slate-900/70 border border-dashed border-slate-600" style="opacity:0.78;">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="text-xs"><b class="text-slate-400">${typeof getItemFullName === 'function' ? getItemFullName(h.item) : d.n}</b> <span class="text-slate-500">[孔位 ${cur.length}/${maxS}]</span>${offBadge}</div>
+          <span style="font-size:11px;padding:2px 7px;border-radius:5px;background:rgba(127,29,29,0.5);border:1px solid rgba(248,113,113,0.5);color:#fca5a5;font-weight:700;">🔒 已鑲嵌於【${_rsEscHtml(h.dupWhere)}】</span>
+        </div>
+      </div>`;
+    }
+    let rIdx = cur.length < maxS ? -1 : Math.max(0, cur.findIndex((o, idx) => o && !o.lock && rsCanSocketStone(h.item, st, idx).ok));
     let diffRows = rsPreviewSocketStatDiff(h.item, st, rIdx);
     let diffHtml = _rsRenderDiffSummaryHtml(diffRows, true);
+    let dimHints = _rsGetSocketDiminishHints(h.item, h.slot, st, rIdx);
+    let dimHtml = dimHints.length ? dimHints.map(txt => `<div style="font-size:10.5px;color:#fde047;background:rgba(113,63,18,0.35);border:1px solid rgba(250,204,21,0.45);border-radius:4px;padding:3px 6px;margin-top:4px;">${_rsEscHtml(txt)}</div>`).join('') : '';
     let btns = '';
     if (cur.length < maxS) {
-      btns += `<button onclick="rsQuickDoSocket('${h.item.uid}','${st.uid}',-1)" class="btn px-2.5 py-1 text-xs bg-cyan-700 hover:bg-cyan-600 text-white font-bold">鑲嵌至空孔 (${cur.length}/${maxS})</button>`;
+      btns += `<button onclick="rsQuickDoSocket('${h.item.uid}','${st.uid}',-1)" class="btn px-2.5 py-1 text-xs bg-cyan-700 hover:bg-cyan-600 text-white font-bold" style="min-height:36px;">💎 鑲嵌至空孔 (${cur.length}/${maxS})</button>`;
     } else {
-      btns += cur.map((old, idx) => `<button onclick="rsQuickDoSocket('${h.item.uid}','${st.uid}',${idx})" class="btn px-2 py-1 text-xs bg-amber-800 hover:bg-amber-700 text-amber-100">覆蓋孔${idx+1}(${RELIC_STONE_META[old.id]?.stoneName||''})</button>`).join(' ');
+      btns += cur.map((old, idx) => {
+        if (old && old.lock) {
+          return `<button disabled class="btn px-2 py-1 text-xs bg-slate-800 text-slate-500 border-slate-700" style="min-height:36px;" title="舊石已上鎖保護，禁止覆蓋">🔒 孔${idx+1}已上鎖</button>`;
+        }
+        let slotChk = rsCanSocketStone(h.item, st, idx);
+        if (!slotChk.ok) {
+          return `<button disabled class="btn px-2 py-1 text-xs bg-slate-800 text-slate-500 border-slate-700" style="min-height:36px;" title="${_rsEscHtml(slotChk.reason || '不可覆蓋此孔')}">🚫 孔${idx+1}不可覆蓋</button>`;
+        }
+        return `<button onclick="rsQuickAskOverwrite('${h.item.uid}','${st.uid}',${idx})" class="btn px-2 py-1 text-xs bg-amber-800 hover:bg-amber-700 text-amber-100" style="min-height:36px;">🔄 覆蓋孔${idx+1}(${RELIC_STONE_META[old.id]?.stoneName||''})</button>`;
+      }).join(' ');
     }
     return `<div class="p-2 rounded bg-slate-800 border border-slate-700">
-      <div class="flex items-center justify-between gap-2">
-        <div class="text-xs"><b class="text-slate-100">${typeof getItemFullName === 'function' ? getItemFullName(h.item) : d.n}</b> <span class="text-cyan-300">[孔位 ${cur.length}/${maxS}]</span></div>
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <div class="text-xs"><b class="text-slate-100">${typeof getItemFullName === 'function' ? getItemFullName(h.item) : d.n}</b> <span class="text-cyan-300">[孔位 ${cur.length}/${maxS}]</span>${offBadge}</div>
         <div class="flex gap-1 flex-wrap shrink-0">${btns}</div>
       </div>
-      ${diffHtml}
+      ${diffHtml}${dimHtml}
     </div>`;
   }).join('') : `<div class="text-xs text-slate-400 p-2 bg-slate-900 rounded">目前身上沒有可鑲嵌此遺物石的已裝備物品${meta.exclusiveTargets ? `（需先裝備：${meta.exclusiveNames.join('／')}）` : `（需先裝備【${meta.slotLabel}】）`}。</div>`;
 
+  let confirmHtml = '';
+  if (_rsQuickPendingOverwrite && _rsQuickPendingOverwrite.stoneUid === st.uid) {
+    let po = _rsQuickPendingOverwrite;
+    let hFound = _rsFindHostEquip(po.hostUid);
+    let oldSt = (hFound && hFound.item && Array.isArray(hFound.item.relicStones)) ? hFound.item.relicStones[po.replaceIdx] : null;
+    if (oldSt) {
+      let oldM = RELIC_STONE_META[oldSt.id];
+      let uc = rsUnsocketCost(oldSt);
+      let canSafe = shards >= uc.shards && (player.gold || 0) >= uc.gold;
+      confirmHtml = `<div style="margin-top:8px;padding:10px;border-radius:8px;border:1.5px solid #f59e0b;background:linear-gradient(180deg,rgba(69,10,10,0.48),rgba(15,23,42,0.96));font-size:12px;line-height:1.55;">
+        <div style="font-weight:800;color:#fcd34d;margin-bottom:4px;">⚠️ 確認要免費覆蓋孔位 ${po.replaceIdx + 1} 嗎？</div>
+        <div style="color:#e2e8f0;margin-bottom:8px;">免費覆蓋將會<b style="color:#f87171;">永久銷毀</b>【<b>${_rsEscHtml(oldM ? oldM.stoneName : oldSt.id)} (${rsEffectivePowerPct(oldSt)}%)</b>】，改鑲嵌【${_rsEscHtml(meta.stoneName)} (${rsEffectivePowerPct(st)}%)】。若想保留舊石，建議先改點綠色「安全拆石」。</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;">
+          <button type="button" onclick="rsQuickSafeUnsocket('${po.hostUid}',${po.replaceIdx},'${st.uid}')" ${!canSafe ? 'disabled' : ''} title="${canSafe ? '安全拆下並退回背包' : `需要 ${uc.shards} 碎片與 ${uc.gold.toLocaleString()} 金幣`}" class="btn px-2.5 py-1.5 text-xs bg-emerald-800 hover:bg-emerald-700 text-emerald-100 font-bold" style="min-height:38px;">🛡️ 改用安全拆石保留舊石（${uc.shards}片）</button>
+          <button type="button" onclick="rsQuickDoSocket('${po.hostUid}','${st.uid}',${po.replaceIdx})" class="btn px-2.5 py-1.5 text-xs bg-red-800 hover:bg-red-700 text-red-100 font-bold" style="min-height:38px;">🔥 確認覆蓋並銷毀</button>
+          <button type="button" onclick="rsOpenStoneQuickModal('${st.uid}',null)" class="btn px-2.5 py-1.5 text-xs bg-slate-700 text-slate-200" style="min-height:38px;">取消</button>
+        </div>
+      </div>`;
+    }
+  }
+
   modal.innerHTML = `
-    <div style="width:min(92vw,520px);max-width:520px;max-height:85vh;display:flex;flex-direction:column;background:#090d16;border:2px solid rgba(34,211,238,0.65);border-radius:12px;padding:16px;box-shadow:0 24px 60px rgba(0,0,0,0.82);color:#f1f5f9;">
-      <div class="flex items-center justify-between border-b border-slate-700 pb-2 mb-3 shrink-0">
+    <div style="width:min(92vw,520px);max-width:520px;max-height:86vh;max-height:calc(100dvh - 28px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));display:flex;flex-direction:column;overflow:hidden;background:#090d16;border:2px solid rgba(34,211,238,0.65);border-radius:12px;padding:14px;box-shadow:0 24px 60px rgba(0,0,0,0.82);color:#f1f5f9;">
+      <div class="flex items-center justify-between border-b border-slate-700 pb-2 mb-2 shrink-0">
         <div class="font-bold text-base text-cyan-300 flex items-center gap-1.5">${_rsTierBadgeHtml(meta.tier, true)}<span>💎 ${meta.stoneName}</span></div>
-        <button type="button" onclick="rsCloseStoneQuickModal()" class="btn px-2.5 py-0.5 text-xs bg-slate-800 hover:bg-slate-700 text-slate-200">✕ 關閉</button>
+        <button type="button" onclick="rsCloseStoneQuickModal()" class="btn px-2.5 py-1 text-xs bg-slate-800 hover:bg-slate-700 text-slate-200" style="min-height:36px;">✕ 關閉</button>
       </div>
-      <div style="overflow-y:auto;flex:1 1 auto;min-height:0;padding-right:2px;">
+      <div style="overflow-y:auto;flex:1 1 auto;min-height:0;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;padding-right:2px;">
+        ${_rsRuleGuardBannerHtml()}
         ${rsBuildStoneDescHTML(st)}
+        ${confirmHtml}
         <div class="mt-3 text-xs font-bold text-slate-300" style="margin-bottom:6px;">選擇要鑲嵌的已裝備物品：</div>
-        <div style="display:flex;flex-direction:column;gap:6px;max-height:190px;overflow-y:auto;">${hostHtml}</div>
+        <div style="display:flex;flex-direction:column;gap:6px;">${hostHtml}</div>
       </div>
-      <div class="mt-3 pt-2 border-t border-slate-800 flex items-center justify-between gap-2 shrink-0">
-        <button type="button" onclick="rsQuickDismantle('${st.uid}')" class="btn px-3 py-1.5 text-xs bg-red-900 hover:bg-red-800 text-red-100 border-red-700 font-bold">♻️ 直接分解（+${rsShardYieldForStone(st)} 碎片）</button>
-        <button type="button" onclick="rsQuickToggleLock('${st.uid}')" class="btn px-3 py-1.5 text-xs bg-slate-800 hover:bg-slate-700 text-slate-200">${st.lock ? '🔓 解除鎖定' : '🔒 上鎖保護'}</button>
+      <div class="mt-2 pt-2 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <button type="button" onclick="rsQuickDismantle('${st.uid}')" class="btn px-3 py-1.5 text-xs bg-red-900 hover:bg-red-800 text-red-100 border-red-700 font-bold" style="min-height:40px;">♻️ 分解（+${rsShardYieldForStone(st)}片）</button>
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <button type="button" onclick="rsQuickToggleNamedCrush('${st.id}','${st.uid}')" class="btn px-2.5 py-1.5 text-xs ${rsIsNamedAutoDismantle(st.id) ? 'bg-rose-900 border-rose-500 text-rose-100 font-bold' : 'bg-slate-800 hover:bg-slate-700 text-slate-200'}" style="min-height:40px;" title="設為指定名稱固定自動粉碎（不論品質）">${rsIsNamedAutoDismantle(st.id) ? '🗑️ 已列固定粉碎' : '🗑️ 固定粉碎此名'}</button>
+          <button type="button" onclick="rsQuickToggleLock('${st.uid}')" class="btn px-3 py-1.5 text-xs bg-slate-800 hover:bg-slate-700 text-slate-200" style="min-height:40px;">${st.lock ? '🔓 解鎖' : '🔒 上鎖'}</button>
+        </div>
       </div>
     </div>`;
   modal.classList.remove('hidden');
@@ -3565,7 +4160,30 @@ function rsOpenStoneQuickModal(stoneUid) {
   return true;
 }
 
+function rsQuickToggleNamedCrush(stoneId, stoneUid) {
+  if (rsIsNamedAutoDismantle(stoneId)) {
+    rsRemoveNamedAutoDismantle(stoneId);
+    if (typeof logSys === 'function') logSys(`<span class="text-slate-300">↩ 已將【${RELIC_STONE_META[stoneId]?.stoneName || stoneId}】移出指定固定粉碎名單。</span>`);
+  } else {
+    let chk = rsDoesNameNeedRarePrompt(stoneId);
+    rsAddNamedAutoDismantle(stoneId, false);
+    if (typeof logSys === 'function') {
+      logSys(`<span class="text-rose-300 font-bold">🗑️【指定固定粉碎】</span>已將【${RELIC_STONE_META[stoneId]?.stoneName || stoneId}】加入固定粉碎名單${chk.needed ? '（預設仍保護稀有／首顆，可至歐林工坊→分解分頁進階授權）' : '（不論品質每 5 分鐘自動粉碎，亦可於歐林一鍵立即清理）'}。`);
+    }
+  }
+  rsOpenStoneQuickModal(stoneUid, null);
+}
+
+function rsQuickAskOverwrite(hostUid, stoneUid, replaceIdx) {
+  rsOpenStoneQuickModal(stoneUid, { hostUid, stoneUid, replaceIdx });
+}
+function rsQuickSafeUnsocket(hostUid, replaceIdx, stoneUid) {
+  let r = rsSafeUnsocketStone(hostUid, replaceIdx);
+  if (!r.ok && typeof logSys === 'function') logSys(`<span class="text-red-400">❌ 拆石失敗：${r.reason}</span>`);
+  rsOpenStoneQuickModal(stoneUid, null);
+}
 function rsQuickDoSocket(hostUid, stoneUid, replaceIdx) {
+  _rsQuickPendingOverwrite = null;
   let res = rsSocketStone(hostUid, stoneUid, replaceIdx);
   if (!res.ok && typeof logSys === 'function') logSys(`<span class="text-red-400">❌ 鑲嵌失敗：${res.reason}</span>`);
   rsCloseStoneQuickModal();
@@ -3663,19 +4281,494 @@ function _rsHostDotsHtml(e) {
   return d;
 }
 
-// 工作區 ①：裝備鑲嵌＆符文之語配方助手
-function _rsRenderArtisanSocketWorkspace(qLower, shards) {
+let _rsInvStatusFilter = 'all'; // 'all' | 'install' | 'upgrade' | 'replace' | 'other'
+let _rsInvSlotFilter = 'all';
+let _rsInvSelUid = null;
+let _rsInvDrawerOpen = false;
+let _rsInvPendingOverwrite = null; // { hostUid, stoneUid, replaceIdx, oldName, newName }
+
+function _rsGetSocketView() {
+  if (typeof player !== 'undefined' && player && (player.rsSocketView === 'stone' || player.rsSocketView === 'equip')) {
+    return player.rsSocketView;
+  }
+  return 'stone'; // Q1=A 推薦預設：依石頭（類物品欄）
+}
+
+function _rsIsMobileViewport() {
+  return (typeof window !== 'undefined' && window.innerWidth <= 820);
+}
+
+// 單次掃描建立全背包遺物石×身上裝備適配索引（依石頭視角、詳情面板、18 格部位角標共用單一真相）
+function rsBuildFitIndex() {
   let hosts = [];
-  if (player.eq) {
+  if (typeof player !== 'undefined' && player && player.eq) {
     for (let k in player.eq) {
       let e = player.eq[k];
-      if (e && rsGetMaxSockets(e) > 0) hosts.push({ slot: k, item: e });
+      if (e && rsGetMaxSockets(e) > 0) hosts.push({ slot: k, slotLabel: _RS_EQ_SLOT_LABELS[k] || k, item: e });
     }
   }
-  if (!_rsSelHostUid || !hosts.some(h => h.item.uid === _rsSelHostUid)) {
-    _rsSelHostUid = hosts[0] ? hosts[0].item.uid : null;
+  let equippedByStoneId = new Map();
+  for (const h of hosts) {
+    let cur = Array.isArray(h.item.relicStones) ? h.item.relicStones : [];
+    cur.forEach((st, idx) => {
+      if (!st || !RELIC_STONE_META[st.id]) return;
+      let eff = rsEffectivePowerPct(st);
+      let prev = equippedByStoneId.get(st.id);
+      if (!prev || eff > prev.effPct) {
+        equippedByStoneId.set(st.id, { slot: h.slot, slotLabel: h.slotLabel, host: h.item, slotIdx: idx, effPct: eff, locked: !!st.lock, oldStone: st });
+      }
+    });
   }
-  let selH = hosts.find(h => h.item.uid === _rsSelHostUid);
+
+  let slotBadges = Object.create(null);
+  for (const h of hosts) {
+    let mx = rsGetMaxSockets(h.item);
+    let cur = Array.isArray(h.item.relicStones) ? h.item.relicStones : [];
+    slotBadges[h.slot] = { upgradeUids: new Set(), installUids: new Set(), hasEmpty: cur.length < mx, type: cur.length < mx ? 'empty' : 'none', text: cur.length < mx ? '○' : '' };
+  }
+
+  let bagStones = (typeof player !== 'undefined' && player && Array.isArray(player.inv))
+    ? player.inv.filter(i => i && isRelicStoneItem(i) && RELIC_STONE_META[i.id])
+    : [];
+
+  let entries = [];
+  let counts = { all: 0, install: 0, upgrade: 0, replace: 0, other: 0 };
+
+  for (const st of bagStones) {
+    let meta = RELIC_STONE_META[st.id];
+    let myPct = rsEffectivePowerPct(st);
+    let eqSame = equippedByStoneId.get(st.id) || null;
+    let status = 'none';
+    let targets = [];
+    let noneReason = '';
+
+    if (eqSame) {
+      let canUpg = (myPct > eqSame.effPct) && !eqSame.locked && rsCanSocketStone(eqSame.host, st, eqSame.slotIdx).ok;
+      if (canUpg) {
+        status = 'upgrade';
+        targets.push({
+          slot: eqSame.slot, slotLabel: eqSame.slotLabel, host: eqSame.host, mode: 'upgrade',
+          replaceIdx: eqSame.slotIdx, oldStone: eqSame.oldStone, oldEffPct: eqSame.effPct, diffPct: myPct - eqSame.effPct
+        });
+        if (slotBadges[eqSame.slot]) slotBadges[eqSame.slot].upgradeUids.add(st.uid);
+      } else {
+        status = 'dup_active';
+        targets.push({
+          slot: eqSame.slot, slotLabel: eqSame.slotLabel, host: eqSame.host, mode: 'dup_active',
+          replaceIdx: eqSame.slotIdx, oldStone: eqSame.oldStone, oldEffPct: eqSame.effPct, locked: eqSame.locked
+        });
+      }
+    } else {
+      let emptyTargets = [];
+      let replaceTargets = [];
+      let matchedAnyHost = false;
+      let lockedReason = false;
+      for (const h of hosts) {
+        let slotOk = meta.exclusiveTargets
+          ? meta.exclusiveTargets.includes(h.item.id)
+          : (rsHostSlotOf(h.item) === meta.origSlot);
+        if (!slotOk) continue;
+        matchedAnyHost = true;
+        let cur = Array.isArray(h.item.relicStones) ? h.item.relicStones : [];
+        let mx = rsGetMaxSockets(h.item);
+        if (cur.length < mx) {
+          let chk = rsCanSocketStone(h.item, st, -1);
+          if (chk.ok) {
+            emptyTargets.push({ slot: h.slot, slotLabel: h.slotLabel, host: h.item, mode: 'empty', replaceIdx: -1 });
+            if (slotBadges[h.slot]) slotBadges[h.slot].installUids.add(st.uid);
+          }
+        } else {
+          let validSlots = [];
+          cur.forEach((old, idx) => {
+            if (!old) return;
+            if (old.lock) { lockedReason = true; return; }
+            let chk = rsCanSocketStone(h.item, st, idx);
+            if (chk.ok) {
+              validSlots.push({ idx, oldStone: old, oldName: (RELIC_STONE_META[old.id] && RELIC_STONE_META[old.id].stoneName) || old.id, oldEffPct: rsEffectivePowerPct(old) });
+            }
+          });
+          if (validSlots.length) {
+            replaceTargets.push({ slot: h.slot, slotLabel: h.slotLabel, host: h.item, mode: 'replace', validSlots, replaceIdx: validSlots[0].idx });
+          }
+        }
+      }
+      if (emptyTargets.length) {
+        status = 'install';
+        targets = emptyTargets.concat(replaceTargets);
+      } else if (replaceTargets.length) {
+        status = 'replace';
+        targets = replaceTargets;
+      } else {
+        status = 'none';
+        if (!matchedAnyHost) {
+          noneReason = meta.exclusiveTargets
+            ? `需先裝備專屬目標：${(meta.exclusiveNames || []).join('／')}`
+            : `尚未裝備【${meta.slotLabel || '對應部位'}】`;
+        } else if (lockedReason) {
+          noneReason = '對應裝備孔位舊石均已上鎖';
+        } else {
+          noneReason = '目前無符合條件的裝備孔位';
+        }
+      }
+    }
+
+    counts.all++;
+    if (status === 'install') counts.install++;
+    else if (status === 'upgrade') counts.upgrade++;
+    else if (status === 'replace') counts.replace++;
+    else counts.other++;
+
+    entries.push({
+      st, meta, myPct, status, targets, noneReason,
+      isNamedCrush: rsIsNamedAutoDismantle(st.id),
+      isLocked: !!st.lock
+    });
+  }
+
+  for (let sl in slotBadges) {
+    let b = slotBadges[sl];
+    if (b.upgradeUids.size > 0) { b.type = 'upgrade'; b.text = `⬆${b.upgradeUids.size}`; }
+    else if (b.hasEmpty && b.installUids.size > 0) { b.type = 'install'; b.text = `+${b.installUids.size}`; }
+    else if (b.hasEmpty) { b.type = 'empty'; b.text = '○'; }
+    else { b.type = 'none'; b.text = ''; }
+  }
+
+  const orderMap = { upgrade: 0, install: 1, replace: 2, dup_active: 3, none: 4 };
+  entries.sort((a, b) => {
+    let oa = orderMap[a.status] ?? 9, ob = orderMap[b.status] ?? 9;
+    if (oa !== ob) return oa - ob;
+    let ta = Number(a.meta.tier) || 1, tb = Number(b.meta.tier) || 1;
+    if (tb !== ta) return tb - ta;
+    if (b.myPct !== a.myPct) return b.myPct - a.myPct;
+    return (a.meta.stoneName || '').localeCompare(b.meta.stoneName || '');
+  });
+
+  return { hosts, entries, counts, slotBadges };
+}
+
+function _rsStatusBadgeMeta(status) {
+  switch (status) {
+    case 'upgrade':    return { icon: '⬆️', label: '可升級', cls: 'is-upg' };
+    case 'install':    return { icon: '✅', label: '可直裝', cls: 'is-add' };
+    case 'replace':    return { icon: '🔁', label: '可替換', cls: 'is-rep' };
+    case 'dup_active': return { icon: '⛔', label: '同名已生效', cls: 'is-dup' };
+    default:           return { icon: '➖', label: '無處可裝', cls: 'is-none' };
+  }
+}
+
+function _rsRenderStoneDetailHtml(entry, shards, isDrawer = false) {
+  if (!entry) {
+    return `<div style="padding:18px;text-align:center;color:#64748b;font-size:12px;">點選左側任一遺物石即可檢視可安裝裝備、能力增減預覽與快速操作。</div>`;
+  }
+  let { st, meta, myPct, status, targets, noneReason, isNamedCrush, isLocked } = entry;
+  let qm = rsQualityMeta(st.relicPowerPct || 10, st.relicStar || 0);
+  let ico = _rsGetStoneIconUrl(st.id);
+  let bm = _rsStatusBadgeMeta(status);
+  let briefEffects = [];
+  try {
+    if (typeof rsComputeScaledStone === 'function' && typeof rsFormatStoneBriefEffects === 'function') {
+      briefEffects = rsFormatStoneBriefEffects(rsComputeScaledStone(st)) || [];
+    }
+  } catch (_) {}
+
+  let confirmHtml = '';
+  if (_rsInvPendingOverwrite && _rsInvPendingOverwrite.stoneUid === st.uid) {
+    let po = _rsInvPendingOverwrite;
+    let hFound = _rsFindHostEquip(po.hostUid);
+    let oldSt = (hFound && hFound.item && Array.isArray(hFound.item.relicStones)) ? hFound.item.relicStones[po.replaceIdx] : null;
+    if (oldSt) {
+      let uc = rsUnsocketCost(oldSt);
+      let canSafe = shards >= uc.shards && (player.gold || 0) >= uc.gold;
+      confirmHtml = `<div style="margin:8px 0;padding:10px;border-radius:8px;border:1.5px solid #f59e0b;background:linear-gradient(180deg,rgba(69,10,10,0.48),rgba(15,23,42,0.96));font-size:12px;line-height:1.5;">
+        <div style="font-weight:800;color:#fcd34d;">⚠️ 確認免費覆蓋孔位 ${po.replaceIdx + 1} 嗎？</div>
+        <div style="color:#e2e8f0;margin:4px 0 8px;">免費覆蓋將<b style="color:#f87171;">永久銷毀</b>「${_rsEscHtml(po.oldName)}」，改鑲嵌「${_rsEscHtml(po.newName)}」。想保留舊石請先點「安全拆石」。</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;">
+          <button type="button" onclick="window._rsInvSafeUnsocket('${po.hostUid}',${po.replaceIdx},'${st.uid}')" ${!canSafe ? 'disabled' : ''} class="btn px-2.5 py-1.5 text-xs bg-emerald-800 hover:bg-emerald-700 text-emerald-100 font-bold" style="min-height:40px;">🛡️ 安全拆石保留舊石（${uc.shards}片）</button>
+          <button type="button" onclick="window._rsInvConfirmOverwrite()" class="btn px-2.5 py-1.5 text-xs bg-red-800 hover:bg-red-700 text-red-100 font-bold" style="min-height:40px;">🔥 確認覆蓋並銷毀</button>
+          <button type="button" onclick="window._rsInvCancelOverwrite()" class="btn px-2.5 py-1.5 text-xs bg-slate-700 text-slate-200" style="min-height:40px;">取消</button>
+        </div>
+      </div>`;
+    }
+  }
+
+  let targetsHtml = '';
+  if (status === 'none') {
+    targetsHtml = `<div style="padding:10px;border-radius:7px;background:rgba(15,23,42,0.85);border:1px dashed #475569;font-size:12px;color:#94a3b8;">➖ ${_rsEscHtml(noneReason || '目前無可安裝部位')}</div>`;
+  } else {
+    targetsHtml = targets.map(t => {
+      let hName = (typeof getItemFullName === 'function') ? getItemFullName(t.host) : ((DB.items[t.host.id] && DB.items[t.host.id].n) || t.host.id);
+      let isOff = t.slot === 'offwpn';
+      let offTag = isOff ? `<span style="margin-left:4px;font-size:10px;padding:1px 5px;border-radius:4px;background:rgba(154,52,18,0.55);border:1px solid #fb923c;color:#fed7aa;font-weight:700;">⚠️ 副手×50%</span>` : '';
+      if (t.mode === 'dup_active') {
+        return `<div style="padding:8px 10px;border-radius:7px;background:rgba(127,29,29,0.28);border:1px solid rgba(248,113,113,0.45);font-size:12px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <div><span class="rs-eq-tag">${_rsEscHtml(t.slotLabel)}</span> <b>${hName}</b><div style="font-size:11px;color:#fca5a5;margin-top:2px;">已鑲嵌同名石（${t.oldEffPct}%${t.locked ? '・🔒已上鎖' : ''}），${myPct <= t.oldEffPct ? '身上品質 ≥ 此石' : '舊石已上鎖無法直接覆蓋'}</div></div>
+            <button type="button" onclick="window._rsJumpToEquipSlot('${t.host.uid}')" class="btn px-2.5 py-1 text-xs bg-slate-700 hover:bg-slate-600 text-slate-100 font-bold" style="min-height:40px;">🔎 前往查看</button>
+          </div>
+        </div>`;
+      }
+      if (t.mode === 'upgrade') {
+        let diffRows = rsPreviewSocketStatDiff(t.host, st, t.replaceIdx);
+        let dimHints = _rsGetSocketDiminishHints(t.host, t.slot, st, t.replaceIdx);
+        let dimHtml = dimHints.length ? dimHints.map(x => `<div style="font-size:10.5px;color:#fde047;margin-top:3px;">${_rsEscHtml(x)}</div>`).join('') : '';
+        return `<div style="padding:8px 10px;border-radius:7px;background:rgba(120,53,15,0.28);border:1px solid rgba(251,191,36,0.65);font-size:12px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <div><span class="rs-eq-tag">${_rsEscHtml(t.slotLabel)}</span> <b>${hName}</b>${offTag}<div style="font-size:11.5px;color:#fcd34d;font-weight:700;margin-top:2px;">⬆️ 孔位 ${t.replaceIdx + 1} 同名升級：${t.oldEffPct}% ➔ ${myPct}%（+${t.diffPct}%）</div></div>
+            <button type="button" onclick="window._rsInvAskOverwrite('${t.host.uid}','${st.uid}',${t.replaceIdx})" class="btn px-3 py-1 text-xs bg-amber-700 hover:bg-amber-600 text-white font-bold" style="min-height:40px;">⬆️ 升級替換</button>
+          </div>
+          ${_rsRenderDiffSummaryHtml(diffRows, true)}${dimHtml}
+        </div>`;
+      }
+      if (t.mode === 'empty') {
+        let diffRows = rsPreviewSocketStatDiff(t.host, st, -1);
+        let dimHints = _rsGetSocketDiminishHints(t.host, t.slot, st, -1);
+        let dimHtml = dimHints.length ? dimHints.map(x => `<div style="font-size:10.5px;color:#fde047;margin-top:3px;">${_rsEscHtml(x)}</div>`).join('') : '';
+        let curLen = Array.isArray(t.host.relicStones) ? t.host.relicStones.length : 0;
+        let mx = rsGetMaxSockets(t.host);
+        return `<div style="padding:8px 10px;border-radius:7px;background:rgba(6,78,59,0.28);border:1px solid rgba(16,185,129,0.65);font-size:12px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <div><span class="rs-eq-tag">${_rsEscHtml(t.slotLabel)}</span> <b>${hName}</b> <span style="color:#67e8f9;font-size:11px;">[空孔 ${curLen}/${mx}]</span>${offTag}</div>
+            <button type="button" onclick="window._rsInvDirectSocket('${t.host.uid}','${st.uid}')" class="btn px-3 py-1 text-xs bg-cyan-700 hover:bg-cyan-600 text-white font-bold" style="min-height:40px;">💎 裝上</button>
+          </div>
+          ${_rsRenderDiffSummaryHtml(diffRows, true)}${dimHtml}
+        </div>`;
+      }
+      // replace mode (full host with valid unlocked slots)
+      let firstIdx = t.validSlots[0] ? t.validSlots[0].idx : 0;
+      let diffRows = rsPreviewSocketStatDiff(t.host, st, firstIdx);
+      let dimHints = _rsGetSocketDiminishHints(t.host, t.slot, st, firstIdx);
+      let dimHtml = dimHints.length ? dimHints.map(x => `<div style="font-size:10.5px;color:#fde047;margin-top:3px;">${_rsEscHtml(x)}</div>`).join('') : '';
+      let slotBtns = t.validSlots.map(vs => `<button type="button" onclick="window._rsInvAskOverwrite('${t.host.uid}','${st.uid}',${vs.idx})" class="btn px-2.5 py-1 text-xs bg-amber-800 hover:bg-amber-700 text-amber-100" style="min-height:38px;">🔄 覆蓋孔${vs.idx + 1} (${_rsEscHtml(vs.oldName)} ${vs.oldEffPct}%)</button>`).join(' ');
+      return `<div style="padding:8px 10px;border-radius:7px;background:rgba(30,41,59,0.8);border:1px solid rgba(71,85,105,0.85);font-size:12px;">
+        <div style="margin-bottom:5px;"><span class="rs-eq-tag">${_rsEscHtml(t.slotLabel)}</span> <b>${hName}</b> <span style="color:#fbbf24;font-size:11px;">[孔位已滿]</span>${offTag}</div>
+        <div style="display:flex;flex-wrap:wrap;gap:5px;">${slotBtns}</div>
+        ${_rsRenderDiffSummaryHtml(diffRows, true)}${dimHtml}
+      </div>`;
+    }).join('');
+  }
+
+  return `<div style="display:flex;flex-direction:column;gap:8px;">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid rgba(51,65,85,0.75);padding-bottom:8px;">
+      <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+        ${ico ? `<span class="rs-stone-ico-wrap"><img src="${ico}" class="rs-stone-ico ${rsGetStoneFrameClass(st)}" alt="">${rsSlotBadgeHtml(st, 'is-mini')}</span>` : ''}
+        <div style="min-width:0;">
+          <div style="font-weight:800;font-size:13.5px;color:${qm.color};display:flex;align-items:center;gap:4px;flex-wrap:wrap;">${_rsTierBadgeHtml(meta.tier, false)}<span>${_rsEscHtml(meta.stoneName)}</span></div>
+          <div style="font-size:11.5px;color:#cbd5e1;">效能 <b style="color:${qm.color};">${myPct}%（${qm.label}）</b> ｜ 部位：<b>${_rsEscHtml(meta.slotLabel || '')}</b> ${(st.cnt || 1) > 1 ? `｜ 持有 ×${st.cnt}` : ''}</div>
+        </div>
+      </div>
+      <span class="rs-status-pill ${bm.cls}">${bm.icon} ${bm.label}</span>
+    </div>
+    ${briefEffects.length ? `<div style="padding:7px 9px;border-radius:6px;background:rgba(2,6,23,0.72);border:1px solid rgba(51,65,85,0.7);font-size:11.5px;color:#e2e8f0;line-height:1.5;">${briefEffects.map(l => `・${_rsEscHtml(l)}`).join('<br>')}</div>` : ''}
+    ${confirmHtml}
+    <div style="font-size:12px;font-weight:800;color:#7dd3fc;">🎯 對應裝備與可執行操作：</div>
+    <div style="display:flex;flex-direction:column;gap:6px;">${targetsHtml}</div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;padding-top:8px;border-top:1px solid rgba(51,65,85,0.65);">
+      <button type="button" onclick="window._rsToggleStoneLock('${st.uid}')" class="btn px-2.5 py-1.5 text-xs bg-slate-800 hover:bg-slate-700 text-slate-200" style="min-height:40px;">${isLocked ? '🔓 解除鎖定' : '🔒 上鎖保護'}</button>
+      <button type="button" onclick="${isNamedCrush ? `window._rsNamedRemove('${st.id}')` : `window._rsNamedRequestAddFromDetail('${st.id}')`}" class="btn px-2.5 py-1.5 text-xs ${isNamedCrush ? 'bg-rose-900 border-rose-500 text-rose-100 font-bold' : 'bg-slate-800 hover:bg-slate-700 text-slate-200'}" style="min-height:40px;">${isNamedCrush ? '🗑️ 已列固定粉碎（移出）' : '🗑️ 此名固定自動粉碎'}</button>
+      <button type="button" onclick="window._rsJumpRefine('${st.uid}')" class="btn px-2.5 py-1.5 text-xs bg-purple-800 hover:bg-purple-700 text-white" style="min-height:40px;">⚒️ 去洗練</button>
+      ${isDrawer ? `<button type="button" onclick="window._rsCloseStoneDrawer()" class="btn px-3 py-1.5 text-xs bg-slate-700 text-slate-200 ml-auto" style="min-height:40px;">關閉</button>` : ''}
+    </div>
+  </div>`;
+}
+
+function _rsRenderStoneInventoryView(fit, qLower, shards, lastDiffHtml, viewSwitcherHtml) {
+  let slotChoices = [
+    ['all', '全部部位'], ['wpn', '武器'], ['shield', '盾牌/臂甲'], ['helm', '頭盔'], ['armor', '盔甲'],
+    ['cloak', '披風'], ['tshirt', 'T恤'], ['gloves', '手套'], ['boots', '靴子'], ['belt', '腰帶'],
+    ['shin', '脛甲'], ['amulet', '項鍊'], ['ear', '耳環'], ['ring', '戒指'], ['doll', '娃娃']
+  ];
+  let filtered = fit.entries.filter(en => {
+    if (_rsInvStatusFilter === 'install' && en.status !== 'install') return false;
+    if (_rsInvStatusFilter === 'upgrade' && en.status !== 'upgrade') return false;
+    if (_rsInvStatusFilter === 'replace' && en.status !== 'replace') return false;
+    if (_rsInvStatusFilter === 'other' && (en.status === 'install' || en.status === 'upgrade' || en.status === 'replace')) return false;
+    if (_rsInvSlotFilter !== 'all' && en.meta.origSlot !== _rsInvSlotFilter) return false;
+    if (qLower && !_rsMatchesStoneQuery(en.st, qLower, 'all')) return false;
+    return true;
+  });
+
+  if (filtered.length && (!_rsInvSelUid || !filtered.some(e => e.st.uid === _rsInvSelUid))) {
+    _rsInvSelUid = filtered[0].st.uid;
+  } else if (!filtered.length) {
+    _rsInvSelUid = null;
+    _rsInvDrawerOpen = false;
+  }
+  let selEntry = filtered.find(e => e.st.uid === _rsInvSelUid) || null;
+
+  const pillBtn = (key, label, cnt) => `<button type="button" onclick="window._rsSetInvStatusFilter('${key}')" class="rs-st-filter-btn ${_rsInvStatusFilter === key ? 'is-active' : ''}">${label} <span>${cnt}</span></button>`;
+
+  let rowsHtml = filtered.slice(0, 150).map(en => {
+    let { st, meta, myPct, status, targets, noneReason, isNamedCrush, isLocked } = en;
+    let qm = rsQualityMeta(st.relicPowerPct || 10, st.relicStar || 0);
+    let ico = _rsGetStoneIconUrl(st.id);
+    let bm = _rsStatusBadgeMeta(status);
+    let isSel = st.uid === _rsInvSelUid;
+    let subLine = '';
+    let quickBtn = '';
+    if (status === 'upgrade' && targets[0]) {
+      let t = targets[0];
+      subLine = `<span style="color:#fcd34d;font-weight:700;">${_rsEscHtml(t.slotLabel)} ${t.oldEffPct}% ➔ ${myPct}%</span>`;
+      quickBtn = `<button type="button" onclick="event.stopPropagation();window._rsInvRowAction('${st.uid}')" class="btn px-2.5 py-1 text-xs bg-amber-700 hover:bg-amber-600 text-white font-bold rs-row-act-btn">⬆️ 升級</button>`;
+    } else if (status === 'install') {
+      let emptyOnly = targets.filter(t => t.mode === 'empty');
+      if (emptyOnly.length === 1) {
+        let t = emptyOnly[0];
+        subLine = `<span style="color:#6ee7b7;">可直裝：${_rsEscHtml(t.slotLabel)}（空孔）</span>`;
+        quickBtn = `<button type="button" onclick="event.stopPropagation();window._rsInvDirectSocket('${t.host.uid}','${st.uid}')" class="btn px-3 py-1 text-xs bg-cyan-700 hover:bg-cyan-600 text-white font-bold rs-row-act-btn">💎 裝上</button>`;
+      } else {
+        subLine = `<span style="color:#6ee7b7;">可直裝 ${emptyOnly.length} 格（${emptyOnly.map(x => _rsEscHtml(x.slotLabel)).join('/')}）</span>`;
+        quickBtn = `<button type="button" onclick="event.stopPropagation();window._rsInvRowAction('${st.uid}')" class="btn px-2.5 py-1 text-xs bg-cyan-700 hover:bg-cyan-600 text-white font-bold rs-row-act-btn">💎 選格裝</button>`;
+      }
+    } else if (status === 'replace') {
+      subLine = `<span style="color:#93c5fd;">可替換：${targets.slice(0, 2).map(x => _rsEscHtml(x.slotLabel)).join('/')}${targets.length > 2 ? '…' : ''}</span>`;
+      quickBtn = `<button type="button" onclick="event.stopPropagation();window._rsInvRowAction('${st.uid}')" class="btn px-2.5 py-1 text-xs bg-slate-700 hover:bg-slate-600 text-amber-200 font-bold rs-row-act-btn">🔁 替換</button>`;
+    } else if (status === 'dup_active' && targets[0]) {
+      let t = targets[0];
+      subLine = `<span style="color:#fca5a5;">已裝於【${_rsEscHtml(t.slotLabel)}】(${t.oldEffPct}%)</span>`;
+      quickBtn = `<button type="button" onclick="event.stopPropagation();window._rsJumpToEquipSlot('${t.host.uid}')" class="btn px-2.5 py-1 text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 rs-row-act-btn">🔎 查看</button>`;
+    } else {
+      subLine = `<span style="color:#64748b;">${_rsEscHtml(noneReason || '無處可裝')}</span>`;
+      quickBtn = `<span style="font-size:11px;color:#64748b;padding:0 6px;flex-shrink:0;">無處裝</span>`;
+    }
+    let extraIcons = `${isLocked ? '<span title="已上鎖">🔒</span>' : ''}${isNamedCrush ? '<span title="已列固定粉碎名單">🗑️</span>' : ''}`;
+    return `<div onclick="window._rsSelectInvStone('${st.uid}')" class="rs-inv-row ${isSel ? 'is-selected' : ''}">
+      <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
+        ${ico ? `<span class="rs-stone-ico-wrap"><img src="${ico}" class="rs-stone-ico ${rsGetStoneFrameClass(st)}" alt="">${rsSlotBadgeHtml(st, 'is-mini')}</span>` : ''}
+        <div style="min-width:0;flex:1;">
+          <div style="display:flex;align-items:center;gap:4px;min-width:0;">
+            <span class="rs-status-pill ${bm.cls} is-xs">${bm.icon}</span>
+            ${_rsTierBadgeHtml(meta.tier, false)}
+            <span class="rs-inv-name" style="color:${qm.color};">${_rsEscHtml(meta.stoneName)}</span>
+            <b style="color:${qm.color};font-size:12px;flex-shrink:0;">${myPct}%</b>
+            ${(st.cnt || 1) > 1 ? `<span style="font-size:10.5px;color:#94a3b8;flex-shrink:0;">×${st.cnt}</span>` : ''}
+            ${extraIcons}
+          </div>
+          <div style="font-size:11px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${subLine}</div>
+        </div>
+      </div>
+      ${quickBtn}
+    </div>`;
+  }).join('') || `<div style="padding:18px;text-align:center;color:#64748b;font-size:12px;">目前沒有符合條件的背包遺物石。</div>`;
+
+  // 手機版底部詳情抽屜（層級 10252，高於一般內容、低於強制衝突彈窗 10260）
+  let drawerHtml = '';
+  if (_rsInvDrawerOpen && selEntry) {
+    drawerHtml = `<div id="rs-stone-drawer" onclick="if(event.target===this)window._rsCloseStoneDrawer()" style="position:fixed;inset:0;z-index:10252;background:rgba(0,0,0,0.74);display:flex;align-items:flex-end;justify-content:center;padding:10px;">
+      <div style="width:min(100%,520px);max-height:86vh;max-height:calc(100dvh - 28px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));display:flex;flex-direction:column;overflow:hidden;background:#0b1120;border:1.5px solid rgba(56,189,248,0.65);border-radius:12px;padding:12px;box-shadow:0 -12px 40px rgba(0,0,0,0.75);color:#f1f5f9;">
+        <div style="overflow-y:auto;flex:1 1 auto;min-height:0;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;">
+          ${_rsRenderStoneDetailHtml(selEntry, shards, true)}
+        </div>
+      </div>
+    </div>`;
+  }
+
+  return `${lastDiffHtml}
+    ${viewSwitcherHtml}
+    ${_rsRuleGuardBannerHtml()}
+    <div class="rs-inv-toolbar">
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+        <input id="rs-art-search" type="text" value="${_rsEscHtml(_rsArtSearch)}" placeholder="🔍 搜尋遺物石名稱、效果或部位" oninput="window._rsSetArtSearch(this.value)" style="flex:1;min-width:150px;min-height:38px;padding:6px 10px;border-radius:6px;background:#020617;border:1px solid #475569;color:#f1f5f9;font-size:13px;outline:none;">
+        <select onchange="window._rsSetInvSlotFilter(this.value)" style="min-height:38px;padding:4px 8px;border-radius:6px;background:#0f172a;border:1px solid #475569;color:#e2e8f0;font-size:12px;">
+          ${slotChoices.map(([k, lb]) => `<option value="${k}" ${_rsInvSlotFilter === k ? 'selected' : ''}>${lb}</option>`).join('')}
+        </select>
+      </div>
+      <div class="rs-st-filter-row">
+        ${pillBtn('all', '全部', fit.counts.all)}
+        ${pillBtn('install', '✅ 直裝', fit.counts.install)}
+        ${pillBtn('upgrade', '⬆️ 升級', fit.counts.upgrade)}
+        ${pillBtn('replace', '🔁 替換', fit.counts.replace)}
+        ${pillBtn('other', '其他', fit.counts.other)}
+      </div>
+    </div>
+    <div class="rs-inv-split">
+      <div id="rs-inv-list-scroll" class="rs-inv-list">${rowsHtml}</div>
+      <div class="rs-inv-detail-panel">${_rsRenderStoneDetailHtml(selEntry, shards, false)}</div>
+    </div>
+    ${drawerHtml}`;
+}
+
+window._rsSetSocketView = v => {
+  let next = (v === 'equip') ? 'equip' : 'stone';
+  if (typeof player !== 'undefined' && player) player.rsSocketView = next;
+  _rsInvDrawerOpen = false;
+  _rsInvPendingOverwrite = null;
+  _rsPendingConfirm = null;
+  if (typeof saveGame === 'function') saveGame();
+  renderRelicArtisanUI();
+};
+window._rsSetInvStatusFilter = k => { _rsInvStatusFilter = k || 'all'; _rsInvPendingOverwrite = null; renderRelicArtisanUI(); };
+window._rsSetInvSlotFilter = k => { _rsInvSlotFilter = k || 'all'; _rsInvPendingOverwrite = null; renderRelicArtisanUI(); };
+window._rsSelectInvStone = uid => {
+  _rsInvSelUid = uid;
+  _rsInvPendingOverwrite = null;
+  if (_rsIsMobileViewport()) _rsInvDrawerOpen = true;
+  renderRelicArtisanUI();
+};
+window._rsInvRowAction = uid => {
+  _rsInvSelUid = uid;
+  _rsInvPendingOverwrite = null;
+  if (_rsIsMobileViewport()) _rsInvDrawerOpen = true;
+  renderRelicArtisanUI();
+};
+window._rsCloseStoneDrawer = () => { _rsInvDrawerOpen = false; _rsInvPendingOverwrite = null; renderRelicArtisanUI(); };
+window._rsJumpToEquipSlot = hostUid => {
+  _rsSelHostUid = hostUid;
+  _rsInvDrawerOpen = false;
+  _rsInvPendingOverwrite = null;
+  if (typeof player !== 'undefined' && player) player.rsSocketView = 'equip';
+  renderRelicArtisanUI();
+};
+window._rsInvDirectSocket = (hUid, sUid) => {
+  _rsInvDrawerOpen = false;
+  _rsInvPendingOverwrite = null;
+  window._rsArtisanSocket(hUid, sUid, -1);
+};
+window._rsInvAskOverwrite = (hUid, sUid, rIdx) => {
+  let h = _rsFindHostEquip(hUid);
+  let s = rsFindStoneByUid(sUid);
+  let oldSt = (h && h.item && Array.isArray(h.item.relicStones)) ? h.item.relicStones[rIdx] : null;
+  let oldM = oldSt && RELIC_STONE_META[oldSt.id];
+  let newM = s && s.stone && RELIC_STONE_META[s.stone.id];
+  _rsInvPendingOverwrite = {
+    hostUid: hUid, stoneUid: sUid, replaceIdx: rIdx,
+    oldName: oldM ? `${oldM.stoneName} (${rsEffectivePowerPct(oldSt)}%)` : '舊遺物石',
+    newName: newM ? `${newM.stoneName} (${rsEffectivePowerPct(s.stone)}%)` : '新遺物石'
+  };
+  if (_rsIsMobileViewport()) _rsInvDrawerOpen = true;
+  renderRelicArtisanUI();
+};
+window._rsInvCancelOverwrite = () => { _rsInvPendingOverwrite = null; renderRelicArtisanUI(); };
+window._rsInvConfirmOverwrite = () => {
+  let po = _rsInvPendingOverwrite;
+  _rsInvPendingOverwrite = null;
+  _rsInvDrawerOpen = false;
+  if (po) window._rsArtisanSocket(po.hostUid, po.stoneUid, po.replaceIdx);
+};
+window._rsInvSafeUnsocket = (hUid, rIdx, sUid) => {
+  _rsInvPendingOverwrite = null;
+  let r = rsSafeUnsocketStone(hUid, rIdx);
+  if (r.ok) _rsArtBanner = { tone: 'ok', title: '🛡️ 安全拆石完成！舊石已完整退回背包，現在可直接裝上新石。' };
+  else _rsArtBanner = { tone: 'err', title: `❌ 安全拆石失敗：${r.reason}` };
+  _rsInvSelUid = sUid;
+  renderRelicArtisanUI();
+};
+window._rsNamedRequestAddFromDetail = stoneId => {
+  let meta = RELIC_STONE_META[stoneId];
+  let chk = rsDoesNameNeedRarePrompt(stoneId);
+  rsAddNamedAutoDismantle(stoneId, false);
+  _rsArtBanner = {
+    tone: 'ok',
+    title: `🗑️ 已將【${meta ? meta.stoneName : stoneId}】加入固定粉碎名單`,
+    detail: chk.needed ? '🛡️ 預設仍保護稀有／首顆；如需連稀有也粉碎，請至「♻️ 分解」分頁開啟授權。' : '每 5 分鐘自動粉碎，亦可至「♻️ 分解」一鍵立即清理。'
+  };
+  renderRelicArtisanUI();
+};
+
+// 工作區 ①：裝備鑲嵌（雙視角：🎒 依石頭［物品欄預設］｜🛡️ 依裝備［部位矩陣＋角標］）
+function _rsRenderArtisanSocketWorkspace(qLower, shards) {
+  let fit = rsBuildFitIndex();
+  let hosts = fit.hosts;
+  let view = _rsGetSocketView();
 
   let lastDiffHtml = '';
   if (_rsLastSocketDiff && _rsLastSocketDiff.rows && _rsLastSocketDiff.rows.length) {
@@ -3688,7 +4781,22 @@ function _rsRenderArtisanSocketWorkspace(qLower, shards) {
     </div>`;
   }
 
-  // 依裝備位置固定分組（4 欄固定矩陣・無捲軸・一眼找到目標部位）
+  let actionableCnt = fit.counts.upgrade + fit.counts.install;
+  let viewSwitcherHtml = `<div class="rs-view-switch" role="tablist">
+    <button type="button" onclick="window._rsSetSocketView('stone')" class="rs-view-btn ${view === 'stone' ? 'is-active' : ''}">🎒 依石頭（物品欄）${actionableCnt > 0 ? ` <span class="rs-view-cnt">${actionableCnt}</span>` : ''}</button>
+    <button type="button" onclick="window._rsSetSocketView('equip')" class="rs-view-btn ${view === 'equip' ? 'is-active' : ''}">🛡️ 依裝備（部位矩陣）</button>
+  </div>`;
+
+  if (view === 'stone') {
+    return _rsRenderStoneInventoryView(fit, qLower, shards, lastDiffHtml, viewSwitcherHtml);
+  }
+
+  if (!_rsSelHostUid || !hosts.some(h => h.item.uid === _rsSelHostUid)) {
+    _rsSelHostUid = hosts[0] ? hosts[0].item.uid : null;
+  }
+  let selH = hosts.find(h => h.item.uid === _rsSelHostUid);
+
+  // 依裝備位置固定分組（4 欄固定矩陣・無捲軸・一目了然＋右上優先角標）
   const SLOT_GROUPS = [
     {
       title: '⚔️ 武器・防具',
@@ -3750,17 +4858,22 @@ function _rsRenderArtisanSocketWorkspace(qLower, shards) {
           const itemName = (typeof DB !== 'undefined' && DB.items[h.item.id]) ? DB.items[h.item.id].n : h.item.id;
           const plus = (h.item.en || 0) > 0 ? `+${h.item.en} ` : '';
           const fullTitle = `${sl.lbl}｜${plus}${itemName}`;
+          const sb = fit.slotBadges[sl.k];
+          const badgeHtml = (sb && sb.type !== 'none')
+            ? `<span class="rs-slot-badge is-${sb.type === 'upgrade' ? 'upg' : (sb.type === 'install' ? 'add' : 'emp')}" title="${sb.type === 'upgrade' ? '有可升級同名遺物石' : (sb.type === 'install' ? '有空孔且背包有可直裝遺物石' : '有空孔待鑲嵌')}">${sb.text}</span>`
+            : '';
           return `<button type="button" onclick="window._rsSelectHost('${h.item.uid}')" title="${_rsEscHtml(fullTitle)}" class="rs-eq-cell ${active ? 'is-active' : ''}">
             <span class="rs-eq-tag">${sl.lbl}</span>
             <span class="rs-eq-name">${plus}${_rsEscHtml(itemName)}</span>
             <span class="rs-eq-dots">${_rsHostDotsHtml(h.item)}</span>
+            ${badgeHtml}
           </button>`;
         }).join('')}
       </div>
     </div>`).join('')}</div>`;
 
   if (!selH) {
-    return `${lastDiffHtml}${_rsRenderFilterToolbar({ showTags: true, hideSlotBtns: true })}<div class="text-xs text-slate-400 p-3 rounded bg-slate-900 border border-slate-700">身上尚未穿戴可開孔的實體武器／防具／飾品。</div>`;
+    return `${lastDiffHtml}${viewSwitcherHtml}${_rsRenderFilterToolbar({ showTags: true, hideSlotBtns: true })}<div class="text-xs text-slate-400 p-3 rounded bg-slate-900 border border-slate-700">身上尚未穿戴可開孔的實體武器／防具／飾品。</div>`;
   }
 
   let e = selH.item;
@@ -3769,10 +4882,21 @@ function _rsRenderArtisanSocketWorkspace(qLower, shards) {
   let cur = Array.isArray(e.relicStones) ? e.relicStones : [];
   let isFull = cur.length >= mx;
   let targetReplaceIdx = isFull ? Math.max(0, Math.min(cur.length - 1, _rsReplaceIdx || 0)) : -1;
+  if (isFull && cur[targetReplaceIdx] && cur[targetReplaceIdx].lock) {
+    let _firstUnlock = cur.findIndex(s => s && !s.lock);
+    if (_firstUnlock >= 0) targetReplaceIdx = _firstUnlock;
+  }
   if (isFull) _rsReplaceIdx = targetReplaceIdx;
 
   let activeRws = rsEvalHostRunewords(e);
   let activeRwIds = new Set(activeRws.map(r => r.id));
+
+  let cmap = rsGetEquippedConflictMap();
+  let hostKey = e.uid || selH.slot;
+  let isOffhandHost = selH.slot === 'offwpn';
+  let offhandBannerHtml = isOffhandHost
+    ? `<div style="margin-bottom:8px;padding:7px 10px;border-radius:7px;background:rgba(154,52,18,0.38);border:1px solid rgba(251,146,60,0.75);font-size:11.5px;color:#fed7aa;font-weight:700;">⚠️ 目前對象為【副手武器】：此裝備所有遺物石效能與數值將折半（×50%），下方預覽已自動折算。</div>`
+    : '';
 
   let slotsHtml = '';
   for (let idx = 0; idx < mx; idx++) {
@@ -3785,24 +4909,37 @@ function _rsRenderArtisanSocketWorkspace(qLower, shards) {
       let tagBadges = rsFormatTagBadgesHtml(st);
       let ico = _rsGetStoneIconUrl(st.id);
       let isTarget = isFull && targetReplaceIdx === idx;
+      let conflict = cmap.inactiveSlots.get(`${hostKey}:${idx}`);
       let targetCtrl = isFull
-        ? (isTarget
-          ? `<span class="px-1.5 py-0.5 rounded bg-amber-950 border border-amber-500 text-amber-200 text-[10px] font-bold">🎯 將覆蓋此孔</span>`
-          : `<button onclick="window._rsSelectReplaceIdx(${idx})" class="btn px-2 py-0.5 text-[11px] bg-slate-700 hover:bg-slate-600 text-amber-200">🎯 設為覆蓋目標</button>`)
+        ? (st.lock
+          ? `<span class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-slate-400 text-[10px] font-bold" title="已上鎖舊石禁止覆蓋">🔒 已上鎖</span>`
+          : (isTarget
+            ? `<span class="px-1.5 py-0.5 rounded bg-amber-950 border border-amber-500 text-amber-200 text-[10px] font-bold">🎯 將覆蓋此孔</span>`
+            : `<button onclick="window._rsSelectReplaceIdx(${idx})" class="btn px-2 py-0.5 text-[11px] bg-slate-700 hover:bg-slate-600 text-amber-200">🎯 設為覆蓋目標</button>`))
         : '';
       let canUnsocket = shards >= uc.shards && (player.gold || 0) >= uc.gold;
-      slotsHtml += `<div class="flex flex-wrap items-center justify-between gap-2 p-2 rounded bg-slate-800 border ${isTarget ? 'rs-slot-card-target' : 'border-cyan-500/70'}">
+      let conflictBadge = conflict
+        ? ` <span style="font-size:10.5px;font-weight:800;color:#fecaca;background:rgba(185,28,28,0.88);border:1px solid #f87171;border-radius:4px;padding:1px 5px;">⚠️ 同名衝突・未生效</span>`
+        : '';
+      let conflictNote = conflict
+        ? `<div style="font-size:11px;color:#fca5a5;margin-top:2px;">已與【${_rsEscHtml(conflict.conflictSlotLabel)}・${_rsEscHtml(conflict.conflictHostName)}（${conflict.conflictEffPct}%）】重複，此顆目前不計入屬性；可免費退回背包！</div>`
+        : '';
+      let unsocketBtn = conflict
+        ? `<button onclick="window._rsDoFreeReturnConflict('${e.uid}',${idx})" class="btn px-2.5 py-1 text-[11px] bg-emerald-700 hover:bg-emerald-600 text-white font-bold" style="border-color:#34d399;">🆓 免費退回背包</button>`
+        : `<button onclick="window._rsDoUnsocket('${e.uid}',${idx})" ${!canUnsocket ? 'disabled' : ''} title="${canUnsocket ? '安全取下並完整退回背包' : `需要 ${uc.shards} 碎片與 ${uc.gold.toLocaleString()} 金幣`}" class="btn px-2 py-1 text-[11px] bg-emerald-800 hover:bg-emerald-700 text-emerald-100">🛡️ 安全拆石(${uc.shards}片)</button>`;
+      slotsHtml += `<div class="flex flex-wrap items-center justify-between gap-2 p-2 rounded ${conflict ? 'bg-red-950/50 border-red-500/80' : 'bg-slate-800'} border ${conflict ? '' : (isTarget ? 'rs-slot-card-target' : 'border-cyan-500/70')}">
         <div class="flex items-center gap-2 text-xs min-w-0">
           ${ico ? `<span class="rs-stone-ico-wrap"><img src="${ico}" class="rs-stone-ico ${rsGetStoneFrameClass(st)}" alt="">${rsSlotBadgeHtml(st, 'is-mini')}</span>` : ''}
           <div>
-            <div>${_rsTierBadgeHtml(meta.tier, false)} <b style="color:${qm.color}">孔位 ${idx + 1}：${meta.stoneName} (${rsEffectivePowerPct(st)}%・${qm.label})</b> ${tagBadges}</div>
-            ${asc ? `<div class="text-amber-300 text-[11px]">⭐ 古物昇華：${asc.summary}</div>` : ''}
+            <div>${_rsTierBadgeHtml(meta.tier, false)} <b style="color:${qm.color}">孔位 ${idx + 1}：${meta.stoneName} (${rsEffectivePowerPct(st)}%・${qm.label})</b> ${tagBadges}${conflictBadge}</div>
+            ${conflictNote}
+            ${!conflict && asc ? `<div class="text-amber-300 text-[11px]">⭐ 古物昇華：${asc.summary}</div>` : ''}
           </div>
         </div>
         <div class="flex flex-wrap gap-1 shrink-0 items-center">
           ${targetCtrl}
           <button onclick="window._rsJumpRefine('${st.uid}')" class="btn px-2 py-1 text-[11px] bg-purple-700 hover:bg-purple-600 text-white">⚒️ 去洗練</button>
-          <button onclick="window._rsDoUnsocket('${e.uid}',${idx})" ${!canUnsocket ? 'disabled' : ''} title="${canUnsocket ? '安全取下並完整退回背包' : `需要 ${uc.shards} 碎片與 ${uc.gold.toLocaleString()} 金幣`}" class="btn px-2 py-1 text-[11px] bg-emerald-800 hover:bg-emerald-700 text-emerald-100">🛡️ 安全拆石(${uc.shards}片)</button>
+          ${unsocketBtn}
         </div>
       </div>`;
     } else {
@@ -3813,7 +4950,18 @@ function _rsRenderArtisanSocketWorkspace(qLower, shards) {
   // v4.23a 暫時移除遺物工匠符文配對／符文之語配方區塊（待重新設計）
   let rwSection = '';
 
+  let hostSlotKey = rsHostSlotOf(e);
   let compatAll = (player.inv || []).filter(i => isRelicStoneItem(i) && (rsCanSocketStone(e, i, -1).ok || (cur.length > 0 && rsCanSocketStone(e, i, targetReplaceIdx).ok)));
+  let compatSet = new Set(compatAll.map(i => i.uid));
+  // 保留「部位相符但因全身唯一／舊石上鎖被阻擋」的石頭，反灰標明原因而非靜默消失
+  let blockedSlotStones = (player.inv || []).filter(i => {
+    if (!isRelicStoneItem(i) || compatSet.has(i.uid)) return false;
+    let m = RELIC_STONE_META[i.id];
+    if (!m) return false;
+    let slotOk = m.exclusiveTargets ? m.exclusiveTargets.includes(e.id) : (m.origSlot === hostSlotKey);
+    if (!slotOk) return false;
+    return _rsMatchesStoneQuery(i, qLower, _rsArtFilter);
+  });
   let compatFiltered = compatAll.filter(st => _rsMatchesStoneQuery(st, qLower, _rsArtFilter));
   let compatSorted = _rsSortStoneList(compatFiltered, _rsArtSort).sort((a, b) => {
     let ma = RELIC_STONE_META[a.id], mb = RELIC_STONE_META[b.id];
@@ -3833,6 +4981,10 @@ function _rsRenderArtisanSocketWorkspace(qLower, shards) {
     let prevMeta = RELIC_STONE_META[prevStone.id];
     let prevRows = rsPreviewSocketStatDiff(e, prevStone, targetReplaceIdx);
     let rwPrev = rsPreviewNearRunewords(e, prevStone, targetReplaceIdx);
+    let prevDimHints = _rsGetSocketDiminishHints(e, selH.slot, prevStone, targetReplaceIdx);
+    let prevDimHtml = prevDimHints.length
+      ? prevDimHints.map(txt => `<div style="font-size:11px;color:#fde047;background:rgba(113,63,18,0.38);border:1px solid rgba(250,204,21,0.45);border-radius:5px;padding:4px 7px;margin-top:4px;">${_rsEscHtml(txt)}</div>`).join('')
+      : '';
     let repNote = (targetReplaceIdx >= 0 && cur[targetReplaceIdx] && RELIC_STONE_META[cur[targetReplaceIdx].id])
       ? `（將覆蓋銷毀孔 ${targetReplaceIdx + 1}「${RELIC_STONE_META[cur[targetReplaceIdx].id].stoneName}」）`
       : '';
@@ -3852,33 +5004,60 @@ function _rsRenderArtisanSocketWorkspace(qLower, shards) {
     previewBoxHtml = `<div class="p-2 mt-2 rounded bg-slate-950 border border-cyan-500 text-xs">
       <div class="font-bold text-cyan-300">📊 鑲嵌前後數值預覽：${_rsTierBadgeHtml(prevMeta.tier, false)} <b>${prevMeta.stoneName} (${rsEffectivePowerPct(prevStone)}%)</b> ${rsFormatTagBadgesHtml(prevStone)}<span class="text-amber-300">${repNote}</span></div>
       ${_rsRenderDiffSummaryHtml(prevRows, false)}
+      ${prevDimHtml}
       ${rwHintHtml}
     </div>`;
   }
 
   let overwriteConfirmHtml = '';
   if (_rsPendingConfirm && _rsPendingConfirm.type === 'overwrite' && _rsPendingConfirm.hostUid === e.uid) {
-    overwriteConfirmHtml = `<div class="rs-confirm-box">
-      <div class="font-bold">⚠️ 確認覆蓋高階遺物石？</div>
-      <div class="mt-1">免費覆蓋孔位 ${_rsPendingConfirm.replaceIdx + 1} 將會<b>永久銷毀</b>「${_rsEscHtml(_rsPendingConfirm.oldName)}」，改鑲嵌「${_rsEscHtml(_rsPendingConfirm.newName)}」。若想保留舊石，請先點上方綠色「🛡️ 安全拆石」。</div>
-      <div class="flex gap-2 mt-2">
-        <button onclick="window._rsConfirmPendingAction()" class="btn px-3 py-1 text-xs bg-amber-700 hover:bg-amber-600 text-white font-bold">✅ 確認覆蓋並銷毀舊石</button>
-        <button onclick="window._rsCancelPendingAction()" class="btn px-3 py-1 text-xs bg-slate-700 text-slate-200">取消</button>
+    let _poOld = cur[_rsPendingConfirm.replaceIdx];
+    let _poUc = _poOld ? rsUnsocketCost(_poOld) : { shards: 0, gold: 0 };
+    let _poCanSafe = shards >= _poUc.shards && (player.gold || 0) >= _poUc.gold;
+    overwriteConfirmHtml = `<div class="rs-confirm-box" style="margin-top:8px;padding:10px;border-radius:8px;border:1.5px solid #f59e0b;background:linear-gradient(180deg,rgba(69,10,10,0.45),rgba(15,23,42,0.96));">
+      <div class="font-bold text-amber-300">⚠️ 確認要免費覆蓋孔位 ${_rsPendingConfirm.replaceIdx + 1} 嗎？</div>
+      <div class="mt-1 text-slate-200 text-xs">免費覆蓋將會<b style="color:#f87171;">永久銷毀</b>「${_rsEscHtml(_rsPendingConfirm.oldName)}」，改鑲嵌「${_rsEscHtml(_rsPendingConfirm.newName)}」。若想保留舊石，建議改點下方綠色「安全拆石」。</div>
+      <div class="flex flex-wrap gap-2 mt-2">
+        <button onclick="window._rsCancelPendingAction();window._rsDoUnsocket('${e.uid}',${_rsPendingConfirm.replaceIdx})" ${!_poCanSafe ? 'disabled' : ''} title="${_poCanSafe ? '安全拆下並保留舊石至背包' : `需要 ${_poUc.shards} 碎片與 ${_poUc.gold.toLocaleString()} 金幣`}" class="btn px-3 py-1.5 text-xs bg-emerald-800 hover:bg-emerald-700 text-emerald-100 font-bold">🛡️ 改用安全拆石保留舊石（${_poUc.shards}片）</button>
+        <button onclick="window._rsConfirmPendingAction()" class="btn px-3 py-1.5 text-xs bg-red-800 hover:bg-red-700 text-red-100 font-bold">🔥 確認覆蓋並銷毀</button>
+        <button onclick="window._rsCancelPendingAction()" class="btn px-3 py-1.5 text-xs bg-slate-700 text-slate-200">取消</button>
       </div>
     </div>`;
   }
 
-  let bagListHtml = compatSorted.length
-    ? `<div class="flex flex-col gap-1" style="max-height:224px;overflow-y:auto;">` + compatSorted.slice(0, 120).map(st => {
+  let blockedRowsHtml = blockedSlotStones.slice(0, 40).map(st => {
+    let meta = RELIC_STONE_META[st.id];
+    let qm = rsQualityMeta(st.relicPowerPct || 10, st.relicStar || 0);
+    let ico = _rsGetStoneIconUrl(st.id);
+    let chk = rsCanSocketStone(e, st, isFull ? targetReplaceIdx : -1);
+    let reasonTag = chk.duplicate
+      ? `🔒 已鑲嵌於【${_rsEscHtml(chk.conflictWhere || '其他裝備')}】`
+      : (chk.lockedOld ? '🔒 目標孔位舊石已上鎖' : `🔒 ${_rsEscHtml(chk.reason || '不可鑲嵌')}`);
+    return `<div class="p-2 rounded bg-slate-900/60 border border-dashed border-slate-600 text-xs" style="opacity:0.74;">
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <div class="flex items-center gap-1.5 min-w-0">
+          ${ico ? `<span class="rs-stone-ico-wrap"><img src="${ico}" class="${rsGetStoneFrameClass(st)}" style="width:20px;height:20px;object-fit:contain;flex-shrink:0;filter:grayscale(0.5);" alt="">${rsSlotBadgeHtml(st, 'is-mini')}</span>` : ''}
+          <span style="color:#94a3b8;font-weight:bold;">${_rsTierBadgeHtml(meta.tier, false)} 💎 ${meta.stoneName} (${rsEffectivePowerPct(st)}%・${qm.label})</span>
+        </div>
+        <span style="font-size:11px;padding:2px 7px;border-radius:5px;background:rgba(127,29,29,0.48);border:1px solid rgba(248,113,113,0.48);color:#fca5a5;font-weight:700;white-space:nowrap;">${reasonTag}</span>
+      </div>
+    </div>`;
+  }).join('');
+
+  let bagListHtml = (compatSorted.length || blockedSlotStones.length)
+    ? `<div class="flex flex-col gap-1" style="max-height:240px;overflow-y:auto;">` + compatSorted.slice(0, 120).map(st => {
       let meta = RELIC_STONE_META[st.id];
       let qm = rsQualityMeta(st.relicPowerPct || 10, st.relicStar || 0);
       let isExclMatch = !!(meta.exclusiveTargets && meta.exclusiveTargets.includes(e.id));
       let isSel = st.uid === _rsPreviewStoneUid;
       let diffRows = rsPreviewSocketStatDiff(e, st, targetReplaceIdx);
       let ico = _rsGetStoneIconUrl(st.id);
+      let oldLocked = isFull && cur[targetReplaceIdx] && cur[targetReplaceIdx].lock;
       let actBtn = !isFull
         ? `<button onclick="event.stopPropagation();window._rsArtisanSocket('${e.uid}','${st.uid}',-1)" class="btn px-2.5 py-1 text-xs bg-cyan-700 hover:bg-cyan-600 text-white font-bold shrink-0">💎 鑲嵌</button>`
-        : `<button onclick="event.stopPropagation();window._rsTryArtisanSocket('${e.uid}','${st.uid}',${targetReplaceIdx})" class="btn px-2.5 py-1 text-xs bg-amber-800 hover:bg-amber-700 text-amber-100 shrink-0" title="免費覆蓋將會銷毀孔${targetReplaceIdx + 1}的舊石">🔄 覆蓋孔${targetReplaceIdx + 1}</button>`;
+        : (oldLocked
+          ? `<button disabled class="btn px-2.5 py-1 text-xs bg-slate-800 text-slate-500 border-slate-700 shrink-0" title="目標孔位舊石已上鎖保護，禁止覆蓋">🔒 孔${targetReplaceIdx + 1}已上鎖</button>`
+          : `<button onclick="event.stopPropagation();window._rsTryArtisanSocket('${e.uid}','${st.uid}',${targetReplaceIdx})" class="btn px-2.5 py-1 text-xs bg-amber-800 hover:bg-amber-700 text-amber-100 shrink-0" title="免費覆蓋將會銷毀孔${targetReplaceIdx + 1}的舊石">🔄 覆蓋孔${targetReplaceIdx + 1}</button>`);
       return `<div onclick="window._rsSelectPreviewStone('${st.uid}')" class="p-2 rounded cursor-pointer ${isSel ? 'bg-slate-900 border-cyan-500' : (isExclMatch ? 'bg-amber-950/40 border-amber-500/60' : 'bg-slate-800 border-slate-700')} border text-xs">
         <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-1.5 min-w-0">
@@ -3889,14 +5068,17 @@ function _rsRenderArtisanSocketWorkspace(qLower, shards) {
         </div>
         ${_rsRenderDiffSummaryHtml(diffRows, true)}
       </div>`;
-    }).join('') + `</div>`
+    }).join('') + blockedRowsHtml + `</div>`
     : `<div class="text-xs text-slate-400 p-2 rounded bg-slate-950">目前背包沒有符合篩選與裝備條件的遺物石。</div>`;
 
   let socketToolbarHtml = _rsRenderFilterToolbar({ hideSlotBtns: true });
 
   return `${lastDiffHtml}
+    ${viewSwitcherHtml}
+    ${_rsRuleGuardBannerHtml()}
     ${hostBtns}
     <div class="p-3 rounded-lg bg-slate-900 border border-slate-700">
+      ${offhandBannerHtml}
       <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
         <div class="font-bold text-sm text-amber-300">⚔️ [已穿戴] ${typeof getItemFullName === 'function' ? getItemFullName(e) : hostDef.n}（孔位 ${cur.length}/${mx} ${_rsHostDotsHtml(e)}）</div>
         <div class="text-[11px] text-slate-400">${isFull ? `⚠️ 孔位已滿：目前瞄準 <b class="text-amber-300">孔位 ${targetReplaceIdx + 1}</b>（覆蓋會銷毀舊石，想保留請按「安全拆石」）` : '💡 尚有空孔，點選下方石頭預覽後按「鑲嵌」'}</div>
@@ -3906,7 +5088,7 @@ function _rsRenderArtisanSocketWorkspace(qLower, shards) {
       ${previewBoxHtml}
       ${overwriteConfirmHtml}
       <div class="mt-3">${socketToolbarHtml}</div>
-      <div class="text-xs font-bold text-slate-300 mt-2 mb-1">背包中可鑲嵌遺物石（符合 ${compatSorted.length} / 總相容 ${compatAll.length} 顆${compatSorted.length > 120 ? '，顯示前 120 顆' : ''}｜點列預覽上方詳細增減）：</div>
+      <div class="text-xs font-bold text-slate-300 mt-2 mb-1">背包中同部位遺物石（可鑲嵌 ${compatSorted.length} 顆${blockedSlotStones.length ? ` ｜ 已阻擋 ${blockedSlotStones.length} 顆` : ''}｜點列預覽上方詳細增減）：</div>
       ${bagListHtml}
     </div>`;
 }
@@ -4122,44 +5304,195 @@ function _rsRenderArtisanForgeWorkspace(qLower, shards) {
     </div>`;
 }
 
-// 工作區 ③：碎片與分解（合併「分解多餘石頭」＋「材料／金幣換碎片」）
-function _rsRenderArtisanShardsWorkspace(qLower, autoTh) {
-  let isSubEx = (_rsNpcTab === 'exchange');
-  let subSwitcher = `<div class="flex gap-1.5 mb-2">
-    <button onclick="window._rsSwitchArtisanTab('dismantle')" class="btn flex-1 px-2.5 py-1.5 text-xs font-bold ${!isSubEx ? 'bg-red-800 text-white border-red-500' : 'bg-slate-800 text-slate-300 border-slate-700'}">♻️ 分解遺物石</button>
-    <button onclick="window._rsSwitchArtisanTab('exchange')" class="btn flex-1 px-2.5 py-1.5 text-xs font-bold ${isSubEx ? 'bg-cyan-700 text-white border-cyan-500' : 'bg-slate-800 text-slate-300 border-slate-700'}">✨ 材料換碎片</button>
-  </div>`;
+let _rsNamedSearchQuery = '';
+let _rsNamedSearchTimer = null;
+let _rsNamedComposing = false;
+let _rsPendingNamedAdd = null; // { stoneId, reasons }
+let _rsNamedPreviewOpen = false;
 
-  if (isSubEx) {
-    let isClassic = _rsIsClassicMode();
-    let offers = rsGetExchangeOffers();
-    let offerRows = offers.map(o => {
-      let avail = o.goldCost ? Math.floor((Number(player.gold) || 0) / o.goldCost) : rsCountInvItem(o.id);
-      let ownText = o.goldCost ? `${(Number(player.gold) || 0).toLocaleString()} 金幣（可換 ${avail} 次）` : `持有 <b>${avail.toLocaleString()}</b> 個`;
-      return `<div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg bg-slate-900 border border-slate-700">
-        <div>
-          <div class="text-sm font-bold text-slate-100">${o.icon} ${o.name} <span class="text-cyan-300 text-xs ml-1">➔ 遺物碎片 ×${o.shardsPerUnit}</span></div>
-          <div class="text-[11px] text-slate-400">${o.note} ｜ 目前${ownText}</div>
-        </div>
-        <div class="flex gap-1.5 shrink-0">
-          <button onclick="window._rsDoExchange('${o.id}', 1)" ${avail < 1 ? 'disabled' : ''} class="btn px-2.5 py-1 text-xs bg-cyan-800 hover:bg-cyan-600 text-white font-bold">兌換 ×1</button>
-          <button onclick="window._rsDoExchange('${o.id}', 5)" ${avail < 5 ? 'disabled' : ''} class="btn px-2.5 py-1 text-xs bg-cyan-700 hover:bg-cyan-600 text-white font-bold">×5</button>
-          <button onclick="window._rsDoExchange('${o.id}', 'all')" ${avail < 1 ? 'disabled' : ''} class="btn px-2.5 py-1 text-xs bg-amber-700 hover:bg-amber-600 text-white font-bold">全部(${avail})</button>
-        </div>
-      </div>`;
-    }).join('');
-    return `${subSwitcher}
-      <div class="p-3 rounded-lg bg-slate-900 border ${isClassic ? 'border-amber-700' : 'border-cyan-700'} mb-2 text-xs flex items-center justify-between flex-wrap gap-2">
-        <span>✨ 歐林工坊可將多餘結晶、進階材料或金幣高純度精煉為【遺物碎片】，加速遺物石效能洗練與安全拆石。</span>
-        <span class="px-2 py-0.5 rounded font-bold ${isClassic ? 'bg-amber-950 text-amber-300 border border-amber-600' : 'bg-cyan-950 text-cyan-300 border border-cyan-500'}">${isClassic ? '🛡️ 經典無席琳專屬配方' : '🔮 標準席琳結晶配方'}</span>
-      </div>
-      <div class="flex flex-col gap-2">${offerRows}</div>`;
+function _rsRenderNamedSearchResultsHtml(q) {
+  let kw = String(q || '').trim().toLowerCase();
+  if (!kw) return '';
+  let matches = [];
+  for (const id of RELIC_STONE_IDS) {
+    let m = RELIC_STONE_META[id];
+    if (!m) continue;
+    let hay = `${m.stoneName} ${m.origName || ''} ${m.slotLabel || ''} T${m.tier || 1}`.toLowerCase();
+    if (hay.includes(kw)) matches.push({ id, meta: m });
   }
+  if (!matches.length) return `<div style="font-size:11.5px;color:#94a3b8;padding:6px 8px;">找不到名稱含「${_rsEscHtml(q)}」的遺物石。</div>`;
+  let capped = matches.slice(0, 30);
+  let rows = capped.map(({ id, meta }) => {
+    let listed = rsIsNamedAutoDismantle(id);
+    let ico = _rsGetStoneIconUrl(id);
+    return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border-bottom:1px solid rgba(51,65,85,0.55);font-size:12px;">
+      <div style="display:flex;align-items:center;gap:6px;min-width:0;flex:1;">
+        ${ico ? `<img src="${ico}" style="width:20px;height:20px;object-fit:contain;flex-shrink:0;" alt="">` : ''}
+        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${_rsTierBadgeHtml(meta.tier, false)} <b style="color:#e2e8f0;">${_rsEscHtml(meta.stoneName)}</b> <span style="color:#94a3b8;font-size:11px;">[${_rsEscHtml(meta.slotLabel || '')}]</span></span>
+      </div>
+      ${listed
+        ? `<button type="button" onclick="window._rsNamedRemove('${id}')" class="btn px-2 py-1 text-[11px] bg-slate-700 hover:bg-slate-600 text-slate-200 shrink-0" style="min-height:36px;">移出名單</button>`
+        : `<button type="button" onclick="window._rsNamedRequestAdd('${id}')" class="btn px-2.5 py-1 text-[11px] bg-rose-800 hover:bg-rose-700 text-rose-100 font-bold shrink-0" style="min-height:36px;">＋ 加入粉碎</button>`}
+    </div>`;
+  }).join('');
+  let moreNote = matches.length > 30 ? `<div style="font-size:11px;color:#fbbf24;padding:5px 8px;text-align:center;">命中 ${matches.length} 種，僅顯示前 30 筆，請輸入更精確關鍵字縮小範圍</div>` : '';
+  return `<div style="margin-top:6px;max-height:220px;overflow-y:auto;border:1px solid rgba(244,63,94,0.45);border-radius:7px;background:#020617;">${rows}${moreNote}</div>`;
+}
+
+window._rsOnNamedSearchInput = el => {
+  if (_rsNamedComposing) return;
+  _rsNamedSearchQuery = el ? el.value : '';
+  if (_rsNamedSearchTimer) clearTimeout(_rsNamedSearchTimer);
+  _rsNamedSearchTimer = setTimeout(() => {
+    let box = document.getElementById('rs-named-search-results');
+    if (box) box.innerHTML = _rsRenderNamedSearchResultsHtml(_rsNamedSearchQuery);
+  }, 150);
+};
+window._rsOnNamedCompStart = () => { _rsNamedComposing = true; };
+window._rsOnNamedCompEnd = el => { _rsNamedComposing = false; window._rsOnNamedSearchInput(el); };
+
+window._rsNamedRequestAdd = stoneId => {
+  let meta = RELIC_STONE_META[stoneId];
+  let chk = rsDoesNameNeedRarePrompt(stoneId);
+  if (chk.needed) {
+    _rsPendingNamedAdd = { stoneId, reasons: chk.reasons };
+    renderRelicArtisanUI();
+    return;
+  }
+  rsAddNamedAutoDismantle(stoneId, false);
+  _rsPendingNamedAdd = null;
+  _rsArtBanner = { tone: 'ok', title: `🗑️ 已加入固定粉碎名單：【${meta ? meta.stoneName : stoneId}】（不論品質每 5 分鐘自動粉碎，亦可按「一鍵立即粉碎」）` };
+  renderRelicArtisanUI();
+};
+
+window._rsNamedConfirmAdd = (stoneId, rareOk) => {
+  let meta = RELIC_STONE_META[stoneId];
+  rsAddNamedAutoDismantle(stoneId, !!rareOk);
+  _rsPendingNamedAdd = null;
+  _rsArtBanner = {
+    tone: rareOk ? 'warn' : 'ok',
+    title: `🗑️ 已加入固定粉碎名單：【${meta ? meta.stoneName : stoneId}】`,
+    detail: rareOk ? '⚠️ 已授權：連同稀有 T 階／圖鑑首顆也會粉碎（手動上鎖／已養成／方案引用仍保護）' : '🛡️ 預設模式：仍保留受 T 階與圖鑑首顆保護之個體'
+  };
+  renderRelicArtisanUI();
+};
+
+window._rsNamedCancelAdd = () => { _rsPendingNamedAdd = null; renderRelicArtisanUI(); };
+
+window._rsNamedRemove = stoneId => {
+  let meta = RELIC_STONE_META[stoneId];
+  rsRemoveNamedAutoDismantle(stoneId);
+  if (_rsPendingNamedAdd && _rsPendingNamedAdd.stoneId === stoneId) _rsPendingNamedAdd = null;
+  _rsArtBanner = { tone: 'ok', title: `↩ 已將【${meta ? meta.stoneName : stoneId}】移出指定固定粉碎名單` };
+  renderRelicArtisanUI();
+};
+
+window._rsNamedToggleRare = stoneId => {
+  let cur = rsIsNamedRareOk(stoneId);
+  rsAddNamedAutoDismantle(stoneId, !cur);
+  let meta = RELIC_STONE_META[stoneId];
+  _rsArtBanner = {
+    tone: !cur ? 'warn' : 'ok',
+    title: !cur ? `⚠️ 【${meta ? meta.stoneName : stoneId}】已改為「連稀有／首顆也粉碎」` : `🛡️ 【${meta ? meta.stoneName : stoneId}】已恢復「保留稀有／首顆」`
+  };
+  renderRelicArtisanUI();
+};
+
+window._rsToggleNamedPreview = open => {
+  _rsNamedPreviewOpen = !!open;
+  renderRelicArtisanUI();
+};
+
+window._rsDoExecuteNamedDismantle = () => {
+  _rsNamedPreviewOpen = false;
+  let r = rsExecuteNamedDismantleNow();
+  if (r.ok) _rsArtBanner = { tone: 'ok', title: `♻️ 指定粉碎完成：共粉碎 ${r.count} 顆遺物石 ➔ 獲得遺物碎片 ×${r.shards}！` };
+  else _rsArtBanner = { tone: 'warn', title: r.reason || '目前名單內沒有可立即粉碎的未保護遺物石' };
+  renderRelicArtisanUI();
+};
+
+// 工作區 ③：遺物石分解（分解多餘石頭 ＋ 指定名稱固定自動粉碎）
+function _rsRenderArtisanShardsWorkspace(qLower, autoTh) {
+  let norm = rsNormalizeDismantleList(player);
+  let namedIds = norm.ids;
+  let namedPrev = rsPreviewNamedDismantle(player);
+
+  let rarePromptHtml = '';
+  if (_rsPendingNamedAdd && _rsPendingNamedAdd.stoneId) {
+    let pm = RELIC_STONE_META[_rsPendingNamedAdd.stoneId];
+    let pName = pm ? pm.stoneName : _rsPendingNamedAdd.stoneId;
+    rarePromptHtml = `<div style="margin-top:8px;padding:10px;border-radius:8px;border:1.5px solid #f59e0b;background:linear-gradient(180deg,rgba(120,53,15,0.42),rgba(15,23,42,0.96));font-size:12px;line-height:1.5;">
+      <div style="font-weight:800;color:#fcd34d;">⚠️ 【${_rsEscHtml(pName)}】受高階／圖鑑首顆保護</div>
+      <div style="color:#e2e8f0;margin:4px 0 8px;">偵測原因：${_rsEscHtml((_rsPendingNamedAdd.reasons || []).join('、'))}。請選擇加入方式（手動上鎖／已養成／方案引用一律保護）：</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;">
+        <button type="button" onclick="window._rsNamedConfirmAdd('${_rsPendingNamedAdd.stoneId}',false)" class="btn px-2.5 py-1.5 text-xs bg-emerald-800 hover:bg-emerald-700 text-emerald-100 font-bold" style="min-height:40px;">🛡️ 加入並保留稀有／首顆（預設）</button>
+        <button type="button" onclick="window._rsNamedConfirmAdd('${_rsPendingNamedAdd.stoneId}',true)" class="btn px-2.5 py-1.5 text-xs bg-rose-800 hover:bg-rose-700 text-rose-100 font-bold" style="min-height:40px;">💥 連稀有／首顆也粉碎 ⚠️</button>
+        <button type="button" onclick="window._rsNamedCancelAdd()" class="btn px-2.5 py-1.5 text-xs bg-slate-700 text-slate-200" style="min-height:40px;">取消</button>
+      </div>
+    </div>`;
+  }
+
+  let previewConfirmHtml = '';
+  if (_rsNamedPreviewOpen) {
+    let r = namedPrev.reasons;
+    let rParts = [];
+    if (r.lock > 0) rParts.push(`上鎖 ${r.lock}`);
+    if (r.plan > 0) rParts.push(`方案 ${r.plan}`);
+    if (r.invested > 0) rParts.push(`已養成 ${r.invested}`);
+    if (r.rare > 0) rParts.push(`高階保護 ${r.rare}`);
+    if (r.first > 0) rParts.push(`首顆保護 ${r.first}`);
+    previewConfirmHtml = `<div style="margin-top:8px;padding:10px;border-radius:8px;border:1.5px solid #ef4444;background:linear-gradient(180deg,rgba(127,29,29,0.46),rgba(15,23,42,0.96));font-size:12px;line-height:1.55;">
+      <div style="font-weight:800;color:#fca5a5;">⚡ 確認一鍵立即粉碎指定名單？</div>
+      <div style="color:#f1f5f9;margin:4px 0 8px;">將粉碎 <b style="color:#fde047;">${namedPrev.crushCount}</b> 顆（預計獲得 <b style="color:#67e8f9;">遺物碎片 ×${namedPrev.crushShards}</b>）${namedPrev.keptTotal > 0 ? ` ｜ 保護 <b style="color:#86efac;">${namedPrev.keptTotal}</b> 顆（${rParts.join('、')}）` : ''}。</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;">
+        <button type="button" onclick="window._rsDoExecuteNamedDismantle()" ${namedPrev.crushCount <= 0 ? 'disabled' : ''} class="btn px-3 py-1.5 text-xs bg-red-800 hover:bg-red-700 text-red-100 font-bold" style="min-height:40px;">🔥 確認立即粉碎</button>
+        <button type="button" onclick="window._rsToggleNamedPreview(false)" class="btn px-3 py-1.5 text-xs bg-slate-700 text-slate-200" style="min-height:40px;">取消</button>
+      </div>
+    </div>`;
+  }
+
+  let namedRowsHtml = namedIds.length ? namedIds.map(id => {
+    let meta = RELIC_STONE_META[id];
+    let rareOn = rsIsNamedRareOk(id);
+    let stat = namedPrev.byId[id] || { total: 0, crush: 0, kept: 0 };
+    let ico = meta ? _rsGetStoneIconUrl(id) : '';
+    let label = meta ? `${_rsTierBadgeHtml(meta.tier, false)} <b style="color:#f1f5f9;">${_rsEscHtml(meta.stoneName)}</b>` : `<b style="color:#94a3b8;">未知 (${_rsEscHtml(id)})</b>`;
+    let holdTxt = stat.total > 0
+      ? `持有 ${stat.total}${stat.kept > 0 ? `（保護 ${stat.kept}）` : ''}`
+      : '持有 0';
+    return `<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;padding:6px 8px;border-radius:6px;background:rgba(15,23,42,0.86);border:1px solid ${rareOn ? 'rgba(244,63,94,0.6)' : 'rgba(71,85,105,0.75)'};font-size:12px;">
+      <div style="display:flex;align-items:center;gap:6px;min-width:0;flex:1;">
+        ${ico ? `<img src="${ico}" style="width:20px;height:20px;object-fit:contain;flex-shrink:0;" alt="">` : ''}
+        <div style="min-width:0;">
+          <div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${label}</div>
+          <div style="font-size:11px;color:#94a3b8;">${holdTxt}${rareOn ? ' ｜ <span style="color:#fda4af;font-weight:700;">⚠️ 連稀有／首顆也粉碎</span>' : ''}</div>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
+        ${meta ? `<button type="button" onclick="window._rsNamedToggleRare('${id}')" class="btn px-2 py-1 text-[11px] ${rareOn ? 'bg-rose-900 border-rose-500 text-rose-100' : 'bg-slate-800 border-slate-600 text-slate-300'}" style="min-height:36px;" title="切換是否無視高階／圖鑑首顆保護">${rareOn ? '⚠️ 稀有照拆' : '🛡️ 護稀有'}</button>` : ''}
+        <button type="button" onclick="window._rsNamedRemove('${id}')" class="btn px-2 py-1 text-[11px] bg-slate-700 hover:bg-slate-600 text-slate-200" style="min-height:36px;">移除</button>
+      </div>
+    </div>`;
+  }).join('') : `<div style="font-size:11.5px;color:#64748b;padding:4px 2px;">尚未指定任何固定粉碎遺物名稱。加入後<b>不論品質（包含 50% 完美）</b>都會在每 5 分鐘掃描自動粉碎；手動上鎖／已養成／方案引用仍永遠保護。</div>`;
+
+  let namedSectionHtml = `<div style="padding:10px;border-radius:8px;background:rgba(15,23,42,0.92);border:1px solid rgba(244,63,94,0.48);margin-bottom:8px;font-size:12px;">
+    <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+      <div style="font-weight:800;color:#fda4af;">🎯 指定名稱固定自動粉碎（${namedIds.length} 種｜不論品質）</div>
+      <button type="button" onclick="window._rsToggleNamedPreview(true)" ${namedPrev.crushCount <= 0 ? 'disabled' : ''} class="btn px-2.5 py-1 text-xs bg-rose-800 hover:bg-rose-700 text-rose-100 font-bold" style="min-height:38px;">⚡ 一鍵立即粉碎（${namedPrev.crushCount} 顆｜+${namedPrev.crushShards}片）</button>
+    </div>
+    <div style="display:flex;gap:6px;align-items:center;">
+      <input id="rs-named-search" type="text" value="${_rsEscHtml(_rsNamedSearchQuery)}" placeholder="🔍 搜尋全庫 474 種遺物名稱加入（背包沒有也能預先加）" oninput="window._rsOnNamedSearchInput(this)" oncompositionstart="window._rsOnNamedCompStart()" oncompositionend="window._rsOnNamedCompEnd(this)" style="flex:1;min-width:0;min-height:38px;padding:6px 10px;border-radius:6px;background:#020617;border:1px solid #475569;color:#f1f5f9;font-size:13px;outline:none;">
+    </div>
+    <div id="rs-named-search-results">${_rsRenderNamedSearchResultsHtml(_rsNamedSearchQuery)}</div>
+    ${rarePromptHtml}
+    ${previewConfirmHtml}
+    <div style="display:flex;flex-direction:column;gap:5px;margin-top:8px;max-height:190px;overflow-y:auto;">${namedRowsHtml}</div>
+  </div>`;
 
   let bagStones = (player.inv || []).filter(i => isRelicStoneItem(i));
   let filteredDism = bagStones.filter(st => _rsMatchesStoneQuery(st, qLower, _rsArtFilter))
     .sort((a, b) => rsEffectivePowerPct(a) - rsEffectivePowerPct(b));
-  let autoOpts = [0, 20, 25, 30, 35, 40, 45].map(v => `<option value="${v}" ${autoTh === v ? 'selected' : ''}>${v === 0 ? '關閉自動分解' : `低於 ${v}% 自動分解為碎片`}</option>`).join('');
+  let autoOpts = [0, 20, 25, 30, 35, 40, 45].map(v => `<option value="${v}" ${autoTh === v ? 'selected' : ''}>${v === 0 ? '關閉門檻自動分解' : `低於 ${v}% 自動分解為碎片`}</option>`).join('');
 
   const batchSummary = lim => {
     let list = bagStones.filter(it => !it.lock && (it.relicPowerPct || 10) < lim && !(it.relicStar > 0));
@@ -4168,7 +5501,7 @@ function _rsRenderArtisanShardsWorkspace(qLower, autoTh) {
   };
   const batchBtn = (lim, bgCls) => {
     let st = batchSummary(lim);
-    return `<button onclick="window._rsBatchDismantle(${lim})" ${st.cnt === 0 ? 'disabled' : ''} class="btn px-2.5 py-1 text-xs ${bgCls} text-red-100 font-bold">一鍵 &lt;${lim}%（${st.cnt} 顆｜+${st.total}片）</button>`;
+    return `<button onclick="window._rsBatchDismantle(${lim})" ${st.cnt === 0 ? 'disabled' : ''} class="btn px-2.5 py-1 text-xs ${bgCls} text-red-100 font-bold" style="min-height:36px;">一鍵 &lt;${lim}%（${st.cnt} 顆｜+${st.total}片）</button>`;
   };
   let customBatchBtn = (autoTh > 0 && autoTh !== 25 && autoTh !== 35 && autoTh !== 40) ? batchBtn(autoTh, 'bg-red-800') : '';
 
@@ -4176,14 +5509,16 @@ function _rsRenderArtisanShardsWorkspace(qLower, autoTh) {
     let meta = RELIC_STONE_META[st.id];
     let qm = rsQualityMeta(st.relicPowerPct || 10, st.relicStar || 0);
     let ico = _rsGetStoneIconUrl(st.id);
-    return `<div class="flex flex-wrap items-center justify-between gap-2 p-2 rounded bg-slate-800 border border-slate-700 text-xs">
+    let listed = rsIsNamedAutoDismantle(st.id);
+    return `<div class="flex flex-wrap items-center justify-between gap-2 p-2 rounded bg-slate-800 border ${listed ? 'border-rose-500/70' : 'border-slate-700'} text-xs">
       <div class="flex items-center gap-1.5 min-w-0">
         ${ico ? `<span class="rs-stone-ico-wrap"><img src="${ico}" class="${rsGetStoneFrameClass(st)}" style="width:20px;height:20px;object-fit:contain;flex-shrink:0;" alt="">${rsSlotBadgeHtml(st, 'is-mini')}</span>` : ''}
-        <span style="color:${qm.color};font-weight:bold;">${_rsTierBadgeHtml(meta.tier, false)} 💎 ${meta.stoneName} (${rsEffectivePowerPct(st)}%・${qm.label})${(st.cnt || 1) > 1 ? ` ×${st.cnt}` : ''}${meta.exclusiveTargets ? ' [專屬]' : ''}${st.lock ? ' 🔒上鎖中' : ''}</span>
+        <span style="color:${qm.color};font-weight:bold;">${_rsTierBadgeHtml(meta.tier, false)} 💎 ${meta.stoneName} (${rsEffectivePowerPct(st)}%・${qm.label})${(st.cnt || 1) > 1 ? ` ×${st.cnt}` : ''}${meta.exclusiveTargets ? ' [專屬]' : ''}${st.lock ? ' 🔒上鎖中' : ''}${listed ? ' <span style="color:#fda4af;">[🗑️固定粉碎]</span>' : ''}</span>
       </div>
-      <div class="flex gap-1.5 shrink-0">
-        <button onclick="window._rsToggleStoneLock('${st.uid}')" class="btn px-2 py-0.5 text-[11px] bg-slate-700 hover:bg-slate-600 text-slate-200">${st.lock ? '🔓 解鎖' : '🔒 上鎖'}</button>
-        <button onclick="window._rsDoDismantle('${st.uid}')" ${st.lock ? 'disabled' : ''} title="${st.lock ? '請先點左側「解鎖」才能分解' : ''}" class="btn px-2 py-0.5 text-[11px] bg-red-800 hover:bg-red-700 text-red-100">♻️ 分解 (+${rsShardYieldForStone(st)}片)</button>
+      <div class="flex flex-wrap gap-1.5 shrink-0">
+        <button type="button" onclick="${listed ? `window._rsNamedRemove('${st.id}')` : `window._rsNamedRequestAdd('${st.id}')`}" class="btn px-2 py-0.5 text-[11px] ${listed ? 'bg-rose-900 border-rose-500 text-rose-100 font-bold' : 'bg-slate-700 hover:bg-slate-600 text-slate-200'}" style="min-height:36px;">${listed ? '🗑️ 已列粉碎' : '🗑️ 固定粉碎'}</button>
+        <button type="button" onclick="window._rsToggleStoneLock('${st.uid}')" class="btn px-2 py-0.5 text-[11px] bg-slate-700 hover:bg-slate-600 text-slate-200" style="min-height:36px;">${st.lock ? '🔓 解鎖' : '🔒 上鎖'}</button>
+        <button type="button" onclick="window._rsDoDismantle('${st.uid}')" ${st.lock ? 'disabled' : ''} title="${st.lock ? '請先點左側「解鎖」才能分解' : ''}" class="btn px-2 py-0.5 text-[11px] bg-red-800 hover:bg-red-700 text-red-100" style="min-height:36px;">♻️ 分解 (+${rsShardYieldForStone(st)}片)</button>
       </div>
     </div>`;
   }).join('') || `<div class="text-xs text-slate-500 p-2">背包目前沒有符合條件之未鑲嵌遺物石。</div>`;
@@ -4196,13 +5531,13 @@ function _rsRenderArtisanShardsWorkspace(qLower, autoTh) {
     [0, '不依 T 階保護']
   ].map(([v, lb]) => `<option value="${v}" ${keepTier === v ? 'selected' : ''}>${lb}</option>`).join('');
 
-  return `${subSwitcher}
+  return `${namedSectionHtml}
     ${_rsRenderFilterToolbar({ showTags: true, hideSlotBtns: false })}
     <div class="p-3 rounded bg-slate-900 border border-slate-700 flex flex-col gap-2 text-xs">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex flex-wrap items-center gap-2">
-          <span>⚙️ 掛機自動分解門檻：<select onchange="window._rsSetAutoDismantle(this.value)" class="bg-slate-800 text-cyan-200 border border-slate-600 rounded px-2 py-1 ml-1">${autoOpts}</select></span>
-          <select onchange="window._rsSetAutoKeepTier(this.value)" class="bg-slate-800 text-purple-200 border border-slate-600 rounded px-2 py-1">${keepTierOpts}</select>
+          <span>⚙️ 掛機百分比門檻：<select onchange="window._rsSetAutoDismantle(this.value)" class="bg-slate-800 text-cyan-200 border border-slate-600 rounded px-2 py-1 ml-1" style="min-height:36px;">${autoOpts}</select></span>
+          <select onchange="window._rsSetAutoKeepTier(this.value)" class="bg-slate-800 text-purple-200 border border-slate-600 rounded px-2 py-1" style="min-height:36px;">${keepTierOpts}</select>
           <label class="inline-flex items-center gap-1 cursor-pointer text-emerald-300 select-none"><input type="checkbox" ${keepFirst ? 'checked' : ''} onchange="window._rsToggleAutoKeepFirst(this.checked)"> 📖 保留未收錄圖鑑首顆</label>
         </div>
         <div class="flex flex-wrap gap-1.5">
@@ -4213,7 +5548,7 @@ function _rsRenderArtisanShardsWorkspace(qLower, autoTh) {
         </div>
       </div>
     </div>
-    <div class="text-[11px] text-slate-400">未鑲嵌背包遺物石（由低 % 優先列出：${filteredDism.length} 顆${filteredDism.length > 120 ? '，顯示前 120 顆' : ''}｜可在此上鎖保護或解鎖分解）：</div>
+    <div class="text-[11px] text-slate-400">未鑲嵌背包遺物石（由低 % 優先列出：${filteredDism.length} 顆${filteredDism.length > 120 ? '，顯示前 120 顆' : ''}｜可在此上鎖保護、加入固定粉碎或直接分解）：</div>
     <div class="flex flex-col gap-1" style="max-height:240px;overflow-y:auto;">${rows}</div>`;
 }
 
@@ -4259,14 +5594,17 @@ function renderRelicArtisanUI(targetContainer) {
   let hadSearchFocus = !!(typeof document !== 'undefined' && searchEl && document.activeElement === searchEl);
   let selStart = hadSearchFocus ? searchEl.selectionStart : null;
   let selEnd = hadSearchFocus ? searchEl.selectionEnd : null;
+  let prevInvScrollEl = (typeof document !== 'undefined') ? document.getElementById('rs-inv-list-scroll') : null;
+  let prevInvScrollTop = prevInvScrollEl ? prevInvScrollEl.scrollTop : 0;
 
   let shards = rsCountShards();
   let autoTh = Math.max(0, Math.floor(Number(player.rsAutoDismantleBelow) || 0));
   let qLower = (_rsArtSearch || '').trim().toLowerCase();
 
   if (_rsNpcTab === 'mods' || _rsNpcTab === 'fusion' || _rsNpcTab === 'corrupt') _rsNpcTab = 'refine';
+  if (_rsNpcTab === 'exchange') _rsNpcTab = 'dismantle';
   const isForge = (_rsNpcTab === 'refine');
-  const isShards = (_rsNpcTab === 'dismantle' || _rsNpcTab === 'exchange');
+  const isShards = (_rsNpcTab === 'dismantle');
   const navTabBtn = (targetTab, active, title) => `<button type="button" role="tab" onclick="window._rsSwitchArtisanTab('${targetTab}')" aria-selected="${active ? 'true' : 'false'}" class="rs-nav-btn ${active ? 'is-active' : ''}">
     <span class="rs-nav-title">${title}</span>
   </button>`;
@@ -4295,7 +5633,7 @@ function renderRelicArtisanUI(targetContainer) {
     <div class="rs-guide-steps">
       <div class="rs-guide-step cursor-pointer" onclick="window._rsSwitchArtisanTab('socket')"><b class="text-amber-300">鑲嵌</b><br>選裝備孔位裝上石頭，隨時可預覽與安全拆石。</div>
       <div class="rs-guide-step cursor-pointer" onclick="window._rsSwitchArtisanTab('refine')"><b class="text-purple-300">洗練</b><br>重骰衝 50% 滿值（滿後可赴亞丁突破至 70%）。</div>
-      <div class="rs-guide-step cursor-pointer" onclick="window._rsSwitchArtisanTab('dismantle')"><b class="text-cyan-300">分解</b><br>將多餘石頭或材料轉成遺物碎片。</div>
+      <div class="rs-guide-step cursor-pointer" onclick="window._rsSwitchArtisanTab('dismantle')"><b class="text-cyan-300">分解</b><br>將多餘遺物石轉成遺物碎片。</div>
       <div class="rs-guide-step cursor-pointer" onclick="window._rsSwitchArtisanTab('presets')"><b class="text-emerald-300">方案</b><br>儲存掛機／打王／坦裝 3 組配置一鍵快切。</div>
     </div>
   </div>` : '';
@@ -4316,7 +5654,7 @@ function renderRelicArtisanUI(targetContainer) {
         <span>💎 <b class="text-cyan-300">${shards.toLocaleString()}</b></span>
         <span class="text-slate-600">|</span>
         <span>💰 <b class="text-amber-300">${(player.gold || 0) >= 1e8 ? ((player.gold || 0) / 1e8).toFixed(1) + '億' : ((player.gold || 0) >= 1e4 ? Math.floor((player.gold || 0) / 1e4).toLocaleString() + '萬' : (player.gold || 0).toLocaleString())}</b></span>
-        ${!isShards ? `<button type="button" onclick="window._rsSwitchArtisanTab('dismantle')" class="btn px-1.5 py-0.5 text-[11px] bg-slate-700 hover:bg-slate-600 border-slate-500 text-cyan-200 font-bold" title="去分解或兌換碎片">＋</button>` : ''}
+        ${!isShards ? `<button type="button" onclick="window._rsSwitchArtisanTab('dismantle')" class="btn px-1.5 py-0.5 text-[11px] bg-slate-700 hover:bg-slate-600 border-slate-500 text-cyan-200 font-bold" title="去分解遺物石">＋</button>` : ''}
       </div>
     </div>
     <div class="rs-nav-tabs" role="tablist">
@@ -4331,6 +5669,10 @@ function renderRelicArtisanUI(targetContainer) {
     ${bodyHtml}
   </div>`;
 
+  if (prevInvScrollTop > 0) {
+    let nextInvScrollEl = (typeof document !== 'undefined') ? document.getElementById('rs-inv-list-scroll') : null;
+    if (nextInvScrollEl) nextInvScrollEl.scrollTop = prevInvScrollTop;
+  }
   if (hadSearchFocus) {
     let nextSearch = document.getElementById('rs-art-search');
     if (nextSearch) {
@@ -4343,7 +5685,7 @@ function renderRelicArtisanUI(targetContainer) {
 }
 
 // UI 事件轉發
-window._rsSwitchArtisanTab = t => { _rsNpcTab = t || 'socket'; _rsPendingConfirm = null; renderRelicArtisanUI(); };
+window._rsSwitchArtisanTab = t => { _rsNpcTab = t || 'socket'; _rsPendingConfirm = null; _rsInvDrawerOpen = false; _rsInvPendingOverwrite = null; _rsPendingNamedAdd = null; _rsNamedPreviewOpen = false; renderRelicArtisanUI(); };
 window._rsToggleGuide = open => { _rsArtGuideOpen = !!open; renderRelicArtisanUI(); };
 window._rsClearArtBanner = () => { _rsArtBanner = null; renderRelicArtisanUI(); };
 window._rsSetArtSearch = v => {
@@ -4390,22 +5732,35 @@ window._rsToggleStoneLock = uid => {
   }
   renderRelicArtisanUI();
 };
+window._rsDoFreeReturnConflict = (hUid, idx) => {
+  let r = rsFreeReturnConflictStone(hUid, idx);
+  if (r.ok) {
+    let m = r.stone && RELIC_STONE_META[r.stone.id];
+    _rsArtBanner = { tone: 'ok', title: `🆓 已免費無損退回衝突石【${m ? m.stoneName : ''}】至背包（0 碎片／0 金幣）` };
+  } else {
+    _rsArtBanner = { tone: 'err', title: `❌ 免費退石失敗：${r.reason}` };
+  }
+  renderRelicArtisanUI();
+};
 window._rsTryArtisanSocket = (hUid, sUid, rIdx) => {
   let h = _rsFindHostEquip(hUid), s = rsFindStoneByUid(sUid);
   let oldSt = (h && h.item && Array.isArray(h.item.relicStones) && rIdx >= 0) ? h.item.relicStones[rIdx] : null;
   if (oldSt) {
-    let eff = rsEffectivePowerPct(oldSt);
-    let isValuable = eff >= 40 || (oldSt.relicStar || 0) > 0;
-    if (isValuable) {
-      let oldM = RELIC_STONE_META[oldSt.id], newM = s ? RELIC_STONE_META[s.stone.id] : null;
-      _rsPendingConfirm = {
-        type: 'overwrite', hostUid: hUid, stUid: sUid, replaceIdx: rIdx,
-        oldName: `${oldM ? oldM.stoneName : oldSt.id} (${eff}%)`,
-        newName: `${newM ? newM.stoneName : sUid} (${s ? rsEffectivePowerPct(s.stone) : 10}%)`
-      };
+    if (oldSt.lock) {
+      _rsArtBanner = { tone: 'err', title: `🔒 孔位 ${rIdx + 1} 舊石處於「上鎖保護」狀態，禁止覆蓋（請先解鎖或使用安全拆石）` };
       renderRelicArtisanUI();
       return;
     }
+    let eff = rsEffectivePowerPct(oldSt);
+    let oldM = RELIC_STONE_META[oldSt.id], newM = s ? RELIC_STONE_META[s.stone.id] : null;
+    // 全部免費覆蓋一律進入二次確認，避免手滑永久銷毀舊石
+    _rsPendingConfirm = {
+      type: 'overwrite', hostUid: hUid, stUid: sUid, replaceIdx: rIdx,
+      oldName: `${oldM ? oldM.stoneName : oldSt.id} (${eff}%)`,
+      newName: `${newM ? newM.stoneName : sUid} (${s ? rsEffectivePowerPct(s.stone) : 10}%)`
+    };
+    renderRelicArtisanUI();
+    return;
   }
   window._rsArtisanSocket(hUid, sUid, rIdx);
 };
@@ -5107,18 +6462,30 @@ function rsGetSummonPetShare(ent) {
   };
 }
 
+function rsGetHardSkinPenPoints(ent) {
+  if (!ent || !ent._rsCombat) return 0;
+  return Math.max(0, Math.min(typeof HS2 !== 'undefined' ? HS2.RELIC_GROUP_CAP : 52, ent._rsCombat.hardSkinPenPts || ent._rsCombat.hardSkinPenPct || 0));
+}
+
 function rsConsumeSwiftNext(ent) {
   if (!ent || !ent._rsSwiftNextReady) return null;
   ent._rsSwiftNextReady = false;
-  return { extraHardSkinPen: 50, forceCrit: true };
+  return { extraHardSkinPen: 20, forceCrit: true, sunderStacks: 2 };
 }
 
-function rsGetBloodPierceBonusMult(ent, rawIgnPct) {
+function rsGetBloodPierceBonusMult(ent, hsInfoOrRaw, target) {
   if (!ent || !ent._rsCombat || !ent._rsCombat.runewords || !ent._rsCombat.runewords.rw_blood_pierce) return 1;
-  let totalRaw = (rawIgnPct || 0) + (ent._rsCombat.rawHardSkinPenSum || 0);
-  let overflow = Math.max(0, totalRaw - 100);
-  if (overflow <= 0) return 1;
-  return 1 + Math.min(35, overflow) / 100;
+  let baseH = (hsInfoOrRaw && typeof hsInfoOrRaw === 'object' && hsInfoOrRaw.baseH > 0)
+    ? hsInfoOrRaw.baseH
+    : (typeof getMobHardSkinBase === 'function' ? getMobHardSkinBase(target) : ((target && (target.hardSkinMax || target.hardSkin)) || 0));
+  if (!(baseH > 0)) return 1;
+  let breach = (hsInfoOrRaw && typeof hsInfoOrRaw === 'object')
+    ? (hsInfoOrRaw.breach || 0)
+    : Math.min(baseH, Number(hsInfoOrRaw) || 0);
+  let layers = (target && target._sunderStacks) || 0;
+  let scale = Math.min(1, baseH / 60);
+  let bonus = Math.min(0.20, Math.min(breach, 100) * 0.0012 + layers * 0.02 * scale);
+  return 1 + Math.max(0, bonus);
 }
 
 function rsGetActiveSkillBonus(ent, sk, targets) {
