@@ -2125,6 +2125,14 @@ function antharasClaimDailyClear(raidKey) {
     player[cfg.clearField] = today;   // 保留角色欄位，讓匯出與舊版仍能辨識主戰角色的通關日。
     return { ok: true, names: refs.map(ref => ref.name), storageError: false };
 }
+// 🔁 珠珠自訂 patch 31：副本循環挑戰開關——三個副本面板共用；預設開（player.raidLoop 未設或 true 時開，只有明確 false 才關），存角色存檔。
+function antharasRaidLoopOn() {
+    return !(typeof player !== 'undefined' && player && player.raidLoop === false);
+}
+function antharasSetRaidLoop(on) {
+    if (typeof player !== 'undefined' && player) player.raidLoop = !!on;
+    try { if (typeof state !== 'undefined' && !state.ff) saveGame(); } catch (e) {}
+}
 function antharasEnter(raidKey) {   // NPC 多魯嘉貝爾「進入副本」：支援四大龍（預設 antharas 相容既有呼叫）
     let cfg = _dragonRaidCfg(raidKey);
     if (state.antharas) { logSys(`你已身在${activeDragonRaidCfg().name}之中。`); return; }
@@ -2151,6 +2159,15 @@ function antharasOnBossKill(bossName) {   // 清算時呼叫：最終階＝通�
         state.antharas = 0; state._dragonRaidKey = null; state._antAdvance = false;
         state._raidMultiSpawned = null; state._raidMultiSpawnedMap = null;
         if (typeof cfg.onClear === 'function') { try { cfg.onClear(); } catch (e) { console.error(e); } }
+        // 🔁 珠珠自訂 patch 31：循環挑戰開著時，通關後直接重進同一副本（不回村）；進不去（狀態異常／傭兵限制）才照舊回村。
+        if (antharasRaidLoopOn()) {
+            antharasEnter(cfg.key);
+            if (state.antharas) {
+                logSys(`<span class="${cfg.textCls} font-bold">🔁 循環挑戰開啟，再次挑戰【${cfg.name}】！</span>`);
+                if (!state.ff) saveGame();
+                return;
+            }
+        }
         let retTown = cfg.returnTown || 'town_witon';
         let retName = cfg.returnTownName || '威頓村';
         logSys(`<span class="${cfg.textCls} font-bold">🏆 你擊敗了${cfg.finalBossName}，成功制霸【${cfg.name}】！</span>通關獎勵已結算，自動返回${retName}。`);
@@ -2258,6 +2275,7 @@ function renderDorugaBell(div) {   // 🐉 NPC 多魯嘉貝爾：四大龍侵蝕
     div.innerHTML = `
       <div class="text-sm space-y-3">
         <div class="text-slate-300">六大巨龍副本（地／水／風／火四龍＋闇龍哈爾巴斯／光龍奧拉奇里亞）通關獎勵無次數限制（每隻龍可重複挑戰、重複領獎；挑戰失敗不消耗任何次數）。副本內無法選擇地圖，亦禁止傳送術與瞬移卷軸。</div>
+        <div class="flex items-center gap-2 text-xs text-slate-300"><label class="cursor-pointer flex items-center gap-2"><input type="checkbox" class="w-4 h-4" ${antharasRaidLoopOn() ? 'checked' : ''} onchange="antharasSetRaidLoop(this.checked)"> <span class="text-amber-300 font-bold">🔁 循環挑戰</span><span>通關後直接再打一次（死亡或回村停止；關遊戲時在副本裡，離線也照這樣循環）</span></label></div>
         <div class="grid grid-cols-1 gap-2">${raidCards}</div>
         <div class="border-t border-slate-700 pt-2"><div class="font-bold text-amber-300 mb-2">助戰者設定（最多 4 位·未雇傭角色·六龍共通生效）</div><div class="text-xs text-slate-400 mb-2">每次對話都會依來源角色的最新存檔刷新助戰能力；若角色遭刪除或在同一存檔位重建，將自動解除。</div>${rows}</div>
       </div>`;

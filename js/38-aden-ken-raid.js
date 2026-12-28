@@ -397,6 +397,7 @@ function renderAdenKenRaidUI(targetContainer) {
         <b style="color:#f0abfc;">📜 副本情報：</b>與六龍（哈爾巴斯／奧拉奇里亞）同級（Lv90～100 穩刷取向），通關獎勵無次數限制（可重複挑戰、重複領獎，與六龍次數獨立計算，<b>死亡／中離不扣次數</b>）。<br>
         <b style="color:#fde047;">🎁 通關必得：</b>【反王的逆襲討伐箱】×1（必出 <b>亞丁聖徽 ×1～2</b>、遺物席琳結晶、闇魂結晶 ×2，高機率開出王室護符／守護符／神話裝備）＋【反王的闇魂結晶】×1！
       </div>
+      <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#e2e8f0;margin-bottom:10px;cursor:pointer;"><input type="checkbox" style="width:16px;height:16px;" ${(typeof antharasRaidLoopOn === 'function' && antharasRaidLoopOn()) ? 'checked' : ''} onchange="if (typeof antharasSetRaidLoop === 'function') antharasSetRaidLoop(this.checked)"> <span><b style="color:#fbbf24;">🔁 循環挑戰</b> 通關後直接再打一次（死亡或回村停止；關遊戲時在副本裡，離線也照這樣循環）</span></label>
       ${stageHtml}
       <button type="button" onclick="enterAdenKenRaid()" ${canEnter ? '' : 'disabled'} style="width:100%;margin-top:6px;padding:12px;border-radius:6px;font-weight:bold;font-size:14px;cursor:${canEnter ? 'pointer' : 'not-allowed'};background:${canEnter ? 'linear-gradient(135deg,#86198f,#9f1239)' : '#374151'};border:1px solid ${canEnter ? '#f0abfc' : '#4b5563'};color:#fff;">
         ${btnText}

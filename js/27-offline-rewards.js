@@ -498,7 +498,17 @@
     }
 
     function _offlineValidBoss(mob, map) {
-        if (!mob || mob._dead || !mob.boss || !_offlineValidHuntMap(map)) return false;
+        if (!mob || mob._dead || !mob.boss) return false;
+        // 🔁 珠珠自訂 patch 31：副本循環挑戰——副本王可留離線擊殺證明（與野外風龍例外同理；
+        //   沒有證明就模擬不出循環，所以要先在線上實戰殺過一次）
+        if (typeof _offlineRaidLoopCfgForMap === 'function') {
+            let _rl = _offlineRaidLoopCfgForMap(map);
+            if (_rl) {
+                let _fin = (typeof _offlineFinalMob === 'function') ? _offlineFinalMob(mob) : mob;
+                if (_fin && _rl.bosses.some(b => b.name === _fin.n)) return true;
+            }
+        }
+        if (!_offlineValidHuntMap(map)) return false;
         if (mob.trollPlayer || mob.siegeEnemy || mob.pledgeEnemy || (mob.noAutoTeleport && mob.n !== '林德拜爾')) return false;   // 🌪️ patch 26：野外風龍例外——實戰殺死它可留離線擊殺證明（侵蝕版名字不同，不受影響）
         if (mob.race === '血盟' || mob.race === '建築' || !(Number(mob.exp) > 0)) return false;
         let pool = typeof DB !== 'undefined' && DB.maps && Array.isArray(DB.maps[map]) ? DB.maps[map] : [];
@@ -1067,6 +1077,202 @@
         } catch (e) { return { total: 0, bagScrolls: 0, scrollPrice: 82 }; }
     }
 
+    // 🔁 珠珠自訂 patch 31：副本循環挑戰——離線版
+    //   線上循環（js/05：通關後直接重進）之外，關遊戲時人若在副本裡，離線結算改
+    //   成照時間一直跑通關循環。一輪＝照順序殺光該副本每一區的王（最終區有多隻
+    //   就全殺），每隻王花實戰平均擊殺時間＋5 秒等生成；每輪給每隻王的正常掉落，
+    //   尾王再加器官池（四大龍）／通關固定獎勵（亞丁肯恩、巨蟻女皇）。
+    //   沒有實戰擊殺證明（proof）的王模擬不出來——要先在線上殺過一次（同其他
+    //   離線遇王規則；副本王的證明由 _offlineValidBoss 的例外放行記錄）。
+    //   小怪不算（副本圖沒有每分鐘取樣），也不耗藥水、不會死。
+    const _OFFLINE_RAID_LOOP_SPAWN_WAIT_MS = 5000;
+    const _OFFLINE_RAID_LOOP_CLEAR_GRANTS = {
+        // 與各副本 onClear 同內容（js/38、js/42）：[物品 id, 每通關一次數量]
+        aden_ken: [['item_ken_raid_box', 1], ['mat_ken_soul_crystal', 1]],
+        ant_queen_raid: [['item_antqueen_box', 1], ['mat_antqueen_shell', 3], ['mat_antqueen_wax', 2]]
+    };
+    const _OFFLINE_RAID_LOOP_ORGAN_POOLS = {
+        // 與 js/05 killMob 的 _FOUR_DRAGON_ORGAN_POOLS 同內容（四大龍 7 種器官）
+        '被侵蝕的瘋狂安塔瑞斯': ['mat_antharas_scale', 'mat_antharas_claw', 'mat_antharas_eye', 'mat_antharas_blood', 'mat_antharas_flesh', 'mat_antharas_bone', 'mat_antharas_fang'],
+        '被侵蝕的瘋狂法利昂': ['mat_fafurion_scale', 'mat_fafurion_claw', 'mat_fafurion_eye', 'mat_fafurion_blood', 'mat_fafurion_flesh', 'mat_fafurion_bone', 'mat_fafurion_fang'],
+        '被侵蝕的瘋狂林德拜爾': ['mat_lindvior_scale', 'mat_lindvior_claw', 'mat_lindvior_eye', 'mat_lindvior_blood', 'mat_lindvior_flesh', 'mat_lindvior_bone', 'mat_lindvior_fang'],
+        '被侵蝕的瘋狂巴拉卡斯': ['mat_valakas_scale', 'mat_valakas_claw', 'mat_valakas_eye', 'mat_valakas_blood', 'mat_valakas_flesh', 'mat_valakas_bone', 'mat_valakas_fang']
+    };
+    function _offlineRaidLoopOn() {
+        return !(typeof player !== 'undefined' && player && player.raidLoop === false);   // 預設開
+    }
+    function _offlineRaidLoopCfgForMap(map) {
+        if (typeof DRAGON_RAIDS === 'undefined' || !DRAGON_RAIDS) return null;
+        let raidKey = null;
+        if (typeof DRAGON_RAID_LAIRS !== 'undefined' && DRAGON_RAID_LAIRS && DRAGON_RAID_LAIRS[map]) {
+            raidKey = DRAGON_RAID_LAIRS[map].raidKey;
+        } else {
+            for (let k in DRAGON_RAIDS) {
+                let c = DRAGON_RAIDS[k];
+                if (c && Array.isArray(c.areas) && c.areas.indexOf(map) !== -1) { raidKey = k; break; }
+            }
+        }
+        if (!raidKey) return null;
+        let cfg = DRAGON_RAIDS[raidKey];
+        if (!cfg || !Array.isArray(cfg.areas) || !cfg.areas.length) return null;
+        let bosses = [];
+        let lastArea = cfg.areas[cfg.areas.length - 1];
+        for (let area of cfg.areas) {
+            let ids = null;
+            if (typeof ANTHARAS_AREA_MULTI_BOSS !== 'undefined' && ANTHARAS_AREA_MULTI_BOSS && Array.isArray(ANTHARAS_AREA_MULTI_BOSS[area]) && ANTHARAS_AREA_MULTI_BOSS[area].length) {
+                ids = ANTHARAS_AREA_MULTI_BOSS[area];
+            } else if (cfg.areaBoss && cfg.areaBoss[area]) {
+                ids = [cfg.areaBoss[area]];
+            } else return null;
+            for (let id of ids) {
+                let root = (typeof DB !== 'undefined' && DB.mobs) ? DB.mobs[id] : null;
+                if (!root) return null;
+                let fin = (typeof _offlineFinalMob === 'function') ? _offlineFinalMob(root) : root;
+                if (!fin || !fin.n) return null;
+                bosses.push({ id: id, name: fin.n, area: String(area), final: String(area) === String(lastArea) });
+            }
+        }
+        return { raidKey: raidKey, cfg: cfg, bosses: bosses };
+    }
+    function _offlineRaidLoopOrganDraw(finalName, proof, loot) {
+        let pool = _OFFLINE_RAID_LOOP_ORGAN_POOLS[finalName];
+        if (!pool) return 0;
+        let min = proof.sherineMad ? 3 : (proof.sherine ? 2 : 1);   // 同線上：一般 1～3／席琳 2～4／瘋狂 3～5
+        let count = min + Math.floor(Math.random() * 3);
+        let copy = pool.slice();
+        for (let i = copy.length - 1; i > 0; i--) {
+            let j = Math.floor(Math.random() * (i + 1));
+            let tmp = copy[i]; copy[i] = copy[j]; copy[j] = tmp;
+        }
+        let n = 0;
+        copy.slice(0, count).forEach(oid => {
+            if (typeof DB !== 'undefined' && DB.items && DB.items[oid]) { _offlineGainItem(oid, 1, proof, loot); n++; }
+        });
+        return n;
+    }
+    function _offlineRaidLoopSettle(saved, source, elapsed, rawElapsed, now, clock, currentMap, isResume) {
+        // 在 settleOfflineProgress 的無效地圖分支前呼叫；成功結算回傳 true，條件不符回傳 false（掉回原流程）
+        let map = String((source && source.map) || '');
+        if (!map || typeof player === 'undefined' || !player || player.dead) return false;
+        if (!_offlineRaidLoopOn()) return false;
+        let raid = _offlineRaidLoopCfgForMap(map);
+        if (!raid) return false;
+        if (!source.eligible || elapsed < OFFLINE_MIN_MS) return false;
+        // 每隻王都要有實戰擊殺證明（各區自己的 profile 裡找）
+        let proofs = [];
+        for (let b of raid.bosses) {
+            let prof = _offlineProfileForMap(saved, b.area);
+            let rows = _offlineBossProfiles(prof && prof.bosses);
+            let row = rows.find(r => r.n === b.name);
+            if (!row) {
+                if (typeof logSys === 'function') logSys('<span class="text-amber-300">🔁 循環挑戰開著，但「' + _offlineEsc(b.name) + '」還沒有實戰擊殺紀錄，離線無法模擬這隻王；先在線上打一次。</span>');
+                return false;
+            }
+            proofs.push(row);
+        }
+        let cycleMs = 0;
+        proofs.forEach(row => { cycleMs += _offlineClamp(row.avgKillMs, TICK_MS, OFFLINE_MAX_MS) + _OFFLINE_RAID_LOOP_SPAWN_WAIT_MS; });
+        let cycles = Math.floor(elapsed / Math.max(1, cycleMs));
+        if (cycles < 1) return false;
+        let bossRows = proofs.map(row => ({ mob: row, kills: cycles }));
+        let loot = { items: Object.create(null), cards: Object.create(null), itemCount: 0, cardCount: 0 };
+        bossRows.forEach(row => { try { _offlineRollMobLoot(row.mob, row.kills, map, loot); } catch (e) {} });
+        raid.bosses.forEach((b, idx) => {
+            if (!b.final) return;
+            if (!_OFFLINE_RAID_LOOP_ORGAN_POOLS[b.name]) return;
+            for (let c = 0; c < cycles; c++) _offlineRaidLoopOrganDraw(b.name, proofs[idx], loot);   // 每通關一次抽一次器官池
+        });
+        let grants = _OFFLINE_RAID_LOOP_CLEAR_GRANTS[raid.raidKey] || null;
+        if (grants) {
+            let finalProof = proofs[proofs.length - 1];
+            grants.forEach(g => { try { _offlineGainItem(g[0], g[1] * cycles, finalProof, loot); } catch (e) {} });
+        }
+        let exp = 0, gold = 0, petExp = 0, allyExp = 0;
+        proofs.forEach(row => {
+            exp += Math.floor((Number(row.expPerKill) || 0) * cycles);
+            gold += Math.floor((Number(row.goldPerKill) || 0) * cycles);
+            petExp += Math.floor((Number(row.petExpPerKill) || 0) * cycles);
+            allyExp += Math.floor((Number(row.allyExpPerKill) || 0) * cycles);
+        });
+        let kills = proofs.length * cycles;
+        // 占用時間區間（同正常結算，避免重複領取）
+        if (isResume) {
+            if (typeof window !== 'undefined' && typeof window._bgDiscardPendingCatchup === 'function') {
+                try { window._bgDiscardPendingCatchup(); } catch (e) {}
+            }
+            _offlineStorageRemove(_offlineStoreKey('catchup'));
+        }
+        if (!_offlineWriteClaimAt(now)) return false;
+        _offlineLastHeartbeatAt = now;
+        saved.awaySince = now;
+        let keepEligible = _offlineValidHuntMap(currentMap);
+        _offlineWriteJson(_offlineStoreKey('checkpoint'), {
+            v: OFFLINE_VERSION,
+            lastActive: now,
+            lastActiveAt: now,
+            maxSeenTimestamp: clock ? clock.maxSeen : now,
+            map: keepEligible ? currentMap : '',
+            eligible: keepEligible,
+            snapshot: JSON.parse(JSON.stringify(saved))
+        });
+        // 發放（同 _offlineGrantBatch 尾段）
+        let safeRoom = Number.MAX_SAFE_INTEGER - Math.max(0, Number(player.gold) || 0);
+        gold = Math.min(gold, Math.max(0, safeRoom));
+        if ((player.lv || 1) < 100 && exp > 0) {
+            player.exp = Math.max(0, Number(player.exp) || 0) + exp;
+            if (typeof checkLvUp === 'function') { try { checkLvUp(); } catch (e) {} }
+        } else {
+            exp = 0;
+        }
+        player.gold = Math.max(0, Number(player.gold) || 0) + gold;
+        if (petExp > 0 && typeof petsGainExp === 'function') { try { petsGainExp(petExp); } catch (e) {} }
+        try { _offlineApplyAllyExp(allyExp); } catch (e) {}
+        if (kills > 0 && typeof pvpChangeAlignment === 'function') { try { pvpChangeAlignment(kills); } catch (e) {} }
+        _offlineResetRuntime(typeof mapState !== 'undefined' && mapState ? mapState.current : '');
+        _offlinePrepareSnapshot(now);
+        try { if (typeof calcStats === 'function') calcStats(); } catch (e) {}
+        try { if (typeof updateUI === 'function') updateUI(); } catch (e) {}
+        try { if (typeof renderTabs === 'function') renderTabs(true); } catch (e) {}
+        let savedOk = false;
+        _offlineInternalSave = true;
+        try { savedOk = _offlineOriginalSaveGame() === true; } catch (e) {} finally { _offlineInternalSave = false; }
+        _offlineLastBatchSavedOk = savedOk;
+        if (!savedOk && typeof logSys === 'function') {
+            logSys('<span class="text-red-400 font-bold">副本循環挑戰收益已套用至目前畫面，但存檔失敗，請立即再按一次存檔。</span>');
+        }
+        let result = {
+            mapName: (raid.cfg.name || map) + '（循環挑戰）',
+            elapsedMs: elapsed,
+            requestedElapsedMs: rawElapsed,
+            died: false,
+            deathAtMs: 0,
+            potionId: null,
+            potionUsed: 0,
+            potionBought: 0,
+            potionCost: 0,
+            scrollsUsed: 0,
+            scrollsBought: 0,
+            scrollGoldSpent: 0,
+            capped: rawElapsed > OFFLINE_MAX_MS,
+            exp: exp,
+            gold: gold,
+            kills: kills,
+            bossKills: kills,
+            items: loot.items,
+            cards: loot.cards,
+            itemCount: loot.itemCount,
+            cardCount: loot.cardCount
+        };
+        if (typeof logSys === 'function') {
+            logSys('<span class="text-amber-300 font-bold">🔁 副本循環挑戰：</span>通關 ' + cycles + ' 次、經驗 ' + exp.toLocaleString() +
+                '、金幣 ' + gold.toLocaleString() + '、擊殺頭目 ' + kills.toLocaleString() +
+                '、掉落物 ' + loot.itemCount.toLocaleString() + '、卡片 ' + loot.cardCount.toLocaleString() + '。');
+            let gains = _offlineCatchupGainRows(loot);
+            if (gains.length) logSys('<span class="sys-item-gain">離線期間獲得：' + gains.join('、') + '</span>');
+        }
+        try { _offlineShowSummary(result); } catch (e) {}
+        return true;
+    }
     function _offlineBossPlan(profile, normalKills, elapsedMs) {
         let result = {
             rows: [], kills: 0, timeMs: 0, exp: 0, gold: 0, petExp: 0, allyExp: 0,
@@ -2077,6 +2283,9 @@
             let mercBlocked = false;   // 🔓 v4.58-bfix-offline：受僱隊員也能結算自己的離線收益（原本這裡直接跳過不給）。
             let bossLocked = source.bossUnlocked === false && profile && profile.bossRoom === true;
 
+            // 🔁 珠珠自訂 patch 31：副本循環挑戰——離線版（人關在副本裡時，照時間跑通關循環）
+            if (!inValidHuntMap && typeof _offlineRaidLoopSettle === 'function' &&
+                _offlineRaidLoopSettle(saved, source, elapsed, rawElapsed, now, clock, currentMap, isResume)) return true;
             if (mercBlocked || !inValidHuntMap || !source.eligible || bossLocked || !profile || profile.map !== source.map || uncoveredMs < OFFLINE_MIN_MS || elapsed < OFFLINE_MIN_MS || profile.killsPerMin <= 0) {
                 let keepSurvival = !!(isResume && !mercBlocked && inValidHuntMap && !(player && player.dead) && _offlineSurvivalRuntime && _offlineSurvivalRuntime.map === currentMap);
                 _offlineResetRuntime(currentMap, keepSurvival);

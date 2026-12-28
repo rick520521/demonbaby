@@ -803,6 +803,7 @@ function renderAntQueenNpc(el) {
           <div>• <b class="text-amber-200">副本進程</b>：1F 黃金沙道（黃金突擊蟻王）→ 2F 白蟻孵育廳（孵育白蟻總管）→ 3F 王室禁衛迴廊（王室黃金近衛蟻將）→ 4F 女皇黃金王座（<b class="c-mythic">巨蟻女皇・王座之主 → 變身【覺醒】黃金巨蟻女皇</b>）。</div>
           <div>• <b class="text-emerald-300">通關必得</b>：【巨蟻女皇的黃金寶箱】×1、【巨蟻女皇的黃金甲殼】×3、【女皇王室密蠟】×2；頭目直掉金／銀翅膀與神話級王冠／項鍊／覺醒雙翼！</div>
         </div>
+        <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer"><input type="checkbox" class="w-4 h-4" ${(typeof antharasRaidLoopOn === 'function' && antharasRaidLoopOn()) ? 'checked' : ''} onchange="if (typeof antharasSetRaidLoop === 'function') antharasSetRaidLoop(this.checked)"> <span><b class="text-amber-300">🔁 循環挑戰</b> 通關後直接再打一次（死亡或回村停止；關遊戲時在副本裡，離線也照這樣循環）</span></label>
         ${cleared ? `<div class="text-xs text-rose-300">今日已通關成員：${usedToday.map(r => r.name).join('、')}</div>` : ''}
         <button type="button" ${btnDisabled ? 'disabled' : ''} onclick="enterAntQueenRaid()" class="btn w-full py-2.5 text-sm font-bold ${btnDisabled ? 'bg-slate-800 border-slate-600 text-slate-500 cursor-not-allowed' : 'bg-gradient-to-r from-amber-700 via-yellow-700 to-amber-700 hover:from-amber-600 hover:to-amber-600 border-amber-300 text-white shadow'}">${btnLabel}</button>
       </div>
