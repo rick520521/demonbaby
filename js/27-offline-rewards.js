@@ -2283,8 +2283,11 @@
             let mercBlocked = false;   // 🔓 v4.58-bfix-offline：受僱隊員也能結算自己的離線收益（原本這裡直接跳過不給）。
             let bossLocked = source.bossUnlocked === false && profile && profile.bossRoom === true;
 
-            // 🔁 珠珠自訂 patch 31：副本循環挑戰——離線版（人關在副本裡時，照時間跑通關循環）
-            if (!inValidHuntMap && typeof _offlineRaidLoopSettle === 'function' &&
+            // 🔁 珠珠自訂 patch 31.1：人在副本裡就先跑循環——六龍巢穴／棲息地圖其實是合法離線圖，
+            //   之前只接在非法地圖（!inValidHuntMap）分支，正常結算先跑了、循環沒機會跑。
+            //   _offlineRaidLoopSettle 自己會擋（開關關著／不是副本圖／沒證明／時間不夠都回 false），
+            //   跑不起來就掉回下面原本的小怪結算。
+            if (typeof _offlineRaidLoopSettle === 'function' &&
                 _offlineRaidLoopSettle(saved, source, elapsed, rawElapsed, now, clock, currentMap, isResume)) return true;
             if (mercBlocked || !inValidHuntMap || !source.eligible || bossLocked || !profile || profile.map !== source.map || uncoveredMs < OFFLINE_MIN_MS || elapsed < OFFLINE_MIN_MS || profile.killsPerMin <= 0) {
                 let keepSurvival = !!(isResume && !mercBlocked && inValidHuntMap && !(player && player.dead) && _offlineSurvivalRuntime && _offlineSurvivalRuntime.map === currentMap);
