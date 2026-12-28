@@ -1,6 +1,6 @@
 /** 遊戲核心資料庫 */
 // 🏷️ 遊戲版本號（顯示於登入頁面下方·單一真相來源）：更新版本時只改這一行，登入頁面自動同步。
-const GAME_VERSION = 'v4.61.05-神話開端';   // 🏷️ 放置天堂（神話開端）整合版
+const GAME_VERSION = 'v4.64.3-神話開端';   // 🏷️ 放置天堂（神話開端）整合版
 // ===== 💾 存檔壓縮（LZString compressToUTF16/decompressFromUTF16·MIT, Pieroxy）：localStorage 內部以 UTF-16 壓縮，省 ~89%，繞過 5MB 上限 =====
 //  ⚠️ 只壓 localStorage（存檔位/倉庫/共用桶/_bak）；匯出檔維持明文 JSON（可攜·importSave 用 JSON.parse 驗證）。_lzGet 相容舊明文存檔（無 'LZ1:' 前綴→原樣回傳）。
 var LZString = (function () {
@@ -265,6 +265,7 @@ function _itemWriteWithQuotaFallback(key, value) {
     let packed = 'LZ1:' + LZString.compressToUTF16(value);
     if (packed.length >= value.length) throw e;
     _itemWriteRaw(key, packed);
+    _lzCachePut(key, packed, value);
     return packed;
   }
 }
@@ -462,7 +463,11 @@ function _getLzWorker() {
       if (d.error || _lzWorkerRev[d.key] !== d.rev) { delete _lzWorkerRaw[token]; return; }
       delete _lzWorkerRaw[token];
       if (raw == null || _lsGet(d.key) !== raw) return;
-      _lsSet(d.key, d.packed);
+      if (typeof d.packed !== 'string' || d.packed.length >= raw.length) return;
+      if (_lsSet(d.key, d.packed)) {
+        // 🚀 v4.63.2 (P-2)：背景壓縮回寫後立即補入解壓熱快取，避免下一次 _lzGet/_lzGetStrict 在主執行緒重解壓 423KB
+        _lzCachePut(d.key, d.packed, raw);
+      }
     };
     _lzWorker.onerror = function() { try { _lzWorker.terminate(); } catch (e) {} _lzWorker = null; _lzWorkerRaw = Object.create(null); };
   } catch (e) { _lzWorker = null; }
@@ -511,6 +516,115 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined' && !window.
     if (document.visibilityState === 'hidden') _flushPendingLzCompressions();
   });
 }
+// 🚀 v4.63.2 (B-2)：開機閒置補壓上次關頁殘留的未壓縮明文存檔（僅限明確走 _lzGet 的鍵，並先初始化 _lzWorkerRev 避免被 _dispatchLzCompression 靜默丟棄）
+function _isLzManagedStorageKey(key) {
+  if (typeof key !== 'string' || !key) return false;
+  if (key === 'fb5_clan_state_v1' || key === 'fb5_pandora_relic_market_v1' ||
+      key === 'fb5_merc_exp_ledger' || key === 'lineage_idle_autosell_global_v1') return true;
+  return key.startsWith('lineage_idle_save_') ||
+    key.startsWith('lineage_idle_warehouse') ||
+    key.startsWith('lineage_idle_carddex') ||
+    key.startsWith('lineage_idle_equipdex') ||
+    key.startsWith('lineage_idle_miscdex') ||
+    key.startsWith('lineage_idle_relicdex') ||
+    key.startsWith('fb5_pet_roster');
+}
+// 🚀 v4.63.11 (Phase 1)：儲存空間遙測與高用量估算快取（2 秒快取，熱路徑 O(1)）
+var _storageTelemetry = {
+  syncPreCompressCount: 0,
+  quotaFallbackCount: 0,
+  quotaFailCount: 0,
+  idleRecompressedCount: 0,
+  coldOffloadedCount: 0
+};
+if (typeof window !== 'undefined') window._storageTelemetry = _storageTelemetry;
+var _lsUsageCacheBytes = 0;
+var _lsUsageCacheAt = 0;
+var _LS_PRECOMPRESS_THRESHOLD_BYTES = Math.floor(5 * 1024 * 1024 * 0.70); // 70% of 5MB (3.5MB)
+function _estimateLsUsageBytes(forceRefresh) {
+  if (_FS || typeof localStorage === 'undefined') return 0;
+  var now = Date.now();
+  if (!forceRefresh && (now - _lsUsageCacheAt) < 2000) return _lsUsageCacheBytes;
+  var total = 0;
+  try {
+    for (var i = 0; i < localStorage.length; i++) {
+      var k = localStorage.key(i);
+      if (!k) continue;
+      var v = localStorage.getItem(k);
+      total += (k.length + (v ? v.length : 0)) * 2;
+    }
+  } catch (e) {}
+  _lsUsageCacheBytes = total;
+  _lsUsageCacheAt = now;
+  return total;
+}
+function _getOtherActiveTabInfo() {
+  var info = { hasOther: false, slots: Object.create(null) };
+  try {
+    var raw = _lsGet('fb5_active_role_sessions_v1');
+    if (!raw) return info;
+    var reg = JSON.parse(raw);
+    if (!reg || typeof reg !== 'object' || Array.isArray(reg)) return info;
+    var selfId = (typeof _roleSessionId === 'string') ? _roleSessionId : '';
+    var now = Date.now();
+    for (var id in reg) {
+      if (id === selfId) continue;
+      var rec = reg[id];
+      if (rec && (now - (Number(rec.ts) || 0)) <= 90000) {
+        info.hasOther = true;
+        if (rec.slot != null) info.slots[String(rec.slot)] = true;
+      }
+    }
+  } catch (e) {}
+  return info;
+}
+function _hasOtherActiveTabSession() {
+  return _getOtherActiveTabInfo().hasOther;
+}
+function _recompressIdlePlaintextSaves() {
+  if (_FS || typeof localStorage === 'undefined') return 0;
+  if (typeof catchupActive === 'function' && catchupActive()) return 0; // 🛡️ 離線補跑期間絕不搶資源或干擾結算
+  if (typeof Worker === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined') return 0;
+  if (typeof _itemCanWriteStorage === 'function' && !_itemCanWriteStorage()) return 0;
+  if (typeof _itemTransaction !== 'undefined' && _itemTransaction) return 0;
+  var otherTabs = _getOtherActiveTabInfo();
+  var queued = 0;
+  try {
+    var keys = [];
+    for (var i = 0; i < localStorage.length; i++) {
+      var k = localStorage.key(i);
+      if (k && _isLzManagedStorageKey(k)) keys.push(k);
+    }
+    for (var j = 0; j < keys.length; j++) {
+      var key = keys[j];
+      // 🛡️ v4.63.11 (Phase 1)：多開分頁時跳過共用桶與他頁活躍角色格，但仍可安全補壓未開啟的閒置角色明文檔
+      if (otherTabs.hasOther) {
+        var mSlot = key.match(/^lineage_idle_save_(\d+)$/);
+        if (!mSlot) continue;
+        if (otherTabs.slots[mSlot[1]]) continue;
+      }
+      if (_lzDebouncePending[key]) continue;
+      var raw = _lsGet(key);
+      if (typeof raw !== 'string' || raw.length < 1024 || raw.slice(0, 4) === 'LZ1:') continue;
+      if (_lzWorkerRev[key] == null) _lzWorkerRev[key] = 1;
+      var rev = _lzWorkerRev[key];
+      if (_lzWorkerRaw[key + '@' + rev] !== undefined) continue;
+      _dispatchLzCompression(key, raw, rev);
+      queued++;
+    }
+    if (queued > 0) _storageTelemetry.idleRecompressedCount += queued;
+  } catch (e) {}
+  return queued;
+}
+if (!_FS && typeof window !== 'undefined' && !window._lzIdleRecompressWired) {
+  window._lzIdleRecompressWired = true;
+  var _scheduleIdleRecompress = function () {
+    var run = function () { try { _recompressIdlePlaintextSaves(); } catch (e) {} };
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 8000 });
+    else setTimeout(run, 1500);
+  };
+  setTimeout(_scheduleIdleRecompress, 3500);
+}
 // 一次性遷移：打包版首次啟用檔案存檔時，把舊版存在 Chromium localStorage(userdata/Local Storage)的所有資料複製進檔案存檔，避免玩家存檔「消失」。
 (function _migrateToFileStore() {
   try {
@@ -541,15 +655,31 @@ function _lzSet(key, jsonStr) {
   // _lzGet already accepts both LZ1-compressed and plain values, so old saves remain compatible.
   if (_FS) return _lsSet(key, jsonStr);
   // Web: make the save durable first and move compression off the main thread. This keeps both
-  // manual and timed saves responsive. If raw data exceeds the quota, retain the synchronous
-  // compressed fallback below so an already-large save can still be written safely.
+  // manual and timed saves responsive. When localStorage usage is already high (>=70%), pre-compress
+  // large payloads synchronously before writing so multi-tab / offline settlement never hits a plaintext spike.
   var rev = (_lzWorkerRev[key] || 0) + 1;
   _lzWorkerRev[key] = rev; // Invalidate every older result before either write path starts.
+  var needPreCompress = (typeof jsonStr === 'string' && jsonStr.length >= 16384 &&
+    (_estimateLsUsageBytes(false) + jsonStr.length * 2) >= _LS_PRECOMPRESS_THRESHOLD_BYTES);
+  if (needPreCompress) {
+    var prePacked = null;
+    try { prePacked = 'LZ1:' + LZString.compressToUTF16(jsonStr); } catch (e) { prePacked = null; }
+    if (prePacked != null && _lsSet(key, prePacked)) {
+      if (_lzDebounceTimers[key]) { clearTimeout(_lzDebounceTimers[key]); delete _lzDebounceTimers[key]; }
+      delete _lzDebouncePending[key];
+      _lzCachePut(key, prePacked, jsonStr);
+      _lsUsageCacheAt = 0;
+      _storageTelemetry.syncPreCompressCount++;
+      return true;
+    }
+  }
   if (_lsSet(key, jsonStr)) { _queueLzCompression(key, jsonStr, rev); return true; }
+  _storageTelemetry.quotaFallbackCount++;
   var packed = null;
   try { packed = 'LZ1:' + LZString.compressToUTF16(jsonStr); } catch (e) { packed = null; }
-  if (packed != null && _lsSet(key, packed)) { _lzCachePut(key, packed, jsonStr); return true; }
+  if (packed != null && _lsSet(key, packed)) { _lzCachePut(key, packed, jsonStr); _lsUsageCacheAt = 0; return true; }
   if (_lsSet(key, jsonStr)) return true;   // 退明文（壓縮失敗或寫入失敗）
+  _storageTelemetry.quotaFailCount++;
   if (typeof logSys === 'function') logSys('<span class="text-red-400 font-bold">⚠ 儲存空間不足，存檔可能未完整寫入。</span>');
   return false;
 }
@@ -573,11 +703,14 @@ function _lzGet(key) {
 function _lzGetStrict(key) {
   try {
   let raw = _lsGetStrict(key);
-  if (raw == null) return null;
+  if (raw == null) { _lzDecodeCache.delete(key); return null; }
   if (typeof raw !== 'string') throw new Error('Invalid stored value: ' + key);
   if (raw.slice(0, 4) !== 'LZ1:') return raw;
+  let hit = _lzDecodeCache.get(key);
+  if (hit && hit.raw === raw && typeof hit.decoded === 'string' && hit.decoded !== '') return hit.decoded;
   let decoded = LZString.decompressFromUTF16(raw.slice(4));
   if (typeof decoded !== 'string' || decoded === '') throw new Error('Stored value could not be decompressed: ' + key);
+  _lzCachePut(key, raw, decoded);
   return decoded;
   } catch (e) { _itemTransactionFail(_itemTransaction, e); throw e; }
 }
@@ -1232,7 +1365,7 @@ const DB = {
         "relic_wind_barrier":    { n: "風元素屏障",       type: "arm", slot: "shield", relic: true, noEnhance: true, ac: 1, dex: 1, mr: 10, resWind: 20, req: "royal,knight,elf,mage,illusion", p: 10000, gachaWeight: 0, d: "【遺物】風元素環繞而成的護盾，疾風之力卸去來襲之勢。" },
         "relic_ghoul_fang":      { n: "兇殘惡鬼的毒牙",   type: "wpn", relic: true, noEnhance: true, dmgS: 9, dmgL: 11, hit: 15, dmgBonus: 15, ele: "earth", eleBonusDmg: { ele: "wind", add: 10 }, req: "royal,knight,elf,mage,dark,dragon", p: 10000, gachaWeight: 0, d: "【遺物】殘暴食屍鬼口中兇殘的毒牙，咬痕間纏繞著克制疾風的地脈之力。" },
         "relic_sparto_shard":    { n: "殘暴骸骨的破片",   type: "wpn", relic: true, noEnhance: true, dmgS: 4, dmgL: 5, hit: 14, dmgBonus: 13, unBonus: true, req: "royal,knight,elf,mage,dark,dragon", p: 10000, gachaWeight: 0, d: "【遺物】殘暴史巴托碎裂的骸骨破片，殘存著獵殺不死生物與狼人的執念。" },
-        "relic_corpse_needle":   { n: "屍毒之針",         type: "wpn", isBow: true, ranged: true, oneHand: true, rapidfire: 65, relic: true, noEnhance: true, dmgS: 3, dmgL: 2, hit: 16, dmgBonus: 15, procStatusSkill: { skId: "sk_relic_paralyze", rate: 3 }, immParalyzeBonusDmg: 5, req: "knight,elf,dark,illusion", p: 10000, gachaWeight: 0, d: "【遺物】淬滿屍毒的細針，可單手持握、連射如雨，麻痺獵物後仍能刺穿其頑強的抵抗（需裝備箭矢）。" },
+        "relic_corpse_needle":   { n: "屍毒之針",         type: "wpn", isBow: true, ranged: true, oneHand: true, rapidfire: 65, relic: true, noEnhance: true, dmgS: 3, dmgL: 2, hit: 16, dmgBonus: 15, procStatusSkill: { skId: "sk_relic_paralyze", rate: 3 }, immParalyzeBonusDmg: 5, req: "knight,elf,dark,illusion", p: 10000, gachaWeight: 0, d: "【遺物】淬滿屍毒的細針，連射如雨，麻痺獵物後仍能刺穿其頑強的抵抗。" },
         "relic_morph_blade":     { n: "不定形的變幻劍",   type: "wpn", w2h: true, chainsword: true, weakExpose: true, relic: true, noEnhance: true, dmgS: 21, dmgL: 17, hit: 17, dmgBonus: 15, str: 1, counterAllEle: true, req: "dragon", p: 10000, gachaWeight: 0, d: "【遺物】不斷變幻形貌的鎖鏈劍，能隨敵人的力量改變姿態，反制地、水、火、風四大屬性。" },
         "relic_croc_leather":    { n: "巨大鱷魚的皮革盔甲", type: "arm", slot: "armor", relic: true, noEnhance: true, ac: 15, weightCap: 250, dr: 5, mhp: 50, req: "elf,dark,dragon,illusion", p: 10000, gachaWeight: 0, d: "【遺物】巨大鱷魚厚實皮革縫製的盔甲，堅韌耐重，足以卸去迎面而來的鋒芒。" },
         "relic_kasta_hump":      { n: "妖鬼王的畸形背瘤", type: "arm", slot: "cloak", relic: true, noEnhance: true, ac: 12, hpR: 10, req: "all", p: 10000, gachaWeight: 0, d: "【遺物】卡司特王背上腫脹的畸形背瘤，搏動之間源源不絕地湧出生機。" },
@@ -1479,6 +1612,7 @@ const DB = {
         "blt_reaper_mythic": { n: "死神腰帶", legend: true, mythic: true, type: "acc", slot: "belt", ac: 5, str: 2, dex: 2, con: 2, int: 2, wis: 2, cha: 2, mhp: 350, dr: 4, weightCap: 600, bossDmgPct: 10, req: "all", safe: 0, p: 2800000, gachaWeight: 0, d: "【神話】凝聚鐮刀死神支配權能的黑曜深淵腰帶。AC-5、全六維+2、HP+350、傷害減免+4、負重上限+600、對頭目傷害+10%。死神支配套裝（2件：HP+500、MP+250、最終全傷害+8%、全異常抗性+10%；3件：最終全傷害+15%、對頭目傷害+15%、攻擊或施法 10% 召喚【死神之鐮】造成 220% 無視防禦暗黑斬擊）。" },
         "ring_reaper_mythic": { n: "死神戒指", legend: true, mythic: true, type: "acc", slot: "ring", ac: 4, extraDmg: 6, mdmg: 6, extraHit: 6, magicHit: 6, hardSkinIgnorePct: 6, spellIgnoreMrPct: 8, reaperRingEff: true, req: "all", safe: 0, p: 3200000, gachaWeight: 0, d: "【神話】鑲嵌鐮刀死神猩紅魂晶的終極神話戒指。AC-4、近/遠/魔傷害+6、全命中+6、無視硬皮減傷 6%、無視魔抗 8%；【死神收割】攻擊或施法 12% 機率追加暗黑真傷並吸取 3% 最大 HP（CD 4 秒）。死神支配套裝部件之一。" },
         "ring_dom_morph": { n: "變身支配戒指", legend: true, mythic: true, type: "acc", slot: "ring", ac: 3, atkSpdPct: 12, abnormalResist: 15, domAllDmgPct: 8, req: "all", safe: 0, p: 2600000, gachaWeight: 0, d: "【神話】蘊含支配之塔空間魔力的頂級神話戒指。AC-3、攻擊速度+12%、全異常抗性+15%、最終全傷害+8%。死神支配套裝部件之一。" },
+        "ring_dom_teleport": { n: "瞬間移動支配戒指", legend: true, mythic: true, type: "acc", slot: "ring", ac: 2, mhp: 120, mr: 10, extraHit: 3, magicHit: 3, req: "all", safe: 0, p: 3000000, gachaWeight: 0, noSell: true, noJunk: true, noBuyOrder: true, unique: true, img: "assets/icons/items/瞬間移動支配戒指.png", d: "【神話】以傳送控制戒指融合支配之塔終局聖材昇華的空間神戒。攜帶在背包即可生效（無需裝備，多顆不疊加）：完整繼承手動瞬移／傳送術必出 BOSS 效果，並使在線與離線掛機的被動遇 BOSS 機率提升至 ×2.0（野地上限 8%，不影響長老之室／攻城區／唯一王）；穿戴於戒指欄再享 AC-2、HP+120、MR+10、全命中+3。" },
         "armguard_ugnus": { n: "烏格奴斯的臂甲", legend: true, mythic: true, type: "arm", slot: "shield", ac: 7, extraHit: 6, mcrit: 6, rcrit: 6, magicCrit: 6, mcritDmg: 18, rcritDmg: 18, magicCritDmg: 18, armguard: { stat: "dr", base: 4, th: [2, 4, 6], hpPerEn: 15 }, ugnusArmEff: true, req: "all", safe: 4, p: 3000000, gachaWeight: 0, d: "【神話】傲慢的烏格奴斯熔鋼鍛成的副手神話臂甲（全職可與雙手武器並用；每強化+1 HP+15，達+5/+7/+9再提升減傷）。AC-7、全命中+6、全爆擊率+6%、全爆擊傷害+18%；【傲慢破甲】攻擊或施法 15% 機率粉碎目標防禦 5 秒（對其造成的所有傷害+14%，CD 6 秒）。死神支配套裝部件之一。" },
         "mat_faded_awaken_remnant": { n: "褪色覺醒的殘渣", type: "etc", p: 5000, noUse: true, noJunk: true, c: "text-purple-300", gachaWeight: 0, d: "支配之塔魔物與頭目掉落的覺醒碎片。可在傲慢之塔 1 樓交給 NPC「羅安」以 20 個與 100 萬金幣提煉為 1 個「覺醒的殘渣」。" },
         "mat_awaken_remnant": { n: "覺醒的殘渣", type: "etc", p: 50000, noUse: true, noJunk: true, c: "text-fuchsia-300", gachaWeight: 0, d: "由覺醒頭目掉落或以褪色覺醒的殘渣合成的純粹結晶。可在傲慢之塔 1 樓「羅安」處鍛造支配神話飾品／臂甲、夢幻傳送符與七階魔法娃娃。" },
@@ -1486,6 +1620,8 @@ const DB = {
         "item_dom_rift_box": { n: "侵蝕的裂痕箱", type: "misc", p: 0, noJunk: true, c: "text-fuchsia-300", eff: "dom_rift_box", batchUse: true, gachaWeight: 0, d: "擊敗支配之塔覺醒頭目必得的神秘寶箱。開啟必得金幣 300萬～800萬與褪色覺醒的殘渣 ×2～4，並有機會開出完整覺醒的殘渣、祝福防武捲、純白萬能藥、侏儒守護符、亞丁王室護符或支配神話裝備！" },
         "item_dom_dream_talisman": { n: "夢幻的支配者之塔傳送符", type: "misc", p: 0, noUse: true, noJunk: true, legend: true, mythic: true, c: "c-mythic", gachaWeight: 0, d: "【神話】超越所有支配符的終極空間傳送符。傲慢之塔 100F 通關後攜帶於身上，即可直接進出支配之塔 1F～10F 與頂樓（免消耗頂樓移動卷軸），且支配 1F～10F 全樓層皆可使用瞬間移動與魔物追蹤！" },
         "item_dom_top_scroll": { n: "支配之塔頂樓移動卷軸", type: "misc", p: 150000, noUse: true, noJunk: true, c: "text-rose-300", gachaWeight: 0, d: "通往支配之塔頂樓【死神祭壇】的空間卷軸。進入頂樓時消耗 1 張（持有「夢幻的支配者之塔傳送符」則免消耗無限出入）。可於支配 8F～10F 掉落或向羅安兌換。" },
+        // ===== ⚖️ v4.64 第 5 章七封印墓園與雙生使：關鍵劇情信物 =====
+        "item_blood_cloth": { n: "染血之布", type: "misc", p: 0, noUse: true, noJunk: true, legend: true, c: "text-rose-400", gachaWeight: 0, d: "浸透百五十年前七封印神血的聖布，為第 5 章平息安娜金與莉莉絲後凝結之鑰，日後用以喚醒傲慢聖殿・末代皇帝巴溫。" },
         // ===== 🔥 v4.1 傲慢之塔地下神殿 × 燃燒的炎魔要塞：神話盾牌／古代魔神四件套／魔神的十字架／材料與卷軸 =====
         "shield_aegis": { n: "埃癸斯之盾", legend: true, mythic: true, type: "arm", slot: "shield", ac: 10, dr: 6, mr: 15, mhp: 350, abnormalResist: 12, aegisShieldEff: "base", req: "all", safe: 4, p: 4200000, gachaWeight: 0, d: "【神話】傲慢之塔地下神殿終極頭目「火焰之影」守護的傳說神盾。AC-10、傷害減免+6、魔防+15、HP+350、全異常抗性+12%、常駐承受傷害-8%；【神盾庇護】受擊 18% 機率啟動 5 秒神盾結界（承受傷害再-20%，並反震 220+Lv×4 點神聖真傷，CD 7 秒）。" },
         "shield_aegis_awaken": { n: "埃癸斯之盾(覺醒)", img: "assets/icons/armors/埃癸斯之盾_覺醒.png", legend: true, mythic: true, type: "arm", slot: "shield", ac: 13, dr: 10, mr: 25, mhp: 550, abnormalResist: 20, domAllDmgPct: 6, aegisShieldEff: "awakened", req: "all", safe: 4, p: 7500000, gachaWeight: 0, d: "【覺醒神話】歷經炎魔業火與魔神憑證覺醒重鑄的至高神盾。AC-13、傷害減免+10、魔防+25、HP+550、全異常抗性+20%、常駐最終傷害+6%、常駐承受傷害-12%；【覺醒神盾庇護】受擊 24% 機率啟動 5 秒覺醒結界（承受傷害再-25%，反震 340+Lv×6 點神聖真傷並回復 4% 最大 HP，CD 6 秒）。" },
@@ -2039,7 +2175,7 @@ const DB = {
         "mat_blackmithril_plate": { n: "黑色米索莉金屬板", type: "etc", p: 10, c: "text-blue-300", noUse: true, gachaWeight: 0, d: "炎魔鐵匠鍛造的金屬板。製作材料。" },
         "mat_flame_sword":        { n: "炎魔之劍",       type: "etc", p: 1, c: "text-red-300", noUse: true, gachaWeight: 0, d: "炎魔之力的結晶，可作為試煉交付物。" },
         "mat_flame_claw":         { n: "炎魔之爪",       type: "etc", p: 1, c: "text-red-300", noUse: true, gachaWeight: 0, d: "炎魔之力的結晶，可作為試煉交付物。" },
-        "mat_flame_heart":        { n: "炎魔之心",       type: "etc", p: 1, c: "text-red-300", noUse: true, gachaWeight: 0, d: "炎魔之力的結晶，可作為試煉交付物。" },
+        "mat_flame_heart":        { n: "炎魔之心",       type: "etc", p: 1, c: "text-red-300", noUse: true, gachaWeight: 0, d: "炎魔之力的結晶，可作為王族試煉交付物，亦為古代魔神防具製作、煉獄印記提煉與強化材料（可存倉庫）。" },
         "mat_flame_eye":          { n: "炎魔之眼",       type: "etc", p: 1, c: "text-red-300", noUse: true, gachaWeight: 0, d: "炎魔之力的結晶，可作為試煉交付物。" },
         "mat_dragon_heart":       { n: "飛龍之心",       type: "etc", p: 1, c: "text-blue-300", noUse: true, gachaWeight: 0, d: "飛龍體內不滅的核心。王族聖器製作材料。" },
         "mat_steel_chunk":        { n: "鋼鐵塊",         type: "etc", p: 10, c: "text-blue-300", noUse: true, gachaWeight: 0, d: "沉甸甸的粗鍛鋼鐵。寵物防具製作材料。" },
@@ -2858,6 +2994,28 @@ const DB = {
         "aur_boss_1":     { hard: true, n: "墮落光翼使者",   lv: 75, s: "L", beh: "主動", race: "飛龍", boss: true, noAutoTeleport: true, noHpCurve: true, e: "water", hp: 30000, ac: -72, mr: 165, exp: 7800,  goldMin: 3500, goldMax: 6000, atkSpd: 1.4, dmg: [4, 70], db: 130, hit: 82, mag: { skn: "聖光穿刺", cd: 50, chance: 0.55, dmg: [6, 36], db: 330, ele: "water" }, mag2: { skn: "寒光衝擊", cd: 75, chance: 0.45, dmg: [6, 50], db: 420, ele: "water", sec: { type: "freeze", pbase: 230 } } },
         "aur_boss_2":     { hard: true, n: "光龍的化身",     lv: 78, s: "L", beh: "主動", race: "龍",   boss: true, noAutoTeleport: true, noHpCurve: true, e: "wind",  hp: 36000, ac: -76, mr: 185, exp: 8600,  goldMin: 4000, goldMax: 6800, atkSpd: 1.3, dmg: [4, 76], db: 150, hit: 88, mag: { skn: "星輝雷罰", cd: 50, chance: 0.55, dmg: [6, 40], db: 375, ele: "wind", sec: { type: "paralyze", pbase: 245 } }, mag2: { skn: "極光風暴", cd: 75, chance: 0.5, dmg: [6, 52], db: 450, ele: "wind" } },
         "aur_boss_3":     { hard: true, n: "奧拉奇里亞的形象", lv: 85, s: "L", beh: "主動", race: "龍", boss: true, noAutoTeleport: true, noHpCurve: true, e: "water", hp: 62000, ac: -86, mr: 225, exp: 11200, goldMin: 6000, goldMax: 9500, atkSpd: 1.2, dmg: [5, 102], db: 210, hit: 96, mag: { skn: "冰光衝擊", cd: 50, chance: 0.6, dmg: [8, 44], db: 450, ele: "water", sec: { type: "freeze", pbase: 270 } }, mag2: { skn: "神聖禁言", cd: 90, chance: 0.35, type: "silence", pbase: 270 } },
+        // ===== ⚖️ v4.64 第 5 章：七封印墓園專屬 Lv.80～87 墓地／艾爾摩亡靈／神殿怪物（21 種）=====
+        "seal_m1_soldier": { hard: true, n: "墓園艾爾摩亡兵", lv: 80, s: "S", beh: "主動", race: "不死", un: true, e: "earth", animTarget: "受詛咒的艾爾摩士兵", img: "assets/anim/受詛咒的艾爾摩士兵/idle_0.png", hp: 5200, ac: -84, dr: 12, mr: 130, exp: 11500, goldMin: 2200, goldMax: 3600, atkSpd: 1.45, dmg: [4, 78], db: 165, hit: 84 },
+        "seal_m1_guard":   { hard: true, n: "烈士墓園守衛",   lv: 80, s: "S", beh: "主動", race: "不死", un: true, e: "earth", animTarget: "墳墓守護者",       img: "assets/anim/墳墓守護者/idle_0.png",       hp: 5500, ac: -86, dr: 13, mr: 132, exp: 11800, goldMin: 2300, goldMax: 3800, atkSpd: 1.5,  dmg: [4, 80], db: 170, hit: 85 },
+        "seal_m1_spear":   { hard: true, n: "凍土骸骨槍兵",   lv: 80, s: "S", beh: "主動", race: "不死", un: true, e: "water", animTarget: "殘暴的骷髏槍兵",   img: "assets/anim/殘暴的骷髏槍兵/idle_0.png",   hp: 5300, ac: -84, dr: 12, mr: 128, exp: 11600, goldMin: 2200, goldMax: 3700, atkSpd: 1.35, dmg: [4, 82], db: 172, hit: 86 },
+        "seal_m2_mage":    { hard: true, n: "黃昏異端法師",   lv: 81, s: "S", beh: "主動", race: "不死", un: true, e: "none",  animTarget: "受詛咒的艾爾摩法師", img: "assets/anim/受詛咒的艾爾摩法師/idle_0.png", hp: 5600, ac: -85, dr: 12, mr: 145, exp: 12200, goldMin: 2400, goldMax: 4000, atkSpd: 1.5,  dmg: [4, 74], db: 160, hit: 86, mag: { skn: "暗黑靈魂箭", cd: 60, chance: 0.48, dmg: [5, 42], db: 220, ele: "none" } },
+        "seal_m2_priest":  { hard: true, n: "背誓闇黑神官",   lv: 81, s: "S", beh: "主動", race: "惡魔", e: "none",  animTarget: "地下_神殿的神官",   img: "assets/anim/地下_神殿的神官/idle_0.png",   hp: 5800, ac: -86, dr: 13, mr: 148, exp: 12500, goldMin: 2500, goldMax: 4100, atkSpd: 1.5,  dmg: [4, 76], db: 168, hit: 87, mag: { skn: "深淵詛咒", cd: 70, chance: 0.45, dmg: [5, 46], db: 235, ele: "none" } },
+        "seal_m2_vamp":    { hard: true, n: "墓穴血族貴族",   lv: 82, s: "L", beh: "主動", race: "不死", un: true, e: "none",  animTarget: "恐怖的吸血鬼",     img: "assets/anim/恐怖的吸血鬼/idle_0.png",     hp: 6200, ac: -88, dr: 14, mr: 140, exp: 13000, goldMin: 2600, goldMax: 4300, atkSpd: 1.35, dmg: [4, 86], db: 185, hit: 88, mag: { skn: "吸血鬼之吻", cd: 75, chance: 0.40, dmg: [4, 48], db: 210, ele: "none", vamp: [1, 220] } },
+        "seal_m3_knight":  { hard: true, n: "失控聖殿墓騎",   lv: 82, s: "L", beh: "主動", race: "不死", un: true, e: "fire",  animTarget: "墳墓守護者騎士",   img: "assets/anim/墳墓守護者騎士/idle_0.png",   hp: 6500, ac: -90, dr: 15, mr: 142, exp: 13400, goldMin: 2700, goldMax: 4500, atkSpd: 1.4,  dmg: [4, 88], db: 190, hit: 90 },
+        "seal_m3_priest":  { hard: true, n: "狂熱審判祭司長", lv: 82, s: "L", beh: "主動", race: "神族", e: "fire",  animTarget: "地下_神殿的祭司長", img: "assets/anim/地下_神殿的祭司長/idle_0.png", hp: 6400, ac: -88, dr: 14, mr: 155, exp: 13600, goldMin: 2800, goldMax: 4600, atkSpd: 1.5,  dmg: [4, 82], db: 180, hit: 90, mag: { skn: "聖火柱", cd: 65, chance: 0.48, dmg: [5, 50], db: 255, ele: "fire" } },
+        "seal_m3_bow":     { hard: true, n: "廟宇骸骨神射",   lv: 83, s: "S", beh: "主動", race: "不死", un: true, e: "wind",  animTarget: "殘暴的骷髏神射手", img: "assets/anim/殘暴的骷髏神射手/idle_0.png", hp: 6200, ac: -88, dr: 14, mr: 138, exp: 13800, goldMin: 2800, goldMax: 4600, atkSpd: 1.25, dmg: [4, 90], db: 195, hit: 93 },
+        "seal_m4_gen":     { hard: true, n: "災星艾爾摩將軍", lv: 83, s: "L", beh: "主動", race: "不死", un: true, e: "earth", animTarget: "受詛咒的艾爾摩將軍", img: "assets/anim/受詛咒的艾爾摩將軍/idle_0.png", hp: 7000, ac: -92, dr: 16, mr: 146, exp: 14400, goldMin: 3000, goldMax: 4900, atkSpd: 1.35, dmg: [5, 92], db: 205, hit: 94 },
+        "seal_m4_giant":   { hard: true, n: "巨大墓園守護者", lv: 84, s: "L", beh: "主動", race: "不死", un: true, e: "earth", animTarget: "巨大墳墓守護者",   img: "assets/anim/巨大墳墓守護者/idle_0.png",   hp: 7600, ac: -94, dr: 17, mr: 144, exp: 15000, goldMin: 3200, goldMax: 5200, atkSpd: 1.55, dmg: [5, 98], db: 215, hit: 95 },
+        "seal_m4_dk":      { hard: true, n: "墓園闇黑騎士",   lv: 84, s: "L", beh: "主動", race: "惡魔", e: "none",  animTarget: "受詛咒的黑暗妖精騎士", img: "assets/anim/受詛咒的黑暗妖精騎士/idle_0.png", hp: 7200, ac: -92, dr: 16, mr: 148, exp: 14800, goldMin: 3100, goldMax: 5100, atkSpd: 1.3,  dmg: [5, 95], db: 210, hit: 96 },
+        "seal_m5_golem":   { hard: true, n: "古代封印魔像",   lv: 84, s: "L", beh: "主動", race: "魔像", e: "earth", animTarget: "闇龍_惡魔高崙",     img: "assets/anim/闇龍_惡魔高崙/idle_0.png",     hp: 8000, ac: -95, dr: 18, mr: 148, exp: 15600, goldMin: 3300, goldMax: 5400, atkSpd: 1.55, dmg: [5, 102], db: 225, hit: 96 },
+        "seal_m5_mage":    { hard: true, n: "封印陵墓法師",   lv: 85, s: "S", beh: "主動", race: "不死", un: true, e: "none",  animTarget: "墳墓守護者法師",   img: "assets/anim/墳墓守護者法師/idle_0.png",   hp: 7500, ac: -92, dr: 16, mr: 160, exp: 15800, goldMin: 3400, goldMax: 5500, atkSpd: 1.45, dmg: [5, 88], db: 200, hit: 97, mag: { skn: "符文爆裂", cd: 60, chance: 0.50, dmg: [6, 52], db: 280, ele: "none" } },
+        "seal_m5_lich":    { hard: true, n: "古代星陣巫妖",   lv: 85, s: "L", beh: "主動", race: "不死", un: true, e: "none",  animTarget: "不滅的巫妖",       img: "assets/anim/不滅的巫妖/idle_0.png",       hp: 7800, ac: -93, dr: 17, mr: 165, exp: 16200, goldMin: 3500, goldMax: 5800, atkSpd: 1.45, dmg: [5, 92], db: 210, hit: 98, mag: { skn: "冥界流星", cd: 65, chance: 0.50, dmg: [6, 56], db: 300, ele: "none" } },
+        "seal_m6_knight":  { hard: true, n: "罪人血誓騎士",   lv: 85, s: "L", beh: "主動", race: "不死", un: true, e: "none",  animTarget: "闇黑的騎士范德",   img: "assets/anim/闇黑的騎士范德/idle_0.png",   hp: 8400, ac: -96, dr: 18, mr: 152, exp: 16600, goldMin: 3600, goldMax: 6000, atkSpd: 1.3,  dmg: [5, 104], db: 230, hit: 99 },
+        "seal_m6_mummy":   { hard: true, n: "千年古墓木乃伊", lv: 86, s: "L", beh: "主動", race: "不死", un: true, e: "earth", animTarget: "不死的木乃伊王",   img: "assets/anim/不死的木乃伊王/idle_0.png",   hp: 8600, ac: -96, dr: 19, mr: 155, exp: 17000, goldMin: 3800, goldMax: 6200, atkSpd: 1.4,  dmg: [5, 106], db: 235, hit: 100 },
+        "seal_m6_zombie":  { hard: true, n: "腐朽帝國屍王",   lv: 86, s: "L", beh: "主動", race: "不死", un: true, e: "earth", animTarget: "死亡的殭屍王",     img: "assets/anim/死亡的殭屍王/idle_0.png",     hp: 8800, ac: -97, dr: 19, mr: 154, exp: 17200, goldMin: 3900, goldMax: 6400, atkSpd: 1.45, dmg: [5, 108], db: 240, hit: 100 },
+        "seal_m7_priest":  { hard: true, n: "使徒廟宇大祭司", lv: 86, s: "L", beh: "主動", race: "神族", e: "fire",  animTarget: "地下_神殿的祭司長", img: "assets/anim/地下_神殿的祭司長/idle_0.png", hp: 8900, ac: -97, dr: 19, mr: 168, exp: 17600, goldMin: 4000, goldMax: 6600, atkSpd: 1.4,  dmg: [5, 104], db: 235, hit: 101, mag: { skn: "七封印審判", cd: 62, chance: 0.50, dmg: [6, 58], db: 320, ele: "fire" } },
+        "seal_m7_giant":   { hard: true, n: "七封印巨像衛士", lv: 87, s: "L", beh: "主動", race: "魔像", e: "earth", animTarget: "巨大墳墓守護者",   img: "assets/anim/巨大墳墓守護者/idle_0.png",   hp: 9400, ac: -99, dr: 20, mr: 158, exp: 18200, goldMin: 4200, goldMax: 6900, atkSpd: 1.5,  dmg: [5, 112], db: 250, hit: 102 },
+        "seal_m7_reaper":  { hard: true, n: "廟宇噬魂死神",   lv: 87, s: "L", beh: "主動", race: "惡魔", e: "none",  animTarget: "邪惡的鐮刀死神",   img: "assets/anim/邪惡的鐮刀死神/idle_0.png",   hp: 9200, ac: -98, dr: 20, mr: 165, exp: 18500, goldMin: 4300, goldMax: 7200, atkSpd: 1.25, dmg: [5, 114], db: 255, hit: 104, mag: { skn: "噬魂鐮斬", cd: 65, chance: 0.50, dmg: [6, 62], db: 335, ele: "none" } },
         "aur_wild_dragon":{ hard: true, n: "星輝荒龍",       lv: 75, s: "L", beh: "主動", race: "龍",   e: "wind",  hp: 4400,  ac: -82, mr: 145, exp: 5200, goldMin: 1800, goldMax: 3000, atkSpd: 1.7, dmg: [5, 82], db: 205, hit: 78, mag: { skn: "極光噴吐", cd: 70, chance: 0.5, dmg: [4, 62], db: 315, ele: "wind" } },
         "aur_aurakia_1":  { hard: true, n: "受制的奧拉奇里亞",     lv: 96,  s: "L", beh: "主動", race: "龍", boss: true, noAutoTeleport: true, noDmgCurve: true, noHpCurve: true, e: "water", hp: 130000, ac: -96,  mr: 265, exp: 13500, goldMin: 0,     goldMax: 0,     atkSpd: 1.7, dmg: [4, 255], db: 325, hit: 105, transformTo: "aur_aurakia_2", transformHpPct: 0.25, transformFxText: "受制的奧拉奇里亞魔力失控", transformLogText: "束縛光龍的闇蝕裂解，狂暴聖光衝破祭壇", mag: { skn: "聖光穿刺", cd: 50, chance: 0.6, dmg: [6, 36], db: 410, ele: "water" }, mag2: { skn: "寒光衝擊", cd: 70, chance: 0.55, dmg: [10, 58], db: 610, ele: "water", sec: { type: "freeze", pbase: 310 } } },
         "aur_aurakia_2":  { hard: true, n: "失控的奧拉奇里亞",     lv: 99,  s: "L", beh: "主動", race: "龍", boss: true, noAutoTeleport: true, noDmgCurve: true, noHpCurve: true, e: "wind",  hp: 260000, ac: -102, mr: 300, exp: 13500, goldMin: 0,     goldMax: 0,     atkSpd: 1.3, dmg: [4, 225], db: 495, hit: 112, transformTo: "aur_aurakia_3", transformHpPct: 0.25, transformFxText: "失控的奧拉奇里亞進入極光狂亂", transformLogText: "銀白羽翼張至極限，天穹極光傾瀉而下", mag: { skn: "星輝雷罰", cd: 50, chance: 0.7, dmg: [6, 40], db: 500, ele: "wind", sec: { type: "paralyze", pbase: 330 } }, mag2: { skn: "神聖禁言", cd: 90, chance: 0.4, type: "silence", pbase: 310 }, mag3: { skn: "淨化光波", cd: 75, chance: 0.55, dmg: [10, 62], db: 620, ele: "water" } },
@@ -3999,6 +4157,14 @@ const DB = {
         "pride_f99":  ["pride_iris_mob", "pride_mummy_king_mob", "pride_water_king", "pride_vander_mob", "pride_stairs"],
         "pride_f100": ["pride_earth_king", "pride_water_king", "pride_wind_king", "pride_fire_king", "pride_reaper_boss"],
         "pride_91_100": ["pride_iris_mob", "pride_mummy_king_mob", "pride_earth_king", "pride_water_king", "pride_wind_king", "pride_fire_king", "pride_vander_mob", "pride_reaper_boss"],
+        // ⚖️ v4.64 第 5 章：七封印墓園（7 層爬塔式地下陵墓，Lv.80～87 專屬墓園怪物）
+        "seals_1f": ["seal_m1_soldier", "seal_m1_guard", "seal_m1_spear"],
+        "seals_2f": ["seal_m2_mage", "seal_m2_priest", "seal_m2_vamp"],
+        "seals_3f": ["seal_m3_knight", "seal_m3_priest", "seal_m3_bow"],
+        "seals_4f": ["seal_m4_gen", "seal_m4_giant", "seal_m4_dk"],
+        "seals_5f": ["seal_m5_golem", "seal_m5_mage", "seal_m5_lich"],
+        "seals_6f": ["seal_m6_knight", "seal_m6_mummy", "seal_m6_zombie"],
+        "seals_7f": ["seal_m7_priest", "seal_m7_giant", "seal_m7_reaper"],
         "oblivion_travel": ["lamia", "mermaid", "harpy", "griffon", "sildeis", "obli_portal"],
         // 🐉 v3.7.57 侵蝕的安塔瑞斯巢穴（副本·不進 MAP_CATEGORIES/MAP_REGIONS＝不列下拉·進場走 js/05 antharas 狀態機·頭目由固定佈陣生成非池抽）
         "antharas_nest_1": ["ant_kama_nan", "ant_kama_flame"],
