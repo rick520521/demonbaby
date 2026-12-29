@@ -454,7 +454,7 @@
 
     function _offlineValidHuntMap(map) {
         if (!map || String(map).indexOf('town_') === 0) return false;
-        if (/^(?:antharas|fafurion|lindvior|valakas|halpas|aurakia)_(?:nest_[123]|lair(?:_raid)?)$/.test(String(map))) return false;   // 🐉 六大龍每日副本禁止離線掛機（原僅擋安塔瑞斯，補齊其餘 5 龍）
+        if (/^antharas_(?:nest_[123]|lair)$/.test(String(map))) return false;   // 🐉 v3.7.61 安塔瑞斯副本禁止離線掛機【patch 34 2026-12-29：改回同步前只擋安塔瑞斯；上游 v4.64.3 擴成六龍全擋，同步帶進來後林德拜爾等五龍地圖離線全滅，循環挑戰也被擋】
         // 🏰 v3.7.91 城戰 V2 戰場禁止離線掛機（用戶指示：攻城區一律不可離線）。
         //   ⚠️ 這兩行不是多餘的：`siege_v2_*` 目前沒註冊進 DB.maps，先前是「靠下面那道 DB.maps 檢查
         //   間接擋住」——哪天有人把戰場登記進 DB.maps（例如補出怪池），這道閘就會無聲打開。
