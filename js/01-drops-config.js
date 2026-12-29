@@ -3422,14 +3422,16 @@ function getWeaponGradeMaxQuality(item) {
 //   • 一般席琳（sherine）：開放神話製作材料（闇龍／光龍素材、席琳結晶等），不直接掉神話關鍵核心與成品神話裝
 //   • 瘋狂席琳（mad）：全面開放神話關鍵核心（遺物席琳結晶、哈爾巴斯之心、光龍之魂、死神氣息、吉爾塔斯思念）與神話成品武器／裝備
 //   • 經典模式（classic）：無席琳開關，僅維持原去席琳化規則（不鎖非席琳道具）
+// 🔧 珠珠自訂 patch 37（2026-12-29）：光龍／闇龍的器官與專屬裝備改為一般世界也掉。
+//    上游「三世界神話掉落分流」把光龍／闇龍的鱗、精華、徽章、爪、執念、靈魂、心臟、賞賜箱、圖騰、臂章
+//    列為席琳／瘋狂席琳限定，一般世界尾王整張表都被擋掉（鱗片 0 個）。四龍的鱗不在名單裡、一般世界照掉，
+//    這裡比照四龍：把光龍／闇龍的 id 從兩份名單移除，只留席琳結晶／遺物席琳結晶等其他上游限定物。
+//    神話成品武器（wpn_mythic_*）仍由 d.mythic 判定為瘋狂限定，不動。
 const WORLD_MYTHIC_MAT_IDS = new Set([
-    'sherine_crystal',
-    'mat_halpas_scale', 'mat_halpas_essence', 'mat_halpas_claw', 'mat_halpas_obsession', 'mat_halpas_badge', 'totem_halpas',
-    'mat_aurakia_scale', 'mat_aurakia_essence', 'mat_aurakia_badge', 'item_aurakia_reward', 'armguard_aurakia'
+    'sherine_crystal'
 ]);
 const WORLD_MYTHIC_KEY_MAT_IDS = new Set([
     'sherine_crystal_relic',
-    'mat_halpas_heart', 'mat_aurakia_soul',
     'mat_reaper_breath', 'mat_giltas_thought',
     'item_dom_rift_box',
     'scroll_mythic', 'item_r_skillbox_mythic'
