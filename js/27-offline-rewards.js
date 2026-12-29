@@ -1092,11 +1092,13 @@
         ant_queen_raid: [['item_antqueen_box', 1], ['mat_antqueen_shell', 3], ['mat_antqueen_wax', 2]]
     };
     const _OFFLINE_RAID_LOOP_ORGAN_POOLS = {
-        // 與 js/05 killMob 的 _FOUR_DRAGON_ORGAN_POOLS 同內容（四大龍 7 種器官）
+        // 前四隻與 js/05 killMob 的 _FOUR_DRAGON_ORGAN_POOLS 同內容（四大龍 7 種器官）；後兩隻是 🟣 patch 36 2026-12-29 自加（線上沒有）：光龍／闇龍也進離線保底池，每通關抽 1～3 個不重複。與四龍不同：光龍／闇龍的表不跳過，池子＋表都給（尾王表鱗片 15%×整體 ×10 本來就 100% 必掉，池子是額外再抽）；池內只放器官材料：光龍的賞賜是開箱道具不放；光龍靈魂／闇龍心臟維持 2.5% 獨立稀有掉落（同四龍的心臟），仍走掉落表。
         '被侵蝕的瘋狂安塔瑞斯': ['mat_antharas_scale', 'mat_antharas_claw', 'mat_antharas_eye', 'mat_antharas_blood', 'mat_antharas_flesh', 'mat_antharas_bone', 'mat_antharas_fang'],
         '被侵蝕的瘋狂法利昂': ['mat_fafurion_scale', 'mat_fafurion_claw', 'mat_fafurion_eye', 'mat_fafurion_blood', 'mat_fafurion_flesh', 'mat_fafurion_bone', 'mat_fafurion_fang'],
         '被侵蝕的瘋狂林德拜爾': ['mat_lindvior_scale', 'mat_lindvior_claw', 'mat_lindvior_eye', 'mat_lindvior_blood', 'mat_lindvior_flesh', 'mat_lindvior_bone', 'mat_lindvior_fang'],
-        '被侵蝕的瘋狂巴拉卡斯': ['mat_valakas_scale', 'mat_valakas_claw', 'mat_valakas_eye', 'mat_valakas_blood', 'mat_valakas_flesh', 'mat_valakas_bone', 'mat_valakas_fang']
+        '被侵蝕的瘋狂巴拉卡斯': ['mat_valakas_scale', 'mat_valakas_claw', 'mat_valakas_eye', 'mat_valakas_blood', 'mat_valakas_flesh', 'mat_valakas_bone', 'mat_valakas_fang'],
+        '狂亂的光龍・奧拉奇里亞': ['mat_aurakia_scale', 'mat_aurakia_essence', 'mat_aurakia_badge'],
+        '毀滅的闇龍・哈爾巴斯': ['mat_halpas_scale', 'mat_halpas_essence', 'mat_halpas_claw', 'mat_halpas_obsession', 'mat_halpas_badge']
     };
     function _offlineRaidLoopOn() {
         return !(typeof player !== 'undefined' && player && player.raidLoop === false);   // 預設開
@@ -1712,10 +1714,11 @@
         let entries = table && table[mob.n];
         if (!Array.isArray(entries)) return;
         let organPool = (typeof FOUR_DRAGON_ORGAN_POOLS !== 'undefined' && FOUR_DRAGON_ORGAN_POOLS[mob.n]) ? new Set(FOUR_DRAGON_ORGAN_POOLS[mob.n]) : null;
+        // 🟣 patch 36 2026-12-29：光龍／闇龍進了離線保底池，但表不跳過——池子＋表都給（與四龍的「池子取代表」不同，見 _OFFLINE_RAID_LOOP_ORGAN_POOLS 註解）。
         entries.forEach(entry => {
             let id = entry && entry[0], d = id && DB.items[id];
             if (!d || _offlineTrialItem(id)) return;
-            if (organPool && organPool.has(id)) return;   // 🐉 四大龍器官改走通關必抽池，離線表不得以 28.6% 顯示值獨立結算
+            if (organPool && organPool.has(id)) return;   // 🐉 四大龍器官改走通關必抽池，離線表不得以 28.6% 顯示值獨立結算（patch 36 的光龍／闇龍不在此列：表照樣骰）
             if (typeof isWorldDropAllowed === 'function' && !isWorldDropAllowed(id, !!mob.sherine, !!(mob.sherine && mob.sherineMad), !!(player && player.classicMode))) return;   // 🌍 v4.62.1 離線同步三世界神話掉落分流
             let _wgDrop = (typeof worldWeaponDropRateMult === 'function') ? worldWeaponDropRateMult(id, !!mob.sherine, !!(mob.sherine && mob.sherineMad)) : 1;
             let _rx2 = relicMult ? _offlineRelicDropMult(id) : 1;
