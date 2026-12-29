@@ -2175,12 +2175,12 @@ function spawnMob(idx) {
     let wcMassTauntBattle = !_antharasDungeon && typeof wcMassTauntGroupBattleActive === 'function' && wcMassTauntGroupBattleActive();
     let allowMultiBoss = backSlotsActive() && !siegeArea;   // 🆕 一般5格地圖可同時出現多隻頭目；攻城雖改為5格，仍維持單一城門／守護塔
     // 🏛️ 長老之室 BOSS 節流：場上最多同時 2 隻長老 BOSS；已有 1 隻時須該 BOSS 存活滿 3 分鐘才可能出現第 2 隻
+    // 🔧 patch 38：移除 3 分鐘限制——場上有 1 隻時不再等滿 3 分鐘，第 2 隻可立即出現；2 隻上限與 0.8% 出王率不變
     let _elderRoom = mapState.current === 'elder_room';
     let _elderBossOk = true;
     if (_elderRoom) {
         let _ab = mapState.mobs.filter(m => m && m.boss && m.curHp > 0 && !m._dead);
         if (_ab.length >= 2) _elderBossOk = false;
-        else if (_ab.length === 1) _elderBossOk = (Date.now() - (_ab[0]._bornMs || Date.now())) >= 180000;
     }
     // v4.33 全面調低野生／地監 BOSS 基礎遭遇率至 0.1%（bossEncounterPct 改為等比倍率，例如山羊惡魔雙足 3 → ×3 ＝ 0.3%）
     let _baseBossChance = 0.01;
