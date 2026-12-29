@@ -4516,15 +4516,7 @@ function toggleAlly(slotN) {
         player.allies = player.allies.filter(a => a && a._slot !== slotN);
         logSys(`協力傭兵（存檔 ${slotN}）已解散。${_expMsg}`);
     } else {
-        // 🛡️ 受僱中防線：自己目前正擔任別人的傭兵時禁止再招募他人（杜絕鏈式僱傭與 A↔B 死鎖）
-        let _myEmployer = currentRoleMercenaryEmployer();
-        if (_myEmployer) {
-            let _msg = `你目前擔任「${_myEmployer.employerName || ('存檔 ' + _myEmployer.employerSlot)}」的傭兵，無法再招募其他隊員；請先由僱主解散，或使用上方「解除對方僱用」按鈕。`;
-            _setAllyGuildNotice('err', _msg);
-            logSys(`<span class="text-red-400">${_msg}</span>`);
-            let _c1 = document.getElementById('interaction-content'); if (_c1) renderAllyNPC(_c1);
-            return;
-        }
+        // 🟣 patch 35 2026-12-29：拿掉「自己正擔任別人傭兵就不能招募」這道檢查（上游 v4.62.6 公會重製新加，同步帶進來；patch 13 只清掉被僱方四道檢查，蓋不到這道）。受僱角色照樣能招人；名額上限、模式、助戰者互斥等檢查不動。
         let _allyCap = allyActiveCap();
         if ((player.allies.length || 0) >= _allyCap) {   // 非王族固定 3；王族為 3＋floor(魅力/15)，封頂 7。
             let _msg = `協力傭兵最多同時上場 ${_allyCap} 名，請先解除一名再招募。`;
@@ -5133,11 +5125,7 @@ function applyMercPreset(idx) {
         let c0 = document.getElementById('interaction-content'); if (c0) renderAllyNPC(c0);
         return false;
     }
-    if (currentRoleMercenaryEmployer()) {
-        _setAllyGuildNotice('err', '你目前正擔任別人的傭兵，無法套用編隊。');
-        let c1 = document.getElementById('interaction-content'); if (c1) renderAllyNPC(c1);
-        return false;
-    }
+    // 🟣 patch 35 2026-12-29：拿掉套用編隊時的受僱檢查（同上）。
     let hiredMap = mercEmploymentMap();
     let cap = allyActiveCap();
     let curAllies = (player.allies || []).filter(Boolean);
@@ -5226,7 +5214,7 @@ function renderAllyNPC(div, opts) {
     const _alliesNow = (player.allies || []).filter(Boolean);
     const _activeCnt = _alliesNow.length;
     const _isFull = _activeCnt >= _activeCap;
-    const _myEmployer = currentRoleMercenaryEmployer();
+    const _myEmployer = currentRoleMercenaryEmployer();   // 🟣 patch 35：此呼叫保留——它在讀取時順便驗證並清理失效的僱用紀錄；UI 上不再用它來擋招募
     const _hiredMap = mercEmploymentMap();   // 🧑‍🤝‍🧑 v3.7.93 一次掃完全部存檔位
 
     const _capHint = player.cls === 'royal'
@@ -5320,8 +5308,8 @@ function renderAllyNPC(div, opts) {
                 let _subHint = _ledCount > 0
                     ? `<div style="font-size:11px;color:#fcd34d;">⚠️ 目前率領 ${_ledCount} 名隊員（${_ledNames}），召喚時將提示一併解散並釋放</div>`
                     : '';
-                let _btnDisabled = (_isFull || !!_myEmployer);
-                let _btnLabel = _myEmployer ? '受僱中' : (_isFull ? '名額已滿' : '召喚出戰');
+                let _btnDisabled = _isFull;   // 🟣 patch 35：受僱中不再禁用召喚鈕，只剩名額上限會禁
+                let _btnLabel = _isFull ? '名額已滿' : '召喚出戰';
                 recruitCards.push(`<div data-ally-card="${n}" style="${_cardStyle}">
                     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
                         <div style="font-size:14px;color:#f1f5f9;">${_tag}<span style="color:#94a3b8;font-size:12px;">存檔 ${n}</span> · <b style="color:${_accent};">${_allyEscHtml(sum.cls)} Lv.${sum.lv}</b> <b style="color:#f8fafc;margin-left:4px;">${_allyEscHtml(sum.name)}</b></div>
@@ -5344,17 +5332,8 @@ function renderAllyNPC(div, opts) {
         </div>`;
     }
 
-    // 受僱中 / 雙向死鎖顯性解除橫幅（唯讀偵測，玩家點擊才動作）
+    // 🟣 patch 35 2026-12-29：拿掉「受僱中」橫幅（受僱角色照樣能招人，橫幅的說法已不成立；解除僱用的功能仍在每名隊員卡片的「釋放」鈕）。
     let _employerBannerHtml = '';
-    if (_myEmployer) {
-        let _empName = _allyEscHtml(_myEmployer.employerName || ('存檔 ' + _myEmployer.employerSlot));
-        _employerBannerHtml = `<div style="border-radius:8px;border:1px solid rgba(245,158,11,0.8);background:rgba(120,53,15,0.55);padding:10px;font-size:13px;color:#fef3c7;display:flex;flex-direction:column;gap:8px;">
-            <div>🔒 你目前正擔任 <b>${_empName}</b>（存檔 ${_allyEscHtml(_myEmployer.employerSlot)}）的傭兵，受僱期間無法另行招募其他隊員。</div>
-            <div style="display:flex;justify-content:flex-end;">
-                <button type="button" onclick="resolveChainedMercenaryParty('${_allyEscHtml(_myEmployer.employerSlot)}')" style="min-height:38px;padding:6px 12px;border-radius:6px;background:#b45309;border:1px solid #fbbf24;color:#fff;font-size:12px;font-weight:700;">🔓 解除 ${_empName} 的隊伍僱用</button>
-            </div>
-        </div>`;
-    }
 
     // 收折式規則說明（保留原文一字不刪）
     let _rulesHtml = _allyGuildUiState.rulesOpen
@@ -5374,7 +5353,7 @@ function renderAllyNPC(div, opts) {
                 <div style="font-size:12px;color:#e2e8f0;min-width:0;flex:1 1 140px;"><b style="color:#fbbf24;">編隊 ${idx}</b>：${desc}</div>
                 <div style="display:flex;gap:4px;flex-shrink:0;">
                     <button type="button" onclick="saveMercPreset('${idx}')" style="min-height:34px;padding:4px 8px;border-radius:6px;background:#1e3a8a;border:1px solid #3b82f6;color:#dbeafe;font-size:12px;font-weight:700;">儲存目前</button>
-                    <button type="button" onclick="applyMercPreset('${idx}')" ${(!p || !p.members || !p.members.length || _myEmployer) ? 'disabled' : ''} style="min-height:34px;padding:4px 8px;border-radius:6px;background:#065f46;border:1px solid #10b981;color:#d1fae5;font-size:12px;font-weight:700;${(!p || !p.members || !p.members.length || _myEmployer) ? 'opacity:0.4;cursor:not-allowed;' : ''}">套用</button>
+                    <button type="button" onclick="applyMercPreset('${idx}')" ${(!p || !p.members || !p.members.length) ? 'disabled' : ''} style="min-height:34px;padding:4px 8px;border-radius:6px;background:#065f46;border:1px solid #10b981;color:#d1fae5;font-size:12px;font-weight:700;${(!p || !p.members || !p.members.length) ? 'opacity:0.4;cursor:not-allowed;' : ''}">套用</button>
                     ${p ? `<button type="button" onclick="clearMercPreset('${idx}')" style="min-height:34px;padding:4px 7px;border-radius:6px;background:#334155;border:1px solid #475569;color:#cbd5e1;font-size:12px;">✕</button>` : ''}
                 </div>
             </div>`;
