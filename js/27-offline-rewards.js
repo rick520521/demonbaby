@@ -1092,13 +1092,13 @@
         ant_queen_raid: [['item_antqueen_box', 1], ['mat_antqueen_shell', 3], ['mat_antqueen_wax', 2]]
     };
     const _OFFLINE_RAID_LOOP_ORGAN_POOLS = {
-        // 前四隻與 js/05 killMob 的 _FOUR_DRAGON_ORGAN_POOLS 同內容（四大龍 7 種器官）；後兩隻是 🟣 patch 36 2026-12-29 自加（線上沒有）：光龍／闇龍也進離線保底池，每通關抽 1～3 個不重複。與四龍不同：光龍／闇龍的表不跳過，池子＋表都給（尾王表鱗片 15%×整體 ×10 本來就 100% 必掉，池子是額外再抽）；池內只放器官材料：光龍的賞賜是開箱道具不放；光龍靈魂／闇龍心臟維持 2.5% 獨立稀有掉落（同四龍的心臟），仍走掉落表。
+        // 前四隻與 js/05 killMob 的 _FOUR_DRAGON_ORGAN_POOLS 同內容（四大龍 7 種器官）；後兩隻是 🟣 patch 36 2026-12-29 自加（線上沒有）：光龍／闇龍也進離線保底池，每通關抽 1～3 個不重複。與四龍不同：光龍／闇龍的表不跳過，池子＋表都給（尾王表鱗片 15%×整體 ×10 本來就 100% 必掉，池子是額外再抽）；池內原本只放器官材料：光龍的賞賜是開箱道具不放；光龍靈魂／闇龍心臟原先維持 2.5% 獨立稀有掉落（同四龍的心臟），仍走掉落表。🟣 patch 39 2026-12-30：光龍／闇龍池再加靈魂／心臟＋七階神話娃娃＋各 4 把神話成品武器（一般世界不掉的那 10 樣全進池）；池子直接發放、不走世界分流與品階壓縮，表照樣另給。
         '被侵蝕的瘋狂安塔瑞斯': ['mat_antharas_scale', 'mat_antharas_claw', 'mat_antharas_eye', 'mat_antharas_blood', 'mat_antharas_flesh', 'mat_antharas_bone', 'mat_antharas_fang'],
         '被侵蝕的瘋狂法利昂': ['mat_fafurion_scale', 'mat_fafurion_claw', 'mat_fafurion_eye', 'mat_fafurion_blood', 'mat_fafurion_flesh', 'mat_fafurion_bone', 'mat_fafurion_fang'],
         '被侵蝕的瘋狂林德拜爾': ['mat_lindvior_scale', 'mat_lindvior_claw', 'mat_lindvior_eye', 'mat_lindvior_blood', 'mat_lindvior_flesh', 'mat_lindvior_bone', 'mat_lindvior_fang'],
         '被侵蝕的瘋狂巴拉卡斯': ['mat_valakas_scale', 'mat_valakas_claw', 'mat_valakas_eye', 'mat_valakas_blood', 'mat_valakas_flesh', 'mat_valakas_bone', 'mat_valakas_fang'],
-        '狂亂的光龍・奧拉奇里亞': ['mat_aurakia_scale', 'mat_aurakia_essence', 'mat_aurakia_badge'],
-        '毀滅的闇龍・哈爾巴斯': ['mat_halpas_scale', 'mat_halpas_essence', 'mat_halpas_claw', 'mat_halpas_obsession', 'mat_halpas_badge']
+        '狂亂的光龍・奧拉奇里亞': ['mat_aurakia_scale', 'mat_aurakia_essence', 'mat_aurakia_badge', 'mat_aurakia_soul', 'doll_奧拉奇里亞', 'wpn_mythic_einhasad', 'wpn_mythic_aurakia', 'wpn_mythic_sayha', 'wpn_mythic_eva'],
+        '毀滅的闇龍・哈爾巴斯': ['mat_halpas_scale', 'mat_halpas_essence', 'mat_halpas_claw', 'mat_halpas_obsession', 'mat_halpas_badge', 'mat_halpas_heart', 'doll_哈爾巴斯', 'wpn_mythic_grankain', 'wpn_mythic_shilen', 'wpn_mythic_dantes', 'wpn_mythic_theia']
     };
     function _offlineRaidLoopOn() {
         return !(typeof player !== 'undefined' && player && player.raidLoop === false);   // 預設開
