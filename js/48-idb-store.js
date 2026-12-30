@@ -40,6 +40,8 @@
   var STORE_NAME = 'kv';
   var FLAG_PRIMARY = 'fb5_idb_primary_v1';   // '1'＝大檔已驗證進 IndexedDB、localStorage 大檔已刪
   var FLAG_QUOTA = 'fb5_idb_quota_cache_v1'; // navigator.storage.estimate() 快取（JSON）
+  var TS_SUFFIX = '_idb_ts';   // patch 43：localStorage 副本的時間戳（小 key）。只在 localStorage「真的寫入該份值」時才更新（雙寫／關頁緊急副本），用來判斷副本比 IndexedDB 新還是舊。沒時間戳＝無法證明較新，一律視為舊。
+  var TS_MARGIN_MS = 2000;     // patch 43：新舊判定容差。localStorage 時間戳必須比 IndexedDB updatedAt 新超過這個值，才認定是關頁前來不及寫進 IndexedDB 的新尾巴。
   var BIG_RE = /^lineage_idle_(save_\d+|warehouse(_classic)?)(_bak)?$/;
   var FLUSH_DEBOUNCE_MS = 1000;
   var FLUSH_INTERVAL_MS = 30000;
@@ -60,6 +62,9 @@
   function lsSet(k, v) { try { window.localStorage.setItem(k, v); return true; } catch (e) { return false; } }
   function lsRemove(k) { try { window.localStorage.removeItem(k); } catch (e) {} }
   function lsHas(k) { try { return window.localStorage.getItem(k) != null; } catch (e) { return false; } }
+  function lsTsGet(k) { try { var v = window.localStorage.getItem(k + TS_SUFFIX); if (v == null) return NaN; var n = parseInt(v, 10); return isNaN(n) ? NaN : n; } catch (e) { return NaN; } }   // patch 43：讀副本時間戳（毫秒）；缺失或壞值回 NaN
+  function lsTsSet(k) { try { window.localStorage.setItem(k + TS_SUFFIX, String(Date.now())); } catch (e) {} }   // patch 43：只在真的寫入副本值時呼叫
+  function lsTsRemove(k) { try { window.localStorage.removeItem(k + TS_SUFFIX); } catch (e) {} }
   function isPrimary() { try { return window.localStorage.getItem(FLAG_PRIMARY) === '1'; } catch (e) { return false; } }
 
   // ---------- IndexedDB 底層（寫法比照 recovery-boot.js 的影子存檔） ----------
@@ -143,8 +148,8 @@
     if (degraded) return;
     Object.keys(dirty).forEach(function (k) {
       try {
-        if (Object.prototype.hasOwnProperty.call(mem, k)) window.localStorage.setItem(k, mem[k]);
-        else window.localStorage.removeItem(k);
+        if (Object.prototype.hasOwnProperty.call(mem, k)) { window.localStorage.setItem(k, mem[k]); lsTsSet(k); }   // patch 43：寫入副本值時同步更新時間戳（setItem 若因配額失敗會跳 catch，時間戳就不更新，不謊報新舊）
+        else { window.localStorage.removeItem(k); lsTsRemove(k); }
       } catch (e) {}
     });
   }
@@ -155,7 +160,8 @@
     verifyScheduled = true;
     writeChain.then(function () { return idbGetAll(); }).then(function (rows) {
       var idbMap = {};
-      rows.forEach(function (r) { if (r && typeof r.id === 'string') idbMap[r.id] = r.value; });
+      var idbUpdatedAt = {};   // patch 43：留住 IndexedDB 每筆的 updatedAt，用來比新舊
+      rows.forEach(function (r) { if (r && typeof r.id === 'string') { idbMap[r.id] = r.value; idbUpdatedAt[r.id] = (r && typeof r.updatedAt === 'number') ? r.updatedAt : 0; } });
       var lsBig = [];
       try {
         for (var i = 0; i < window.localStorage.length; i++) {
@@ -167,9 +173,16 @@
       lsBig.forEach(function (k) {
         var lsVal = lsGet(k);
         if (lsVal == null) return;
-        if (idbMap[k] === lsVal) { lsRemove(k); return; } // 對上：刪 localStorage 那份
-        allMatch = false; // 缺失或較舊：從 localStorage 值重寫 IndexedDB（自癒），這份先留著
-        mem[k] = lsVal; queueWrite(k);
+        if (idbMap[k] === lsVal) { lsRemove(k); lsTsRemove(k); return; } // 對上：刪 localStorage 那份（含時間戳）
+        allMatch = false;
+        if (idbMap[k] == null) { mem[k] = lsVal; queueWrite(k); return; } // patch 43：IndexedDB 缺這份 → 從 localStorage 還原（真正的自癒），這份先留著
+        // patch 43：兩邊都有但不一樣。舊邏輯一律拿 localStorage 蓋 IndexedDB，沒有比新舊；
+        // localStorage 只剩關頁緊急副本，配額滿了就寫不進去、會停在好幾天前的舊狀態 → 開機直接把新存檔蓋成舊的（2026-12-31 回朔事件）。
+        // 現在改成：只有 localStorage 時間戳「明確比 IndexedDB 新」時才自癒（關頁前來不及寫進 IndexedDB 的新尾巴）；
+        // 否則（沒時間戳、或 localStorage 較舊）一律保留 IndexedDB，連記憶體鏡像都不動，localStorage 那份原地留著當舊備援。
+        var lsTs = lsTsGet(k);
+        if (!isNaN(lsTs) && lsTs > (idbUpdatedAt[k] || 0) + TS_MARGIN_MS) { mem[k] = lsVal; queueWrite(k); return; } // localStorage 明確較新：自癒
+        try { if (typeof console !== 'undefined' && console.warn) console.warn('[fb5-idb] skip stale localStorage copy for ' + k + ' (lsTs=' + lsTs + ', idbUpdatedAt=' + (idbUpdatedAt[k] || 0) + ')'); } catch (e) {}
       });
       if (allMatch) {
         // 全部對上（不一致的上面已自癒重寫，不立旗標等下次驗證）：確認已無殘留大檔才立旗標
@@ -210,7 +223,7 @@
     k = String(k); v = String(v);
     if (!isBig(k)) return lsSet(k, v);
     mem[k] = v;
-    if (!isPrimary()) lsSet(k, v); // 過渡期雙寫；切換後不再寫 localStorage
+    if (!isPrimary()) { lsSet(k, v); lsTsSet(k); } // 過渡期雙寫；切換後不再寫 localStorage（時間戳只在真的寫入值時才更新，否則會謊報副本的新舊）
     queueWrite(k);
     return true;
   }
@@ -220,6 +233,7 @@
     delete mem[k];
     queueWrite(k); // flushDirty 看到 mem 沒有就改發 idbDelete
     lsRemove(k);
+    lsTsRemove(k);   // patch 43：刪存檔時一併清時間戳
     return true;
   }
   function storeHas(k) {
