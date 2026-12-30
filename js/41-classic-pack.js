@@ -1044,7 +1044,7 @@ function onClassicPackMobKill(mob, slotIdx) {
     cpGiltasSpeak(mob, 'p2_death');
     if (typeof state !== 'undefined' && state) state._giltasExitAt = (state.ticks || 0) + 60;
     if (typeof saveGame === 'function') { try { saveGame(); } catch (e) {} }
-    logSys(`<span class="text-fuchsia-300 font-bold">👑【新版 HD 吉爾塔斯・滅世真身討伐成功（累計 ${player.cpBeatGiltas} 次）】額外奪得${thoughtMsg}【拉斯塔巴德的憑證】×${extraTok}！（已消耗今日入場次數，6 秒後返回長老會議廳）</span>`);
+    logSys(`<span class="text-fuchsia-300 font-bold">👑【新版 HD 吉爾塔斯・滅世真身討伐成功（累計 ${player.cpBeatGiltas} 次）】額外奪得${thoughtMsg}【拉斯塔巴德的憑證】×${extraTok}！（6 秒後返回長老會議廳）</span>`);
     if (typeof showAbyssBanner === 'function') {
       showAbyssBanner('吉爾塔斯・滅世真身 討伐成功！', `👑 第 ${player.cpBeatGiltas} 次 征 服 沉 默 王 座 👑`, '#e879f9');
     }

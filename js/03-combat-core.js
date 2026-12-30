@@ -1095,6 +1095,8 @@ function isFixedCooldownBossMap(mapKey) {
 const SANCT_RESPAWN_COST = { cursed_dark_elf_sanctuary: 'item_dk_book', collapsed_elder_council_hall: 'item_giltas_seal' };
 //   回傳 true=已扣道具可生成、false=沒道具已強制傳送出去(呼叫端勿再 spawn)。首次生成免費由呼叫端 mapState._sanctBossSpawned 旗標把關(sanctuaryEnter 進場時重置為 false·此旗標隨 mapState 入存檔→save/load 不可刷)。
 function sanctBossRespawnCharge() {
+    // 🔧 珠珠自訂：聖地／崩壞廳 BOSS 重生免費（2026-12-30，patch 41）——不再消耗書或封印、不再逐出
+    return true;
     let cost = SANCT_RESPAWN_COST[mapState.current];
     if(!cost) return true;
     let d0 = DB.items[cost];

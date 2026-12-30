@@ -2131,10 +2131,11 @@ function _sanctConsume(id) {
     return true;
 }
 function sanctuaryEnter(mapKey, costId) {
-    let d0 = DB.items[costId];
+    let d0 = costId ? DB.items[costId] : null;
     if (typeof mercenaryRoleBattleBlocked === 'function' && mercenaryRoleBattleBlocked(mapKey)) return;
-    if (!_sanctConsume(costId)) { logSys(`<span class="text-red-400">沒有 ${d0 ? d0.n : costId}，無法進入。</span>`); return; }
-    logSys(`<span class="text-amber-300">你交出了 1 個 ${d0 ? d0.n : costId}，${mapKey === 'collapsed_elder_council_hall' ? '被傳送到了 崩壞的長老會議廳' : '踏入了 ' + (mapKey === 'dark_elf_sanctuary' ? '黑暗妖精聖地' : '受詛咒的黑暗妖精聖地')}……</span>`);
+    // 🔧 珠珠自訂：前傳聖地／崩壞廳入場免費（2026-12-30，patch 41）——按鈕不再傳入場道具，costId 為 null 時不扣道具
+    if (costId && !_sanctConsume(costId)) { logSys(`<span class="text-red-400">沒有 ${d0 ? d0.n : costId}，無法進入。</span>`); return; }
+    logSys(`<span class="text-amber-300">${costId ? `你交出了 1 個 ${d0 ? d0.n : costId}，` : ''}${mapKey === 'collapsed_elder_council_hall' ? '被傳送到了 崩壞的長老會議廳' : '踏入了 ' + (mapKey === 'dark_elf_sanctuary' ? '黑暗妖精聖地' : '受詛咒的黑暗妖精聖地')}……</span>`);
     closeNpcInteraction();
     try { if (typeof closeWarehouseWindow === 'function') closeWarehouseWindow(); } catch (e) {}   // 🏦 v3.5.94 本函式複製 changeMap 的戰鬥進場流程但不經過 changeMap；closeNpcInteraction 刻意不負責關倉庫(見其開頭註解)，故此處自行補上，否則浮動倉庫視窗會殘留到聖地並遮住 battle-view
     saveSiegeBossHp();
@@ -2176,7 +2177,7 @@ function cpEnterSilentRasta(mapKey) {
     }
     let isThrone = mapKey === 'rasta_giltas_throne';
     logSys(isThrone
-        ? '<span class="text-fuchsia-300 font-bold">🔥 真．冥皇丹特斯撕開了最終深淵裂縫——你踏入了每日限定特殊副本【沉默的拉斯塔巴德・吉爾塔斯王座】！（禁瞬移・擊殺二階滅世真身後才消耗今日次數，戰敗撤退可重試）</span>'
+        ? '<span class="text-fuchsia-300 font-bold">🔥 真．冥皇丹特斯撕開了最終深淵裂縫——你踏入了【沉默的拉斯塔巴德・吉爾塔斯王座】！（禁瞬移・可無限挑戰，戰敗撤退可重試）</span>'
         : '<span class="text-fuchsia-300 font-bold">🌑 真．冥皇丹特斯開啟了後續深淵裂縫——你踏入了【沉默的拉斯塔巴德・統治迴廊】……</span>');
     closeNpcInteraction();
     try { if (typeof closeWarehouseWindow === 'function') closeWarehouseWindow(); } catch (e) {}
@@ -2230,12 +2231,12 @@ function renderDantesGate(div) {
 
             <div class="p-2.5 rounded-lg border border-indigo-700/50 bg-slate-900/70 space-y-2">
                 <div class="flex items-center justify-between flex-wrap gap-1">
-                    <span class="font-bold text-indigo-300 text-xs">📖 前傳・黑暗妖精聖地（消耗入場道具）</span>
+                    <span class="font-bold text-indigo-300 text-xs">📖 前傳・黑暗妖精聖地（免費入場）</span>
                     <div class="flex gap-1">${badge(beatSanctGiltas, '聖地吉爾塔斯')}${badge(beatSanctDantes, '冥皇丹特斯')}</div>
                 </div>
-                <button class="w-full text-left px-3 py-2 rounded bg-indigo-900/60 hover:bg-indigo-800 border border-indigo-500/40 ${books < 1 ? 'opacity-50' : ''}" onclick="sanctuaryEnter('dark_elf_sanctuary','item_dk_book')">⚔️ 進入 黑暗妖精聖地 <span class="text-xs text-slate-400">（耗 死亡騎士之書×1）</span></button>
-                <button class="w-full text-left px-3 py-2 rounded bg-rose-900/60 hover:bg-rose-800 border border-rose-500/40 ${books < 1 ? 'opacity-50' : ''}" onclick="sanctuaryEnter('cursed_dark_elf_sanctuary','item_dk_book')">💀 進入 受詛咒的黑暗妖精聖地 <span class="text-xs text-slate-400">（Lv.99 聖地吉爾塔斯・耗 死亡騎士之書×1）</span></button>
-                <button class="w-full text-left px-3 py-2 rounded bg-purple-900/60 hover:bg-purple-800 border border-purple-500/40 ${seals < 1 ? 'opacity-50' : ''}" onclick="sanctuaryEnter('collapsed_elder_council_hall','item_giltas_seal')">👑 交出 吉爾塔斯的封印 → 崩壞的長老會議廳 <span class="text-xs text-slate-400">（Lv.99 冥皇丹特斯・耗 封印×1）</span></button>
+                <button class="w-full text-left px-3 py-2 rounded bg-indigo-900/60 hover:bg-indigo-800 border border-indigo-500/40" onclick="sanctuaryEnter('dark_elf_sanctuary',null)">⚔️ 進入 黑暗妖精聖地 <span class="text-xs text-slate-400">（免費）</span></button>
+                <button class="w-full text-left px-3 py-2 rounded bg-rose-900/60 hover:bg-rose-800 border border-rose-500/40" onclick="sanctuaryEnter('cursed_dark_elf_sanctuary',null)">💀 進入 受詛咒的黑暗妖精聖地 <span class="text-xs text-slate-400">（Lv.99 聖地吉爾塔斯・免費）</span></button>
+                <button class="w-full text-left px-3 py-2 rounded bg-purple-900/60 hover:bg-purple-800 border border-purple-500/40" onclick="sanctuaryEnter('collapsed_elder_council_hall',null)">👑 進入 崩壞的長老會議廳 <span class="text-xs text-slate-400">（Lv.99 冥皇丹特斯・免費）</span></button>
                 <p class="text-[11px] text-slate-400 leading-snug">※ 挑戰聖地吉爾塔斯時若持有 完整的召喚球，戰敗回村會消耗 1 顆保留其血量；前傳聖地僅掉落經典／傳說／遺物裝備，神話至寶已移至下方終章王座。</p>
             </div>
 
@@ -2251,11 +2252,9 @@ function renderDantesGate(div) {
                 <button class="w-full text-left px-3 py-2 rounded border ${throneChk.ok ? 'bg-gradient-to-r from-rose-900/75 via-fuchsia-900/75 to-purple-900/75 hover:from-rose-800 hover:to-purple-800 border-rose-400/70 text-rose-50' : 'bg-slate-900/70 border-slate-700 text-slate-400 opacity-75'}" onclick="cpEnterSilentRasta('rasta_giltas_throne')">
                     <div class="flex items-center justify-between flex-wrap gap-1">
                         <div class="font-bold">🔥 終章 1v1 特殊副本：沉默的拉斯塔巴德・吉爾塔斯王座 <span class="text-xs font-normal text-rose-200/90">（Lv.106→112・累計討伐 ${player.cpBeatGiltas || 0} 次）</span></div>
-                        ${(typeof cpGiltasUsedToday === 'function' && cpGiltasUsedToday(player))
-                            ? '<span class="text-[11px] px-1.5 py-0.5 rounded border border-rose-500/70 bg-rose-950/80 text-rose-300 font-bold">⏳ 今日已討伐 0/1（明日 00:00 重置）</span>'
-                            : '<span class="text-[11px] px-1.5 py-0.5 rounded border border-emerald-500/70 bg-emerald-950/70 text-emerald-300 font-bold">🎫 今日可入場 1/1（擊殺後才扣次）</span>'}
+                        <span class="text-[11px] px-1.5 py-0.5 rounded border border-emerald-500/70 bg-emerald-950/70 text-emerald-300 font-bold">♾️ 可無限挑戰</span>
                     </div>
-                    <div class="text-[11px] mt-0.5 ${throneChk.ok ? 'text-amber-300' : 'text-rose-300'}">${throneChk.ok ? '✅ 純 1v1 特殊副本（每日限討伐 1 次・擊殺二階滅世真身後才消耗次數，戰敗可重試・反擊血壁 10 秒倒數・4 屬性場地＆每秒 2% 獻祭吸血・25% 滅世狂暴）' : throneChk.reason}</div>
+                    <div class="text-[11px] mt-0.5 ${throneChk.ok ? 'text-amber-300' : 'text-rose-300'}">${throneChk.ok ? '✅ 純 1v1 特殊副本（可無限挑戰，戰敗可重試・反擊血壁 10 秒倒數・4 屬性場地＆每秒 2% 獻祭吸血・25% 滅世狂暴）' : throneChk.reason}</div>
                 </button>
             </div>
         </div>`;
