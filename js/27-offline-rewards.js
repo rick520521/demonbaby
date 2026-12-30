@@ -1589,6 +1589,8 @@
         if (typeof KING_ROOMS !== 'undefined' && KING_ROOMS && KING_ROOMS[map]) {
             return KING_ROOMS[map].key || 'item_king_key';
         }
+        // 🔧 珠珠自訂：聖地／崩壞廳離線不扣入場道具（2026-12-30，patch 42）——線上已免費（patch 41），離線跟進
+        if (map === 'cursed_dark_elf_sanctuary' || map === 'collapsed_elder_council_hall') return '';
         if (typeof SANCT_RESPAWN_COST !== 'undefined' && SANCT_RESPAWN_COST && SANCT_RESPAWN_COST[map]) {
             return SANCT_RESPAWN_COST[map];
         }
