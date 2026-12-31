@@ -40,12 +40,12 @@ const CLASSIC_PACK_MAP_KEYS = [
 ];
 
 const CLASSIC_PACK_AREA_BG = {
-  sandworm_lair:       'assets/area/1920x1080/沙漠.jpg',
-  zeros_lair:          'assets/area/1920x1080/龍之谷地監深層.jpg',
-  dark_dragon_1f:      'assets/area/1920x1080/龍之谷地監5樓.jpg',
-  dark_dragon_2f:      'assets/area/1920x1080/龍之谷地監6樓.jpg',
-  rasta_silent_hall:   'assets/area/1920x1080/拉斯塔巴德正門.jpg',
-  rasta_giltas_throne: 'assets/area/1920x1080/受詛咒的黑暗妖精聖地.jpg'
+  sandworm_lair:       'assets/area/1920x1080/沙漠.webp',
+  zeros_lair:          'assets/area/1920x1080/龍之谷地監深層.webp',
+  dark_dragon_1f:      'assets/area/1920x1080/龍之谷地監5樓.webp',
+  dark_dragon_2f:      'assets/area/1920x1080/龍之谷地監6樓.webp',
+  rasta_silent_hall:   'assets/area/1920x1080/拉斯塔巴德正門.webp',
+  rasta_giltas_throne: 'assets/area/1920x1080/受詛咒的黑暗妖精聖地.webp'
 };
 
 // ============================================================
@@ -640,9 +640,9 @@ function cpBossSpawnChance(mapKey) {
     // 🐉 闇龍的地監 1F / 2F 小怪與 4 大頭目
     ['cp_dd_hound', 'cp_dd_golem', 'cp_dd_priest', 'cp_dd_guard'].forEach(id => {
       setDropsById(id, [
-        ['mat_halpas_obsession', 8.5],
-        ['mat_halpas_scale', 4.0],
-        ['mat_halpas_claw', 3.5],
+        ['mat_halpas_obsession', 3.5],
+        ['mat_halpas_scale', 2.5],
+        ['mat_halpas_claw', 2.0],
         ['mat_black_blood', 10],
         ['mat_rasta_token', 2.5],
         ['scroll_weapon_b', 1.6],
@@ -650,9 +650,9 @@ function cpBossSpawnChance(mapKey) {
       ]);
     });
     setDropsById('cp_dd_minion', [
-      ['mat_halpas_obsession', 13],
-      ['mat_halpas_scale', 6.5],
-      ['mat_halpas_claw', 6.0],
+      ['mat_halpas_obsession', 5],
+      ['mat_halpas_scale', 3.5],
+      ['mat_halpas_claw', 3.0],
       ['mat_halpas_essence', 2.0],
       ['mat_rasta_token', 4.5],
       ['mat_blackmithril_plate', 2.2],

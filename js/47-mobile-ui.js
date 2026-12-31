@@ -211,7 +211,8 @@
   const _mState = {
     overrideMode: null,    // 使用者手動點擊切換時優先於網址 ?ui= 參數
     nav: 'battle',         // 'battle' | 'bag' | 'char' | 'map' | 'more'
-    battleSub: 'combat',   // 'npc' | 'combat' | 'sys' | 'world' | 'squad'
+    battleSub: 'stage',    // 'stage' | 'npc' | 'combat' | 'sys' | 'world' | 'squad'
+    shownLogView: null,    // 剛切入的日誌分頁（切入當下自動解鎖並捲底，避免鎖定殘留看起來沒新訊息）
     bagSub: 'weapons',     // 'weapons' | 'armors' | 'items'
     charSub: 'stats',      // 'stats' | 'equip' | 'skill'
     moreSub: 'automation', // 'automation' | 'clan' | 'pvp' | 'audit'
@@ -485,7 +486,13 @@
     document.body.classList.toggle('ui-desktop', !isMob && pref === 'desktop');
     document.body.classList.toggle('mob-powersave', mobIsPowerSave());
     document.body.classList.toggle('mob-bag-list', isMob && mobIsBagListMode());
-    if (isMob) {
+    if (!isMob) {
+      document.body.classList.remove('mob-battle-paused', 'mob-stage-collapsed');
+      try { if (typeof _mobAnimApply === 'function') _mobAnimApply(); } catch (e) {}
+      try { if (typeof _allySpritesApply === 'function') _allySpritesApply(); } catch (e) {}
+      try { if (typeof _playerMorphApply === 'function') _playerMorphApply(); } catch (e) {}
+    } else {
+      document.body.classList.remove('mob-stage-collapsed');
       _ensureMobileShell();
       _applyMobileNavState();
       _syncMobileHud();
@@ -577,7 +584,7 @@
           </button>
           <div class="mob-stage-right-pills">
             <span id="mob-stage-alert" class="mob-stage-alert hidden"></span>
-            <button type="button" id="mob-stage-fold-btn" class="mob-stage-fold-btn" onclick="mobToggleStage()">🔼 收合</button>
+            <button type="button" id="mob-stage-fold-btn" class="mob-stage-fold-btn mob-stage-tp-btn" onclick="playerTeleport()">✨ 瞬移</button>
           </div>
         </div>
         <div id="mob-target-hud" class="is-idle">
@@ -619,18 +626,32 @@
     `;
     colCenter.insertBefore(skillBar, logRow);
 
-    // (c) 精簡戰況／村莊子分頁列（移除重複桌機日誌標題；右側附 ⚙️ 展開過濾膠囊）
+    // (c) 精簡戰況／村莊子分頁列（5 顆等寬：野外=戰場/戰報/系統/世界/隊伍；城鎮=村莊NPC/戰報/系統/世界/隊伍）
     const bSubBar = document.createElement('div');
     bSubBar.id = 'mobile-battle-subbar';
     bSubBar.innerHTML = `
       <button type="button" class="mob-subpill is-npc-tab hidden" data-bsub="npc" onclick="mobSetBattleSub('npc')">🏡 村莊NPC</button>
-      <button type="button" class="mob-subpill active" data-bsub="combat" onclick="mobSetBattleSub('combat')">⚔️ 戰報</button>
-      <button type="button" class="mob-subpill" data-bsub="sys" onclick="mobSetBattleSub('sys')">📢 系統</button>
-      <button type="button" class="mob-subpill" data-bsub="world" onclick="mobSetBattleSub('world')">🌐 世界</button>
+      <button type="button" class="mob-subpill active" data-bsub="stage" onclick="mobSetBattleSub('stage')">⚔️ 戰場</button>
+      <button type="button" class="mob-subpill" data-bsub="combat" onclick="mobSetBattleSub('combat')">戰報</button>
+      <button type="button" class="mob-subpill" data-bsub="sys" onclick="mobSetBattleSub('sys')">系統</button>
+      <button type="button" class="mob-subpill" data-bsub="world" onclick="mobSetBattleSub('world')">世界</button>
       <button type="button" class="mob-subpill" data-bsub="squad" onclick="mobSetBattleSub('squad')">🤝 隊伍</button>
-      <button type="button" id="mob-btn-log-filters" class="mob-subpill mob-filter-gear" onclick="mobToggleLogFilters()" title="顯示／隱藏戰鬥訊息過濾">⚙️</button>
     `;
     colCenter.insertBefore(bSubBar, logRow);
+
+    // (c-2) 滿版覆蓋頁上方精簡背景戰鬥狀態條（含隊伍「⚙ 技能設定」／戰報「⚙ 篩選」切換鈕）
+    const bgBar = document.createElement('div');
+    bgBar.id = 'mob-bg-battle-bar';
+    bgBar.className = 'hidden';
+    bgBar.innerHTML = `
+      <span id="mob-bg-battle-txt">⚔️ 背景戰鬥運作中・動畫已暫停省電</span>
+      <div class="mob-bg-battle-acts">
+        <button type="button" id="mob-btn-log-filters" class="mob-bg-act-btn hidden" onclick="mobToggleLogFilters()">⚙ 篩選</button>
+        <button type="button" id="mob-btn-squad-skill-toggle" class="mob-bg-act-btn hidden" onclick="mobToggleSquadSkillTab()">⚙ 技能設定</button>
+        <button type="button" id="mob-btn-back-stage" class="mob-bg-act-btn is-stage hidden" onclick="mobSetBattleSub('stage')">⚔️ 回戰場</button>
+      </div>
+    `;
+    colCenter.insertBefore(bgBar, logRow);
 
     // (d) 方案 B：精簡直覺村莊大廳（橫幅 + 智慧分類篩選 + 2 欄大按鈕 NPC 卡片）
     const npcPanel = document.createElement('div');
@@ -663,7 +684,7 @@
       <a class="mob-more-btn" href="wiki/index.html" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center;">📖 百科全書</a>
       <button type="button" class="mob-more-btn" id="btn-mob-powersave" onclick="mobTogglePowerSave()">🔋 省電：關</button>
       <button type="button" class="mob-more-btn" id="btn-mob-wakelock" onclick="window.PwaManager && window.PwaManager.toggleWakeLock()">☀️ 防休眠：關</button>
-      <button type="button" class="mob-more-btn" id="btn-mob-pwa-update" onclick="window.PwaManager && window.PwaManager.forceCheckAndResetCache()">🔄 檢查更新/清快取</button>
+      <button type="button" class="mob-more-btn" id="btn-mob-pwa-update" onclick="window.PwaManager && window.PwaManager.forceCheckAndResetCache()">🔄 更新/清快取</button>
       <button type="button" class="mob-more-btn" id="btn-mob-full-backup" onclick="window.openFullBackupModal && window.openFullBackupModal()">📦 全帳號備份</button>
       <button type="button" class="mob-more-btn" onclick="mobToggleUiMode()">🖥️ 電腦版UI</button>
       <div id="mob-pwa-status" style="grid-column:1/-1;font-size:11px;color:#94a3b8;text-align:center;padding:4px 8px;border-radius:7px;background:rgba(15,23,42,0.75);border:1px solid rgba(51,65,85,0.6);line-height:1.4;">🛡️ 存檔保護：檢測中…</div>
@@ -894,11 +915,10 @@
   }
 
   // ---------- 2. 導覽切換邏輯 ----------
-  function mobToggleStage(force) {
-    _mState.stageCollapsed = (typeof force === 'boolean') ? force : !_mState.stageCollapsed;
-    document.body.classList.toggle('mob-stage-collapsed', _mState.stageCollapsed);
-    const btn = document.getElementById('mob-stage-fold-btn');
-    if (btn) btn.textContent = _mState.stageCollapsed ? '🔽 展開' : '🔼 收合';
+  function mobToggleStage() {
+    // 戰場收合已由「戰場｜戰報｜系統｜世界｜隊伍」滿版分頁取代，右上角已改為瞬移按鈕
+    _mState.stageCollapsed = false;
+    document.body.classList.remove('mob-stage-collapsed');
   }
 
   function mobToggleLogFilters(force) {
@@ -930,8 +950,25 @@
     try { if (window.XmasGiftEvent && typeof window.XmasGiftEvent.renderBanner === 'function') window.XmasGiftEvent.renderBanner(); } catch (e) {}
   }
 
+  function mobToggleSquadSkillTab() {
+    if (typeof switchSquadTab !== 'function') return;
+    const el = document.getElementById('squad-tab-skill');
+    const isSkill = !!el && !el.classList.contains('hidden');
+    switchSquadTab(isSkill ? 'team' : 'skill');
+  }
+
+  function _mobSyncSquadTabBtn(tab) {
+    const btn = document.getElementById('mob-btn-squad-skill-toggle');
+    if (!btn) return;
+    const isSkill = (tab === 'skill');
+    btn.textContent = isSkill ? '👥 返回隊伍' : '⚙ 技能設定';
+    btn.classList.toggle('active', isSkill);
+  }
+  window.mobToggleSquadSkillTab = mobToggleSquadSkillTab;
+  window._mobSyncSquadTabBtn = _mobSyncSquadTabBtn;
+
   function mobSetBattleSub(sub) {
-    if (!['npc', 'combat', 'sys', 'world', 'squad'].includes(sub)) sub = 'combat';
+    if (!['stage', 'npc', 'combat', 'sys', 'world', 'squad'].includes(sub)) sub = _mState.inTown ? 'npc' : 'stage';
     _mState.battleSub = sub;
     _applyMobileNavState();
   }
@@ -982,7 +1019,6 @@
     if (!document.body || !document.body.classList.contains('ui-mobile')) return;
     document.body.setAttribute('data-mob-nav', _mState.nav);
     document.body.setAttribute('data-mob-bsub', _mState.battleSub);
-    if (_mState.nav !== 'battle') { try { if (typeof _vfxCvClear === 'function') _vfxCvClear(false); } catch (e) {} }
 
     document.querySelectorAll('#mobile-bottom-nav .mob-nav-btn').forEach(b => {
       b.classList.toggle('active', b.getAttribute('data-nav') === _mState.nav);
@@ -992,18 +1028,34 @@
 
     if (_mState.nav === 'battle') {
       const npcTabBtn = document.querySelector('#mobile-battle-subbar [data-bsub="npc"]');
-      const combatTabBtn = document.querySelector('#mobile-battle-subbar [data-bsub="combat"]');
+      const stageTabBtn = document.querySelector('#mobile-battle-subbar [data-bsub="stage"]');
       if (npcTabBtn) npcTabBtn.classList.toggle('hidden', !_mState.inTown);
-      if (combatTabBtn) combatTabBtn.classList.toggle('hidden', _mState.inTown);
-      if (_mState.inTown && _mState.battleSub === 'combat') _mState.battleSub = 'npc';
-      if (!_mState.inTown && _mState.battleSub === 'npc') _mState.battleSub = 'combat';
+      if (stageTabBtn) stageTabBtn.classList.toggle('hidden', _mState.inTown);
+      if (_mState.inTown && _mState.battleSub === 'stage') _mState.battleSub = 'npc';
+      if (!_mState.inTown && _mState.battleSub === 'npc') _mState.battleSub = 'stage';
       document.body.setAttribute('data-mob-bsub', _mState.battleSub);
 
       document.querySelectorAll('#mobile-battle-subbar .mob-subpill[data-bsub]').forEach(b => {
         b.classList.toggle('active', b.getAttribute('data-bsub') === _mState.battleSub);
       });
+
+      const isCoverPage = (_mState.battleSub === 'combat' || _mState.battleSub === 'sys' || _mState.battleSub === 'world' || _mState.battleSub === 'squad');
+      const bgBar = document.getElementById('mob-bg-battle-bar');
+      const bgTxt = document.getElementById('mob-bg-battle-txt');
       const gearBtn = document.getElementById('mob-btn-log-filters');
-      if (gearBtn) gearBtn.classList.toggle('hidden', _mState.inTown || _mState.battleSub !== 'combat');
+      const sqSkillBtn = document.getElementById('mob-btn-squad-skill-toggle');
+      const backStageBtn = document.getElementById('mob-btn-back-stage');
+      if (bgBar) bgBar.classList.toggle('hidden', !isCoverPage);
+      if (bgTxt) bgTxt.textContent = _formatMobBgBattleTxt();
+      if (gearBtn) gearBtn.classList.toggle('hidden', _mState.battleSub !== 'combat');
+      if (sqSkillBtn) {
+        const hasAllies = !!(typeof player !== 'undefined' && player && Array.isArray(player.allies) && player.allies.some(Boolean));
+        sqSkillBtn.classList.toggle('hidden', _mState.battleSub !== 'squad' || !hasAllies);
+        const sqEl = document.getElementById('squad-tab-skill');
+        const isSkill = !!sqEl && !sqEl.classList.contains('hidden');
+        _mobSyncSquadTabBtn(isSkill ? 'skill' : 'team');
+      }
+      if (backStageBtn) backStageBtn.classList.toggle('hidden', _mState.inTown || _mState.battleSub === 'squad');
 
       const npcPanel = document.getElementById('mobile-npc-panel');
       const logRow = document.getElementById('log-row');
@@ -1018,9 +1070,16 @@
 
       if (_mState.battleSub === 'combat' && typeof switchLogTab === 'function') { try { switchLogTab('combat'); } catch (e) {} }
       if (_mState.battleSub === 'sys' && typeof switchLogTab === 'function') { try { switchLogTab('sys'); } catch (e) {} }
+      if (_mState.battleSub !== _mState.shownLogView) {
+        _mState.shownLogView = _mState.battleSub;
+        if (_mState.battleSub === 'combat' && typeof combatLogToBottom === 'function') { try { combatLogToBottom(); } catch (e) {} }
+        else if (_mState.battleSub === 'sys' && typeof sysLogToBottom === 'function') { try { sysLogToBottom(); } catch (e) {} }
+        else if (_mState.battleSub === 'world' && typeof worldLogToBottom === 'function') { try { worldLogToBottom(); } catch (e) {} }
+      }
       if (_mState.battleSub === 'npc') _syncMobileNpcGrid(true);
       if (_mState.battleSub === 'squad') _syncMobileSquadEmpty();
     } else if (_mState.nav === 'bag') {
+      _mState.shownLogView = null;
       _renderRightSubBar([
         { k: 'weapons', label: '⚔️ 武器' },
         { k: 'armors',  label: '🛡️ 防具' },
@@ -1040,6 +1099,7 @@
       }
       _callSwitchTab(_mState.bagSub);
     } else if (_mState.nav === 'char') {
+      _mState.shownLogView = null;
       _renderRightSubBar([
         { k: 'stats', label: '📊 能力' },
         { k: 'equip', label: '🛡️ 裝備' },
@@ -1047,8 +1107,10 @@
       ], _mState.charSub, 'mobSetCharSub');
       _callSwitchTab(_mState.charSub);
     } else if (_mState.nav === 'map') {
+      _mState.shownLogView = null;
       _syncMobileMapList(true);
     } else if (_mState.nav === 'more') {
+      _mState.shownLogView = null;
       _renderRightSubBar([
         { k: 'automation', label: '⚙️ 設定/掛機' },
         { k: 'clan',       label: '🏰 血盟' },
@@ -1057,6 +1119,21 @@
       ], _mState.moreSub, 'mobSetMoreSub');
       _callSwitchTab(_mState.moreSub);
       _refreshModeButtons();
+    }
+
+    // 🔋 只要不在「野外戰場」頁，就暫停戰場所有動畫圖／特效以省電（後台戰鬥／掉寶／經驗照常運作）
+    const _wantStagePause = (_mState.nav !== 'battle') || (!_mState.inTown && _mState.battleSub !== 'stage');
+    const _wasPaused = document.body.classList.contains('mob-battle-paused');
+    document.body.classList.toggle('mob-battle-paused', _wantStagePause);
+    if (_wantStagePause && !_wasPaused) {
+      try { if (typeof _vfxClearAll === 'function') _vfxClearAll(); else if (typeof _vfxCvClear === 'function') _vfxCvClear(false); } catch (e) {}
+    } else if (_wasPaused && !_wantStagePause) {
+      try { if (typeof _syncVfxBaselinesAfterDim === 'function') _syncVfxBaselinesAfterDim(); } catch (e) {}
+      try { if (typeof renderMobs === 'function') renderMobs(); } catch (e) {}
+      try { if (typeof _mobAnimApply === 'function') _mobAnimApply(); } catch (e) {}
+      try { if (typeof _allySpritesApply === 'function') _allySpritesApply(); } catch (e) {}
+      try { if (typeof _playerMorphApply === 'function') _playerMorphApply(); } catch (e) {}
+      try { _syncMobileBattleStage(); } catch (e) {}
     }
   }
 
@@ -1109,8 +1186,8 @@
     if (enteredTown) {
       _mState.battleSub = 'npc';
       if (_mState.nav === 'battle') _applyMobileNavState();
-    } else if (leftTown && _mState.battleSub === 'npc') {
-      _mState.battleSub = 'combat';
+    } else if (leftTown) {
+      if (_mState.battleSub === 'npc') _mState.battleSub = 'stage';
       if (_mState.nav === 'battle') _applyMobileNavState();
     }
 
@@ -1483,7 +1560,10 @@
     if (origRev && mRev) mRev.classList.toggle('hidden', origRev.classList.contains('hidden'));
     const origTp = document.getElementById('btn-teleport');
     const mTp = document.getElementById('mhud-btn-tp');
-    if (origTp && mTp) mTp.classList.toggle('hidden', _mState.inTown || origTp.classList.contains('hidden'));
+    const hideTp = _mState.inTown || (origTp ? origTp.classList.contains('hidden') : false);
+    if (origTp && mTp) mTp.classList.toggle('hidden', hideTp);
+    const stageTp = document.getElementById('mob-stage-fold-btn');
+    if (stageTp) stageTp.classList.toggle('hidden', hideTp);
 
     // 偵測繞過 changeMap() 的特殊副本／塔樓／裂痕切圖，即時刷新手機狀態並切回戰場
     const curMapKey = (typeof mapState !== 'undefined' && mapState && mapState.current) ? mapState.current : '';
@@ -1493,13 +1573,35 @@
       _syncMobileNpcGrid(true);
       _syncMobileMapList(true);
       if (prevKey && prevKey.startsWith('town_') && !curMapKey.startsWith('town_')) {
-        _mState.battleSub = 'combat';
+        _mState.battleSub = 'stage';
         mobSetNav('battle');
       }
     }
     _syncMobileSquadEmpty();
-    _syncMobileBattleStage();
+    const _bgPaused = document.body.classList.contains('mob-battle-paused');
+    if (_bgPaused) {
+      const bgTxt = document.getElementById('mob-bg-battle-txt');
+      if (bgTxt) {
+        const nextTxt = _formatMobBgBattleTxt();
+        if (bgTxt.textContent !== nextTxt) bgTxt.textContent = nextTxt;
+      }
+    } else {
+      _syncMobileBattleStage();
+    }
     _syncMobileSkillBar(false);
+  }
+
+  function _formatMobBgBattleTxt() {
+    if (_mState.inTown) return '🏡 城鎮安全區';
+    let t = null;
+    if (typeof mapState !== 'undefined' && mapState && Array.isArray(mapState.mobs)) {
+      const cand = mapState.mobs[mapState.targetIdx];
+      if (cand && !cand._dead && (cand.curHp || 0) > 0) t = cand;
+      else t = mapState.mobs.find(m => m && !m._dead && (m.curHp || 0) > 0) || null;
+    }
+    if (!t) return '⚔️ 背景戰鬥中・搜尋目標...（動畫已暫停）';
+    const pct = Math.max(0, Math.min(100, Math.round(((t.curHp || 0) / Math.max(1, t.hp || 1)) * 100)));
+    return `⚔️ 背景激戰中・${t.n} ${pct}%（動畫已暫停）`;
   }
 
   // ---------- 5-b. 沉浸式戰場浮動地圖名（全 300+ 地圖完整中文解析）+ 鎖定目標／BOSS 大血條 ----------
@@ -1791,6 +1893,14 @@
     const sk = (typeof DB !== 'undefined' && DB.skills) ? DB.skills[qid] : null;
     if (!sk) { _mState.queuedSkillId = ''; return; }
     const cds = player.cds || {};
+    if (sk.type === 'atk' && typeof getSkillCdLeft === 'function') {
+      const indCd = getSkillCdLeft(player, qid);
+      if (indCd > 0) {
+        _mState.queuedSkillId = '';
+        _showMobSkillToast(`⏳ 【${sk.n}】冷卻中（剩 ${(indCd / 10).toFixed(1)} 秒）`, 'warn');
+        return;
+      }
+    }
     if (sk.type === 'atk' && (cds.atkSk || 0) > 0) return;
     if (sk.type === 'heal' && ((cds.healSk || 0) > 0 || ((cds.healSkillCds && cds.healSkillCds[qid]) || 0) > 0)) return;
     if (sk.type === 'convert' && (cds.convertSk || 0) > 0) return;
@@ -1864,6 +1974,15 @@
         }
       } else if (typeof castSkill === 'function') {
         const cds = player.cds || {};
+        // ⏱️ v4.65.5 先檢獨立冷卻（含群組鎖），冷卻中直接提示秒數而不誤預約
+        if (sk.type === 'atk' && typeof getSkillCdLeft === 'function') {
+          const indLeft = getSkillCdLeft(player, skId);
+          if (indLeft > 0) {
+            _showMobSkillToast(`⏳ 【${sk.n}】冷卻中（剩 ${(indLeft / 10).toFixed(1)} 秒）`, 'warn');
+            _syncMobileSkillBar(false);
+            return;
+          }
+        }
         // 自動戰鬥期間攻擊／治癒／轉換共用施法間隔常 > 0：直接預約並於冷卻歸零瞬間優先施放！
         const onSharedCd = (sk.type === 'atk' && (cds.atkSk || 0) > 0)
           || (sk.type === 'heal' && (cds.healSk || 0) > 0 && !((cds.healSkillCds && cds.healSkillCds[skId]) > 0))
@@ -1906,7 +2025,11 @@
     const granted = Array.isArray(player.grantedSkills) ? player.grantedSkills : [];
     const raw = [...(Array.isArray(player.skills) ? player.skills : []), ...granted];
     const selAtk = document.getElementById('sel-atk-skill');
+    const selAtk2 = document.getElementById('sel-atk-skill-2');
+    const selAtk3 = document.getElementById('sel-atk-skill-3');
     const atkPref = selAtk ? selAtk.value : '';
+    const atkPref2 = selAtk2 ? selAtk2.value : '';
+    const atkPref3 = selAtk3 ? selAtk3.value : '';
     const gRankMap = (typeof SKILL_GRADE_ORDER !== 'undefined') ? SKILL_GRADE_ORDER : { '一般':1, '高級':2, '稀有':3, '英雄':4, '傳說':5, '神話':6, '唯一':7 };
 
     raw.forEach(id => {
@@ -1923,6 +2046,8 @@
       seen.add(id);
       let prio = 30;
       if (id === atkPref) prio = 0;
+      else if (id === atkPref2) prio = 1;
+      else if (id === atkPref3) prio = 2;
       else if (sk.type === 'atk') prio = 5;
       else if (id === 'sk_abs_barrier') prio = 8;
       else if (sk.type === 'heal' || sk.type === 'convert') prio = 12;
@@ -2039,6 +2164,7 @@
         if (sk.type === 'manual') cdTicks = (player.manualCd && player.manualCd[id]) || 0;
         else if (sk.type === 'buff') cdTicks = (cds.buffSkillCds && cds.buffSkillCds[id]) || 0;
         else if (sk.type === 'heal') cdTicks = Math.max((cds.healSkillCds && cds.healSkillCds[id]) || 0, (cds.healSk || 0) > 6 ? (cds.healSk || 0) : 0);
+        else if (sk.type === 'atk' && typeof getSkillCdLeft === 'function') cdTicks = getSkillCdLeft(player, id);
         const buffOn = !!(player.buffs && (player.buffs[id] || 0) > 0);
         const isQueued = (_mState.queuedSkillId === id);
         const noMp = !!(realCost > 0 && (player.mp || 0) < realCost);
