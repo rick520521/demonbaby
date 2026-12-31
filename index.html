@@ -19,7 +19,7 @@
          DESIGN_W/isMobileDevice/window.__mobileScaling 全專案零呼叫；唯一實際效果 viewport-fit=cover 直接併入上方 meta。
          （width=1180 手機縮放已於桌機專注決策時移除·本作 desktop-only） -->
 
-    <title>放置天堂 - 神話開端 (v4.64.3)</title>
+    <title>放置天堂 - 神話開端 (v4.65.19)</title>
     <link rel="icon" type="image/png" href="assets/favicon.png?v=v4.18h-app-icon">   <!-- 🖼️ 瀏覽器分頁圖示(favicon)：把你的圖放到 assets/favicon.png 即生效；可改 href 路徑或副檔名(.ico/.svg) -->
     <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=v4.18h-app-icon">
     <link rel="manifest" href="manifest.json?v=v4.40-pwa-enhance">
@@ -41,10 +41,10 @@
       }
     </script>
 
-    <link rel="stylesheet" href="css/style.css?v=v4.64.3">
+    <link rel="stylesheet" href="css/style.css?v=v4.65.14">
     <link rel="stylesheet" href="css/floating-ui.css?v=v4.17b-audit-fixes">
     <link rel="stylesheet" href="css/tailwind-built.css"><!-- 🔧 預編譯 Tailwind（取代執行期 JIT tailwind.js）：只含實際用到的 class，省 407KB runtime + 移除持續掃描 DOM 的成本。置於 style.css 之後以保留原 cascade（utility 平手時勝過自訂 class，與舊 JIT 注入順序一致） -->
-    <link rel="stylesheet" href="css/mobile.css?v=v4.63.10">
+    <link rel="stylesheet" href="css/mobile.css?v=v4.65.14">
     <style>
       #boot-progress-overlay {
         position: fixed; inset: 0; z-index: 10500;
@@ -93,6 +93,7 @@
 <body class="h-screen w-screen overflow-hidden">
     <div id="boot-progress-overlay" class="bp-visible" role="status" aria-live="polite">
       <div class="bp-cover-wrap">
+        <!-- 🖼️ 僅在更換封面圖時才升級此 ?v=（勿跟遊戲總版號同步跳號） -->
         <img class="bp-cover-img" src="assets/ui/boot-cover.jpg?v=v4.63.14" alt="神話放置天堂" fetchpriority="high">
       </div>
       <div class="bp-cover-scrim"></div>
@@ -121,10 +122,16 @@
         <div id="login-title-layer" class="text-center">
             <h1 class="text-4xl font-bold text-yellow-400 mb-2" style="font-family:'DFKai-SB','BiauKai','標楷體',serif;">神話放置天堂-神話開端</h1>
             <ol id="login-update-notes" aria-label="本次更新說明">
-                <li>v4.64.3：主線第 5 章《北征艾爾摩・七封印墓園與雙生使》正式開放！</li>
-                <li>全新 7 層墓園地圖：推進主線至第 5 章解鎖 1F 烈士墓園～7F 使徒廟宇與 21 種 Lv.80～87 專屬魔物</li>
-                <li>史詩雙王「光闇天秤」：黎明聖使・安娜金＆黃昏聖女・莉莉絲同場對決，擊倒其一觸發二階吸收狂暴（全能力 +50%＋狂放技能）</li>
-                <li>迴避頭目系統升級：新增「一併迴避菁英怪」全域一鍵開關（遇深淵／詞綴菁英自動瞬移）</li>
+                <li>v4.65.6：🔥「鍛造爐火 × 廢棄材料熔煉爐 × 過熱鍛造 × 四龍淬鍊」完整體系上線！血祭祭壇新增【♻️ 材料熔煉】分頁讓 33 項過時材料重生兌換升階／重鑄素材；工坊支援可選過熱鍛造（裝備祝福／優良率提升、6 項板材 15% 雙倍）；客盧亞新增【🔥 龍骸淬鍊與催化劑】賦予四龍 20 副材專屬守護藥水與催化劑；奇岩重鑄同步實裝武器階級檔位防呆（保留 +15 上限）與手機版響應式佈局！</li>
+                <li>v4.65.5：高階／削弱魔法獨立冷卻系統＋3 欄自動攻擊輪轉上線！涵蓋全職業 82 招高階／破防／削弱技，新增技能書直覺循環指派列（點選技能即設為主攻1／次攻2／填充3）與組隊傭兵 3 欄循環設定，手機快捷列同步顯示獨立冷卻倒數！</li>
+                <li>v4.65.4：強化卷軸跨倉庫讀取上線！所有強化卷（武／防／祝／紅／飾品／四屬性／解咒／遠古銘刻）皆可直接讀取倉庫強化背包與裝備中物品（優先扣背包、不足自動扣倉庫、略過鎖定件）！</li>
+                <li>v4.65.3：全面對齊天堂 R 原廠魔法動畫！補齊全職業 41 項原廠攻擊／增益特效（龍騎三覺醒、幻術四幻覺與四立方、戰士咆哮／亡命之徒、王族／妖精／黑妖等），並將流星雨／火風暴／雷霆風暴／體力回復術／狂暴術／返生術等 10 項經典大招升級為天堂 R HD 版！</li>
+                <li>v4.65.2：全新「六龍遺物石共鳴套裝（2/4/6 件）」與【六龍滅世吐息】3 秒連環吐息正式上線！同步新增 16 顆副本終王 T4 遺物石＋9 顆經典遺物石（全服 499 顆），並最佳化戰鬥畫面視覺！</li>
+                <li>v4.65.1：全服掉落率平衡校準 — 補齊第 5 章七封印墓園 21 隻魔物標準掉落、修正頭目掉率倒掛與異常低掉率，並優化蟻巢與闇龍地監產出曲線！</li>
+                <li>v4.65.0：全新「統一魔物標籤＆標籤增傷系統」正式上線，全服 774 隻魔物與 474 顆遺物石全面校準！</li>
+                <li>統一標籤增傷桶：種族增傷＋屬性增傷＋專屬昇華增傷合併計算（≤ 60% 原值、&gt; 60% 折半遞減、上限 100%），並新增獨立【神族】與戰鬥種族徽章（命中遺物石時發光＋▲）</li>
+                <li>遺物石全面體檢修復：修正所有英文原鍵／重複 %／種族錯位與異常命名，並補齊全服遺物石特化能力與被動效果串聯</li>
+                <li>主線第 5 章《北征艾爾摩・七封印墓園與雙生使》與雙王「安娜金＆莉莉絲」持續開放挑戰</li>
             </ol>
         </div>
 
@@ -134,13 +141,14 @@
             <button onclick="toggleVfxNumPref()" id="btn-vfxnum-toggle" class="btn text-base w-72 py-2.5 bg-slate-700 hover:bg-slate-600 border-slate-500">🔢 傷害數字：開啟</button>
             <button onclick="location.href='wiki/index.html'" id="btn-login-wiki" type="button" class="btn text-base w-72 py-2.5 bg-slate-800 hover:bg-slate-700 border-amber-500/60 text-amber-200">📖 遊戲百科全書 (Wiki)</button>
             <button onclick="document.getElementById('ios-install-modal').classList.remove('hidden')" id="btn-ios-guide" type="button" class="btn text-sm w-72 py-2 bg-slate-800 hover:bg-slate-700 border-amber-600/60 text-amber-200">🍎 蘋果 iOS 安裝與更新須知</button>
+            <button onclick="window.open('https://github.com/tokey1988tw-hub/demonbaby/releases/latest','_blank','noopener,noreferrer')" id="btn-download-pc-offline" type="button" class="btn text-sm w-72 py-2 bg-slate-800 hover:bg-slate-700 border-sky-500/70 text-sky-200" title="下載 Windows 免安裝離線單機攜帶版（支援自動差異更新與隨身存檔）">💻 下載 PC 離線單機版</button>
             <button onclick="window.PwaManager && window.PwaManager.triggerInstall()" id="btn-pwa-install" type="button" class="btn hidden text-sm w-72 py-2 bg-emerald-900/80 hover:bg-emerald-800 border-emerald-500/70 text-emerald-200">📲 安裝 App 到主畫面</button>
             <p class="text-xs text-slate-500 -mt-2 max-w-sm px-2 leading-relaxed text-center">效果較弱/卡頓的裝置可關閉戰鬥特效；「傷害數字」可獨立關閉、其餘特效保留（開始前設定，遊戲中不再提供）</p>
         </div>
 
         <div id="login-meta-layer">
             <!-- 🏷️ 版本號由 js/14 window.onload 依 GAME_VERSION 填入；後備文字同步本次發布版本。 -->
-            <div id="login-version" class="text-center text-sm text-slate-300 font-medium tracking-wide select-none">v4.64.3-神話開端</div>
+            <div id="login-version" class="text-center text-sm text-slate-300 font-medium tracking-wide select-none">v4.65.19-神話開端</div>
             <div id="login-disclaimer" class="text-center text-xs text-slate-400 leading-relaxed mx-auto">本遊戲為非官方免費同人作品，絕無營利意圖；遊戲內圖片與音樂版權歸原權利方 NCSOFT 所有，其餘程式為獨立開發，嚴禁商業販售。</div>
         </div>
       </div>
@@ -739,9 +747,13 @@
                     </div>
                     
                     <div class="bg-slate-800 p-3 rounded-lg border border-slate-700">
-                        <div class="text-sm text-slate-400 mb-3 border-b border-slate-700 pb-1">自動施放設定</div>
-                        <div class="flex justify-between items-center mb-2 text-sm"><span class="text-cyan-400 font-bold">攻擊技能</span><span>MP &gt; <input type="number" id="set-mp-atk" value="50" class="w-12 bg-slate-900 border text-center text-white rounded">%</span></div>
-                        <select id="sel-atk-skill" class="w-full bg-slate-900 border text-cyan-300 px-2 py-2 mb-3 rounded text-sm"><option value="">無</option></select>
+                        <div class="text-sm text-slate-400 mb-2 border-b border-slate-700 pb-1">自動施放設定</div>
+                        <div class="flex justify-between items-center mb-1 text-sm"><span class="text-cyan-400 font-bold">攻擊技能（依序輪轉 1→2→3）</span><span>MP &gt; <input type="number" id="set-mp-atk" value="50" class="w-12 bg-slate-900 border text-center text-white rounded">%</span></div>
+                        <div style="font-size:11px;color:#94a3b8;margin-bottom:6px;">💡 高冷卻大招／削弱技放 1・2 欄，無冷卻填充技放 3 欄（冷卻中自動往下輪轉）</div>
+                        <select id="sel-atk-skill" onchange="if(typeof onAtkLoopSelectChange==='function')onAtkLoopSelectChange(0)" class="w-full bg-slate-900 border text-cyan-300 px-2 py-2 mb-1.5 rounded text-sm" title="主攻 1（優先施放：建議放高階大招或破防削弱技）"><option value="">主攻 1：無</option></select>
+                        <select id="sel-atk-skill-2" onchange="if(typeof onAtkLoopSelectChange==='function')onAtkLoopSelectChange(1)" class="w-full bg-slate-900 border border-slate-600 text-cyan-200 px-2 py-1.5 mb-1.5 rounded text-xs" title="主攻 2（主攻 1 冷卻中或目標已中狀態時自動施放）"><option value="">主攻 2（次級）：無</option></select>
+                        <select id="sel-atk-skill-3" onchange="if(typeof onAtkLoopSelectChange==='function')onAtkLoopSelectChange(2)" class="w-full bg-slate-900 border border-slate-700 text-sky-200 px-2 py-1.5 mb-2 rounded text-xs" title="主攻 3（前兩欄冷卻中時施放：建議放無冷卻填充技如烈炎術）"><option value="">主攻 3（填充）：無</option></select>
+                        <div id="atk-cd-status-bar" class="text-xs text-amber-300/90 mb-2 hidden"></div>
                         <div class="flex justify-between items-center mb-2 text-sm"><span class="text-green-400 font-bold">治癒魔法</span><span>HP &lt; <input type="number" id="set-mp-heal" value="50" class="w-12 bg-slate-900 border text-center text-white rounded">%</span></div>
                         <select id="sel-heal-skill" class="w-full bg-slate-900 border text-green-300 px-2 py-2 rounded text-sm"><option value="">無</option></select>
                         <div class="flex justify-between items-center mb-1 mt-3 text-sm border-t border-slate-700 pt-2"><span class="text-rose-400 font-bold">消耗HP技能</span><span>HP &gt; <input type="number" id="set-hp-skill" value="0" min="0" max="100" class="w-12 bg-slate-900 border text-center text-white rounded">%</span></div>
@@ -877,26 +889,26 @@
     </script>
 
     <script src="js/anim-manifest.js?v=v4.64.3"></script>
-    <script src="js/atlas-manifest.js?v=v4.64.3"></script>
+    <script src="js/atlas-manifest.js?v=v4.65.3"></script>
     <script src="js/sprite-metrics.js?v=v4.35-sprite-unify"></script>
-    <script src="js/00-data.js?v=v4.64.3-bfix-x100-idb-windnest-raid-unlimited"></script>
-<script src="js/01-drops-config.js?v=v4.64.3-bfix-nobreak-iconfix-organ-world-ungate"></script>
-<script src="js/51-hardskin-core.js?v=v4.62.6"></script>
-<script src="js/02-stats-recompute.js?v=v4.63.9"></script>
-    <script src="js/03-combat-core.js?v=v4.63.14-nocool-nodaily-elder-3min-remove-sanct-free"></script>
-    <script src="js/04-combat-attack.js?v=v4.64.3"></script>
-<script src="js/05-kill-progression.js?v=v4.63.9-bfix-x10-gold1000-relic1000-emblem1000-nocool-nodaily-hearts-x1000-morphring-x1000-antqueen-wings-x1000-kingkey-x1000-raid-unlimited-raid-loop-blessed-scroll-x1000-dk-book-x1000"></script>
-    <script src="js/06-status-allies.js?v=v4.63.14-bfix-merc-free-noexcl-mercdmg-parity-merc-chain-free"></script>
-    <script src="js/07-skills-cast.js?v=v4.64.3"></script>
-<script src="js/08-items-equip.js?v=v4.63.6"></script>
-<script src="js/09-vfx-render.js?v=v4.64.3"></script>
-    <script src="js/10-ui-tabs.js?v=v4.64.3-iconfix"></script>
+    <script src="js/00-data.js?v=v4.65.19-bfix-x100-idb-windnest-raid-unlimited"></script>
+<script src="js/01-drops-config.js?v=v4.65.18-bfix-nobreak-iconfix-organ-world-ungate"></script>
+<script src="js/51-hardskin-core.js?v=v4.65.2"></script>
+<script src="js/02-stats-recompute.js?v=v4.65.18"></script>
+    <script src="js/03-combat-core.js?v=v4.65.10-nocool-nodaily-elder-3min-remove-sanct-free"></script>
+    <script src="js/04-combat-attack.js?v=v4.65.10"></script>
+<script src="js/05-kill-progression.js?v=v4.65.6-bfix-x10-gold1000-relic1000-emblem1000-nocool-nodaily-hearts-x1000-morphring-x1000-antqueen-wings-x1000-kingkey-x1000-raid-unlimited-raid-loop-blessed-scroll-x1000-dk-book-x1000"></script>
+    <script src="js/06-status-allies.js?v=v4.65.10-bfix-merc-free-noexcl-mercdmg-parity-merc-chain-free"></script>
+    <script src="js/07-skills-cast.js?v=v4.65.10"></script>
+<script src="js/08-items-equip.js?v=v4.65.10"></script>
+<script src="js/09-vfx-render.js?v=v4.65.16"></script>
+    <script src="js/10-ui-tabs.js?v=v4.65.17-iconfix"></script>
     <script src="js/10b-quick-learn.js?v=v4.61.21"></script>
-<script src="js/11-world-map.js?v=v4.64.3-bfix-merc-free-windnest-sanct-free"></script>
-<script src="js/12-npc-quests.js?v=v4.62.3"></script>
+<script src="js/11-world-map.js?v=v4.65.7-bfix-merc-free-windnest-sanct-free"></script>
+<script src="js/12-npc-quests.js?v=v4.65.13"></script>
 <script src="js/shop-catalog-data.js?v=v4.61.15"></script>
-<script src="js/13-shop-save.js?v=v4.63.4-bfix-switch-save-idb-windnest"></script>
-<script src="js/14-craft-pandora.js?v=v4.64.3"></script>
+<script src="js/13-shop-save.js?v=v4.65.15-bfix-switch-save-idb-windnest"></script>
+<script src="js/14-craft-pandora.js?v=v4.65.17"></script>
 <script src="js/15-cards.js?v=v7.9.11-codex-sync-bfix-cards1000-windnest-dollsynth-100"></script>
 <script src="js/16-equip-book.js?v=v7.9.11-codex-sync"></script>
 <script src="js/18-misc-book.js?v=v7.9.11-codex-sync"></script>
@@ -904,38 +916,40 @@
 <script src="js/19-equipment-window.js?v=v4.63.4-iconfix"></script>
 <script src="js/20-warehouse-window.js?v=v3.5.100-audit-tail"></script>
 <script src="js/21-relic-book.js?v=v4.18u-qa-ui-fixes"></script>
-    <script src="js/23-summons.js?v=v4.63.4"></script>
+    <script src="js/23-summons.js?v=v4.65.10"></script>
     <script src="js/22-pets.js?v=v4.63.4"></script>
     <script src="js/24-pandora-relic-market.js?v=v4.61.11"></script>
     <script src="js/25-clan-system.js?v=v4.63.4"></script>
     <script src="js/26-world-channel.js?v=v4.62.4"></script>
-    <script src="js/27-offline-rewards.js?v=v4.63.6-bfix-x10-offline-relic1000-emblem1000-windnest-bossonline-bossring-offline-raid-loop-raid-loop-fix-raid-offline-restore-organ-pool-6dragons-pool-all-sanct-offline-free"></script>
+    <script src="js/27-offline-rewards.js?v=v4.65.10-bfix-x10-offline-relic1000-emblem1000-windnest-bossonline-bossring-offline-raid-loop-raid-loop-fix-raid-offline-restore-organ-pool-6dragons-pool-all-sanct-offline-free"></script>
 <script src="js/28-pvp-arena.js?v=v4.58d-p1-fixes"></script>
 <script src="js/29-siege-v2-data.js?v=v3.7.63-siege-v2"></script>
-<script src="js/30-siege-v2.js?v=v4.63.8"></script>
+<script src="js/30-siege-v2.js?v=v4.65.15"></script>
 <script src="js/31-castle-guards.js?v=v4.63.8"></script>
 <script src="js/32-threat.js?v=v4.62.6"></script>
-<script src="js/33-reforge-system.js?v=v4.63.0"></script>
-<script src="js/34-blood-altar.js?v=v5.3-classic-desherine"></script>
-<script src="js/35-quality-upgrade.js?v=v4.63.0"></script>
-<script src="js/36-relic-breakthrough.js?v=v4.63.0"></script>
+<script src="js/33-reforge-system.js?v=v4.65.19"></script>
+<script src="js/34-blood-altar.js?v=v4.65.15"></script>
+<script src="js/53-material-furnace.js?v=v4.65.6"></script>
+<script src="js/35-quality-upgrade.js?v=v4.65.15"></script>
+<script src="js/36-relic-breakthrough.js?v=v4.65.15"></script>
 <script src="js/37-npc-gemini-ai.js?v=v3.9.7-npc-memory-profile"></script>
-<script src="js/38-aden-ken-raid.js?v=v4.21a-ken-hd-raid-unlimited-raid-loop"></script>
-<script src="js/39-dominance-tower.js?v=v4.62.1"></script>
-<script src="js/40-underground-temple.js?v=v4.33-poly-boss-overhaul"></script>
-<script src="js/41-classic-pack.js?v=v4.62.1-nocool-nodaily-sanct-free"></script>
-<script src="js/42-antqueen-wyvernking.js?v=v4.33-poly-boss-overhaul-raid-unlimited-raid-loop"></script>
+<script src="js/38-aden-ken-raid.js?v=v4.65.15-raid-unlimited-raid-loop"></script>
+<script src="js/39-dominance-tower.js?v=v4.65.15"></script>
+<script src="js/40-underground-temple.js?v=v4.65.15"></script>
+<script src="js/41-classic-pack.js?v=v4.65.15-nocool-nodaily-sanct-free"></script>
+<script src="js/42-antqueen-wyvernking.js?v=v4.65.15-raid-unlimited-raid-loop"></script>
 <script src="js/43-lineage-r-skills.js?v=v4.62.0"></script>
 <script src="js/skill-descs-data.js?v=v4.59g-wiki-skills"></script>
-<script src="js/44-relic-stones.js?v=v4.63.8-bfix-forgebtn"></script>
+<script src="js/52-tag-registry.js?v=v4.65.0"></script>
+<script src="js/44-relic-stones.js?v=v4.65.10-bfix-forgebtn"></script>
 <script src="js/45-endgame-affixes.js?v=v4.62.1-bfix-no-specials"></script>
-<script src="js/46-lineage-r-morphs.js?v=v4.59f-qa-fixes"></script>
-<script src="js/48-main-story.js?v=v4.64.3"></script>
+<script src="js/46-lineage-r-morphs.js?v=v4.65.10"></script>
+<script src="js/48-main-story.js?v=v4.65.15"></script>
 <script src="js/npc-descs-data.js?v=v4.59i-npc-polish-raid-unlimited"></script>
 <script src="js/49-backup-storage.js?v=v4.63.11-idb"></script>
 <script src="js/50-event-xmas-gift.js?v=v4.61.12"></script>
-<script src="js/47-mobile-ui.js?v=v4.64.3-iconfix"></script>
+<script src="js/47-mobile-ui.js?v=v4.65.16-iconfix"></script>
 <script src="afk-bossring.js?v=v4.61-bfix-bossring"></script>
-<script src="pwa-manager.js?v=v4.64.3-bfix"></script>
+<script src="pwa-manager.js?v=v4.65.19-bfix"></script>
 </body>
 </html>

@@ -44,17 +44,17 @@
         '風之牙': [['wpn_mithril_dagger',0.1],['wpn_ori_dagger',0.05],['glv_wind_spirit',0.01],['new_item_151',1],['new_item_157',1],['new_item_160',1],['new_item_154',1],['new_item_152',0.3],['new_item_158',0.5],['new_item_161',0.1],['new_item_155',0.5],['bk_elf_triple',0.05]],
         '水之牙': [['wpn_mithril_dagger',0.1],['wpn_ori_dagger',0.05],['glv_water_spirit',0.01],['new_item_151',1],['new_item_157',1],['new_item_160',1],['new_item_154',1],['new_item_152',0.3],['new_item_158',0.5],['new_item_161',0.1],['new_item_155',0.5],['bk_sleep_mist',0.2],['bk_elf_mirror',0.1],['bk_elf_watervital',0.1]],
         '火之牙': [['wpn_mithril_dagger',0.1],['wpn_ori_dagger',0.05],['glv_fire_spirit',0.005],['new_item_151',1],['new_item_157',1],['new_item_160',1],['new_item_154',1],['new_item_152',0.3],['new_item_158',0.5],['new_item_161',0.1],['new_item_155',0.5],['bk_fire_storm',0.1],['bk_elf_triple',0.05],['bk_elf_attrfire',0.01]],
-        '水靈之主': [['scroll_acc',0.001],['wpn_mithril_dagger',0.5],['wpn_ori_dagger',0.1],['glv_water_spirit',0.05],['new_item_152',0.5],['new_item_158',0.8],['new_item_161',0.5],['new_item_155',0.8],['bk_sleep_mist',0.2],['bk_elf_watervital',0.1], ['scroll_attr_water', 0.07]],
+        '水靈之主': [['scroll_acc',0.1],['wpn_mithril_dagger',0.5],['wpn_ori_dagger',0.1],['glv_water_spirit',0.05],['new_item_152',0.5],['new_item_158',0.8],['new_item_161',0.5],['new_item_155',0.8],['bk_sleep_mist',0.2],['bk_elf_watervital',0.1], ['scroll_attr_water', 0.07]],
         '深淵食屍鬼': [['wpn_crimson_spear',0.01],['wpn_demon_axe',0.1],['acc_abyss_ring',0.1],['scroll_armor',3],['bk_sleep_mist',0.2]],
         '深淵弓箭手': [['acc_abyss_ring',0.1],['bk_sleep_mist',0.2],['bk_elf_triple',0.05]],
         '地靈之主': [['wpn_mithril_dagger',0.5],['wpn_ori_dagger',0.1],['glv_earth_spirit',0.03],['new_item_152',0.5],['new_item_158',0.8],['new_item_161',0.5],['new_item_155',0.8],['bk_elf_earthshield',0.1],['bk_elf_physboost',0.5], ['scroll_attr_earth', 0.07]],
         '風靈之主': [['wpn_mithril_dagger',0.5],['wpn_ori_dagger',0.1],['glv_wind_spirit',0.02],['new_item_152',0.5],['new_item_158',0.8],['new_item_161',0.5],['new_item_155',0.8], ['scroll_attr_wind', 0.07]],
         '火靈之主': [['wpn_mithril_dagger',0.5],['wpn_ori_dagger',0.1],['glv_fire_spirit',0.01],['new_item_152',0.5],['new_item_158',0.8],['new_item_161',0.5],['new_item_155',0.8],['bk_fire_storm',0.1],['bk_elf_attrfire',0.02], ['scroll_attr_fire', 0.08]],
-        '西斯': [['scroll_acc',0.001],['acc_abyss_ring',0.1],['bk_sleep_mist',0.2],['bk_elf_magicerase',0.01], ['mat_black_blood', 0.3]],
+        '西斯': [['scroll_acc',0.1],['acc_abyss_ring',0.1],['bk_sleep_mist',0.2],['bk_elf_magicerase',0.01], ['mat_black_blood', 0.3]],
         '深淵水靈': [['wpn_mithril_dagger',1],['wpn_ori_dagger',0.2],['wpn_crimson_spear',0.01],['wpn_demon_axe',0.1],['glv_water_spirit',0.08],['new_item_152',1],['new_item_158',1],['new_item_161',1],['new_item_155',1],['bk_elf_mirror',0.2],['bk_elf_watervital',0.25], ['scroll_attr_water', 0.09]],
         '深淵地靈': [['wpn_mithril_dagger',1],['wpn_ori_dagger',0.2],['wpn_crimson_spear',0.01],['wpn_demon_axe',0.1],['glv_earth_spirit',0.05],['new_item_152',1],['new_item_158',1],['new_item_161',1],['new_item_155',1],['bk_elf_mirror',0.2],['bk_elf_physboost',1], ['scroll_attr_earth', 0.09]],
         '深淵風靈': [['wpn_mithril_dagger',1],['wpn_ori_dagger',0.2],['wpn_crimson_spear',0.01],['wpn_demon_axe',0.1],['glv_wind_spirit',0.05],['new_item_152',1],['new_item_158',1],['new_item_161',1],['new_item_155',1],['bk_elf_mirror',0.2], ['scroll_attr_wind', 0.09]],
-        '深淵火靈': [['scroll_acc',0.001],['wpn_mithril_dagger',1],['wpn_ori_dagger',0.2],['wpn_crimson_spear',0.01],['wpn_demon_axe',0.1],['glv_fire_spirit',0.02],['new_item_152',1],['new_item_158',1],['new_item_161',1],['new_item_155',1],['bk_elf_mirror',0.2],['bk_elf_attrfire',0.03], ['scroll_attr_fire', 0.09]],
+        '深淵火靈': [['scroll_acc',0.1],['wpn_mithril_dagger',1],['wpn_ori_dagger',0.2],['wpn_crimson_spear',0.01],['wpn_demon_axe',0.1],['glv_fire_spirit',0.02],['new_item_152',1],['new_item_158',1],['new_item_161',1],['new_item_155',1],['bk_elf_mirror',0.2],['bk_elf_attrfire',0.03], ['scroll_attr_fire', 0.09]],
         '曼波兔': [['wpn_mithril_dagger',3],['wpn_ori_dagger',1],['hlm_mambo',0.1],['amr_mambo',0.1],['glv_water_spirit',0.1],['glv_earth_spirit',0.1],['glv_fire_spirit',0.1],['glv_wind_spirit',0.1],['new_item_152',5],['new_item_158',5],['new_item_161',5],['new_item_155',5],['new_item_153',1],['new_item_159',1],['new_item_162',1],['new_item_156',1],['bk_holy_dash',0.3],['bk_soul_up',0.1],['bk_elf_triple',0.1],['bk_elf_magicerase',0.02],['bk_elf_mirror',0.3],['bk_elf_physboost',0.2],['bk_elf_watervital',0.1],['bk_elf_attrfire',0.05],['acc_purify_earring',0.1]],
         '深淵之主': [['acc_124',1],['scroll_acc',0.1],['wpn_crimson_spear',0.3],['wpn_demon_axe',3],['acc_abyss_ring',2],['new_item_152',30],['new_item_158',30],['new_item_161',30],['new_item_155',30],['new_item_153',1],['new_item_159',5],['new_item_162',5],['new_item_156',3],['bk_shock_stun',0.05],['bk_seal',1],['bk_meteor',0.05], ['mat_black_blood', 4]],
         // ===== 🔥 50級試煉擴充：大洞穴隱遁者村莊地區 =====
@@ -68,31 +68,31 @@
         '金屬蜈蚣': [['amr_centipede',0.5], ['mat_black_blood', 0.4]],
         '馴獸師': [['item_tiger_feed',10], ['clk_wolf',0.5],['scroll_weapon',0.5],['scroll_armor',0.3],['bk_dark_poison',1],['bk_dark_mrup',1],['bk_dark_burn',1],['bk_dark_poisonres',1],['bk_dark_dex',1],['bk_dark_double',0.1]],
         // ===== 🔥 50級試煉擴充：古代巨人之墓 =====
-        '墳墓守護者': [['scroll_acc',0.001],['new_item_151',5],['new_item_160',5],['new_item_154',5],['new_item_152',1],['new_item_161',1],['new_item_155',2],['new_item_153',0.5],['new_item_162',1],['new_item_156',1],['mat_demon_anklet_white',0.5]],
+        '墳墓守護者': [['scroll_acc',0.1],['new_item_151',5],['new_item_160',5],['new_item_154',5],['new_item_152',1],['new_item_161',1],['new_item_155',2],['new_item_153',0.5],['new_item_162',1],['new_item_156',1],['mat_demon_anklet_white',0.5]],
         '墳墓守護者法師': [['new_item_151',5],['new_item_160',5],['new_item_154',5],['new_item_152',1],['new_item_161',1],['new_item_155',2],['new_item_153',0.5],['mat_demon_anklet_blue',0.5]],
         '墳墓守護者騎士': [['new_item_151',5],['new_item_160',5],['new_item_154',5],['new_item_152',2],['new_item_161',2],['new_item_155',2],['new_item_153',0.5],['mat_demon_anklet_red',0.5]],
-        '巨大墳墓守護者': [['scroll_acc',0.001],['new_item_151',5],['new_item_160',5],['new_item_154',5],['new_item_152',5],['new_item_161',1],['new_item_155',3],['new_item_153',0.5],['new_item_162',1],['new_item_156',1],['mat_demon_anklet_black',0.5]],
+        '巨大墳墓守護者': [['scroll_acc',0.1],['new_item_151',5],['new_item_160',5],['new_item_154',5],['new_item_152',5],['new_item_161',1],['new_item_155',3],['new_item_153',0.5],['new_item_162',1],['new_item_156',1],['mat_demon_anklet_black',0.5]],
         // ===== 🔥 50級試煉擴充：魔族神殿 =====
         '炎魔的分身': [['new_item_157',10],['new_item_160',10],['new_item_154',10],['new_item_158',2],['new_item_161',2],['new_item_155',1],['new_item_159',1],['new_item_162',1],['new_item_156',1],['mat_black_mithril',0.5]],
         '黑暗棲林者': [['amr_darkdweller',0.8],['bot_darkdweller',0.8],['scroll_armor',0.5],['scroll_weapon',0.3],['quest_ring_darkdweller',0.05]],
         '炎魔的思克巴': [['mat_black_mithril',0.5], ['new_item_150',5]],
         '炎魔的思克巴女皇': [['acc_117',0.001],['acc_116',0.001],['mat_black_mithril',0.5], ['mat_black_blood', 0.3], ['new_item_150',5]],
         '炎魔的小惡魔': [['mat_black_mithril',0.5], ['mat_black_blood', 0.3]],
-        '炎魔的巴風特': [['scroll_acc',0.001],['wpn_powerless_baphomet',0.01],['amr_baphomet',0.001],['new_item_151',5],['new_item_154',5],['new_item_152',1],['new_item_161',1],['new_item_153',0.5],['mat_black_mithril',0.5], ['mat_black_blood', 0.3]],
+        '炎魔的巴風特': [['scroll_acc',0.1],['wpn_powerless_baphomet',0.01],['amr_baphomet',0.001],['new_item_151',5],['new_item_154',5],['new_item_152',1],['new_item_161',1],['new_item_153',0.5],['mat_black_mithril',0.5], ['mat_black_blood', 0.3]],
         '墮落的司祭(一階)': [['mat_black_mithril',0.5],['mat_fallen_fang',0.1],['item_fallen_key',0.5],['mat_soulstone_shard',1],['new_item_234',1], ['mat_black_blood', 0.4]],   // ⚔️ 戰士試煉：神秘慎重藥水 1%
         '墮落的司祭(二階)': [['mat_black_mithril',0.5],['item_fallen_key',0.5],['mat_soulstone_shard',1],['new_item_234',1], ['mat_black_blood', 0.4]],   // ⚔️ 戰士試煉：神秘慎重藥水 1%
         '墮落的司祭(三階)': [['mat_black_mithril',0.5],['mat_fallen_hand',0.1],['item_fallen_key',0.5],['mat_soulstone_shard',1],['new_item_234',1], ['mat_black_blood', 0.4]],   // ⚔️ 戰士試煉：神秘慎重藥水 1%
-        '炎魔的巴列斯': [['scroll_acc',0.001],['wpn_powerless_baless',0.01],['bot_baless',0.001],['new_item_151',5],['new_item_154',5],['new_item_152',1],['new_item_161',1],['new_item_153',0.5],['mat_black_mithril',0.5], ['mat_black_blood', 0.3]],
+        '炎魔的巴列斯': [['scroll_acc',0.1],['wpn_powerless_baless',0.01],['bot_baless',0.001],['new_item_151',5],['new_item_154',5],['new_item_152',1],['new_item_161',1],['new_item_153',0.5],['mat_black_mithril',0.5], ['mat_black_blood', 0.3]],
         '墮落的司祭(四階)': [['mat_black_mithril',0.5],['mat_fallen_poison',0.1],['item_fallen_key',0.5],['mat_soulstone_shard',1], ['mat_black_blood', 0.4]],
         '墮落的司祭(五階)': [['mat_black_mithril',0.5],['mat_fallen_tongue',0.1],['item_fallen_key',0.5],['mat_soulstone_shard',1], ['mat_black_blood', 0.4]],
         '炎魔的惡魔': [['mat_flame_eye',3],['wpn_vengeance',0.01],['wpn_demon_scythe',0.0001],['wpn_hate_claw',0.001],['new_item_153',1],['mat_black_mithril',0.5],['mat_flame_sword',3],['mat_flame_claw',3],['mat_flame_heart',3]],
-        '墮落': [['blt_mr',1],['scroll_acc',0.001],['clk_fallen',0.01],['amr_fallen',0.01],['glv_fallen',0.01],['bot_fallen',0.01],['mat_black_mithril',10],['mat_fallen_scythe',0.1],['mat_fallen_head',0.1],['mat_soulstone_shard',5], ['mat_black_blood', 1.5]],
+        '墮落': [['blt_mr',1],['scroll_acc',3],['clk_fallen',0.01],['amr_fallen',0.01],['glv_fallen',0.01],['bot_fallen',0.01],['mat_black_mithril',10],['mat_fallen_scythe',0.1],['mat_fallen_head',0.1],['mat_soulstone_shard',5], ['mat_black_blood', 10]],
         // 🌑 暗影神殿 掉落
         '死亡的司祭(思克巴)': [['mat_black_mithril',1],['mat_soulstone_shard',5]],
         '死亡的司祭(巴風特)': [['mat_black_mithril',1],['mat_soulstone_shard',5]],
         '混沌的司祭(飛翼)': [['mat_black_mithril',1],['mat_soulstone_shard',5]],
-        '混沌的司祭(野獸)': [['scroll_acc',0.001],['mat_black_mithril',1],['mat_soulstone_shard',5]],
-        '火焰之影親衛隊(巴風特)': [['scroll_acc',0.001],['mat_black_mithril',1],['mat_soulstone_shard',5]],
+        '混沌的司祭(野獸)': [['scroll_acc',0.1],['mat_black_mithril',1],['mat_soulstone_shard',5]],
+        '火焰之影親衛隊(巴風特)': [['scroll_acc',0.1],['mat_black_mithril',1],['mat_soulstone_shard',5]],
         '混沌': [['scroll_acc',0.1],['wpn_chaos_thorn',0.1],['hlm_chaos',2],['clk_chaos',0.1],['amr_chaos',2],['glv_chaos',0.5],['mat_chaos_head',20],['mat_black_mithril',30],['mat_soulstone_shard',100], ['mat_black_blood', 12]],
         '死亡': [['clk_death',0.1],['amr_death',0.1],['glv_death',0.1],['shd_death',0.1],['mat_death_head',10],['mat_black_mithril',30],['mat_soulstone_shard',100], ['mat_black_blood', 12]],
         // ===== 拉斯塔巴德地下洞穴 =====
@@ -105,21 +105,21 @@
         '黑暗妖精殘兵(十字弓)': [['wpn_dagger_rasta', 0.5], ['wpn_xbow_rasta', 1], ['scroll_weapon', 0.5], ['scroll_armor', 1], ['bk_holy_dash', 0.1], ['bk_dark_stealth', 1], ['bk_dark_poison', 1], ['bk_dark_str', 1], ['bk_dark_crit', 0.1], ['bk_dark_erup', 0.1], ['quest_ring_darkdweller', 0.1]],
         '黑暗妖精殘兵(法師)': [['wpn_wand_rasta', 0.5], ['amr_rasta_robe', 0.1], ['bk_dark_dex', 1]],
         '黑暗妖精殘兵(雙手劍)': [['wpn_dual_rasta', 0.5]],
-        '黑暗精靈使': [['scroll_acc',0.001],['scroll_weapon', 0.5], ['scroll_armor', 1], ['bk_holy_barrier', 0.005], ['bk_dark_stealth', 1], ['bk_dark_poison', 1], ['bk_dark_mrup', 1], ['bk_dark_burn', 1], ['bk_dark_poisonres', 0.5], ['bk_dark_double', 0.05], ['bk_dark_fang', 0.1], ['bk_dark_crit', 0.5], ['quest_ring_elfcaller', 0.1], ['bk_abs_barrier', 0.01]],
+        '黑暗精靈使': [['scroll_acc',0.1],['scroll_weapon', 0.5], ['scroll_armor', 1], ['bk_holy_barrier', 0.005], ['bk_dark_stealth', 1], ['bk_dark_poison', 1], ['bk_dark_mrup', 1], ['bk_dark_burn', 1], ['bk_dark_poisonres', 0.5], ['bk_dark_double', 0.05], ['bk_dark_fang', 0.1], ['bk_dark_crit', 0.5], ['quest_ring_elfcaller', 0.1], ['bk_abs_barrier', 0.01]],
         // ===== 拉斯塔巴德正門：黑暗妖精守軍 =====
         '黑暗妖精警衛(十字弓)': [['wpn_xbow_heavy_rasta', 0.5], ['scroll_armor', 0.5], ['scroll_weapon', 0.5], ['bk_holy_dash', 0.05], ['bk_dark_poison', 1], ['bk_dark_burn', 1], ['bk_dark_poisonres', 1]],
         '黑暗妖精魔法學徒': [['wpn_wand_rasta', 1], ['amr_rasta_robe', 0.1], ['bk_dark_dex', 1], ['mat_black_blood', 0.3]],
         '黑暗妖精警衛(矛)': [['wpn_spear_rasta', 0.5], ['arm_rasta_leather', 0.5], ['shd_rasta', 1], ['scroll_armor', 0.5], ['scroll_weapon', 0.5], ['bk_dark_mrup', 1], ['bk_dark_burn', 1], ['bk_dark_fang', 0.1]],
         '黑暗妖精巡守': [['wpn_small_katana', 1], ['wpn_bow_rasta', 2], ['arm_rasta_leather', 0.5], ['bot_rasta', 1], ['mat_steel_chunk',5]],
         '黑暗妖精士兵': [['wpn_sword_rasta', 1], ['arm_rasta_leather', 0.5], ['bot_rasta', 1], ['scroll_armor', 0.5], ['scroll_weapon', 0.5], ['bk_dark_poison', 1], ['bk_dark_burn', 1], ['bk_dark_str', 1]],
-        '黑暗妖精將軍': [['scroll_acc',0.001],['scroll_armor', 0.5], ['scroll_weapon', 0.5], ['bk_reduction_armor', 0.05], ['bk_meteor', 0.001], ['bk_dark_poison', 1], ['bk_dark_burn', 1], ['bk_dark_poisonres', 1], ['bk_dark_dex', 0.6], ['bk_dark_double', 0.1], ['bk_dark_fang', 0.5], ['mat_black_blood', 0.3], ['mat_steel_chunk',10], ['relic_general_swordguard',0.0001]],
+        '黑暗妖精將軍': [['scroll_acc',0.1],['scroll_armor', 0.5], ['scroll_weapon', 0.5], ['bk_reduction_armor', 0.05], ['bk_meteor', 0.001], ['bk_dark_poison', 1], ['bk_dark_burn', 1], ['bk_dark_poisonres', 1], ['bk_dark_dex', 0.6], ['bk_dark_double', 0.1], ['bk_dark_fang', 0.5], ['mat_black_blood', 0.3], ['mat_steel_chunk',10], ['relic_general_swordguard',0.0001]],
         // ===== 魔獸訓練場 =====
         '拉斯塔巴德守門人': [['item_king_key', 1]],
         '黑虎': [['quest_ring_beasttamer', 0.05], ['mat_legion_beast', 0.05], ['clk_blacktiger', 0.5]],
         '拉斯塔巴德馴獸師': [['item_tiger_feed',10], ['wpn_official_2h', 0.01], ['glv_official', 0.05], ['bot_official', 0.05], ['quest_ring_beasttamer', 0.05], ['mat_legion_beast', 0.05]],
         '受詛咒的馴獸師': [['wpn_official_2h', 0.01], ['glv_official', 0.05], ['bot_official', 0.05], ['quest_ring_beasttamer', 0.05], ['mat_legion_beast', 0.05]],
         '地獄束縛犬': [['quest_ring_beasttamer', 0.05], ['mat_legion_beast', 0.05]],
-        '魂騎士': [['scroll_acc',0.001],['wpn_official_2h', 0.01], ['glv_official', 0.05], ['bot_official', 0.05], ['blt_dark', 0.05], ['quest_ring_beasttamer', 0.05], ['mat_legion_beast', 0.05]],
+        '魂騎士': [['scroll_acc',0.1],['wpn_official_2h', 0.01], ['glv_official', 0.05], ['bot_official', 0.05], ['blt_dark', 0.05], ['quest_ring_beasttamer', 0.05], ['mat_legion_beast', 0.05]],
         '地獄奴隸': [['scroll_acc',0.01],['mat_legion_beast', 0.05],['shd_official',0.03],['blt_dark',0.1],['mat_holy_relic',0.15],['mat_summonorb_core',0.1],['mat_summonorb_shard',1]],   // 🌑 v3.3.33 聖地追加（同名鍵合併·記憶水晶(幻覺：化身)0.25% 在 MEM_DROPS）
         // ===== 🌑 黑暗妖精聖地（依《黑暗妖精聖地.md》·v3.3.33）＝掉落鍵以怪名比對 =====
         '受詛咒的黑暗妖精鬥士': [['mat_holy_relic',0.15],['mat_de_soul_crystal',8],['ear_cursed_black',0.05],['mat_summonorb_core',0.1],['mat_summonorb_shard',1]],
@@ -153,7 +153,7 @@
         '長老．安迪斯': [['wpn_official_blade', 0.5], ['wpn_dark_sword', 0.5], ['wpn_xbow_dark', 0.5], ['hlm_dark', 0.5], ['glv_official', 0.5], ['bk_shock_stun', 1], ['bk_blizzard', 1], ['bk_holy_barrier', 0.1], ['bk_soul_up', 0.8], ['bk_dark_fang', 1], ['mat_black_powder', 3], ['mat_history_4', 3], ['item_dk_insignia', 3], ['bk_elf_energyboost', 1], ['item_dk_book', 1], ['mat_ascetic_classic', 1]],
         '長老．巴塔斯': [['wpn_dual_spike', 0.5], ['wpn_dual_dark', 0.5], ['wpn_dual_rasta', 0.5], ['bot_official', 0.5], ['bk_seal', 1], ['bk_elf_soul', 0.5], ['mat_black_powder', 3], ['mat_history_2', 3], ['item_dk_insignia', 3], ['item_dk_book', 1], ['mat_ascetic_classic', 1]],
         '長老．巴洛斯': [['wpn_red_crystalwand', 0.1], ['hlm_priest', 0.5], ['clk_priest', 0.5], ['bk_mummy_curse', 1], ['bk_cancel', 1], ['bk_slow', 1], ['bk_elf_earthshield', 1], ['bk_elf_watervital', 1], ['bk_elf_energyboost', 1], ['mat_black_powder', 3], ['mat_history_3', 3], ['item_dk_insignia', 3], ['item_dk_book', 1], ['mat_ascetic_classic', 1]],
-        '長老．巴陸德': [['wpn_crystal_dagger', 0.5], ['wpn_red_crystalwand', 0.1], ['wpn_priest_wand', 0.5], ['amr_dark_cape', 0.5], ['bk_spike_armor', 0.5], ['bk_thunder_storm', 0.5], ['bk_meteor', 0.5], ['bk_abs_barrier', 0.1], ['bk_elf_winddash', 1], ['bk_elf_flamesoul', 1], ['bk_elf_energyboost', 1], ['bk_dragon_awaken_baraka', 0.5], ['mat_black_powder', 3], ['mat_history_8', 3], ['item_dk_insignia', 3], ['item_dk_book', 1], ['mat_ascetic_classic', 1]],
+        '長老．巴陸德': [['wpn_crystal_dagger', 0.5], ['wpn_red_crystalwand', 0.1], ['wpn_priest_wand', 0.5], ['amr_dark_cape', 0.5], ['bk_spike_armor', 0.5], ['bk_thunder_storm', 0.5], ['bk_meteor', 0.5], ['bk_abs_barrier', 0.1], ['bk_elf_winddash', 3], ['bk_elf_flamesoul', 1], ['bk_elf_energyboost', 1], ['bk_dragon_awaken_baraka', 0.5], ['mat_black_powder', 3], ['mat_history_8', 3], ['item_dk_insignia', 3], ['item_dk_book', 1], ['mat_ascetic_classic', 1]],
         '長老．拉曼斯': [['wpn_dark_sword', 0.5], ['wpn_official_2h', 0.5], ['wpn_claw_dark', 0.5], ['hlm_official', 0.5], ['arm_official_cloak', 0.5], ['bot_dark', 0.5], ['bk_invisible', 0.2], ['bk_elf_groundtrap', 1], ['bk_dark_str', 1], ['bk_elf_energyboost', 1], ['mat_black_powder', 3], ['mat_history_7', 3], ['item_dk_insignia', 3], ['item_dk_book', 1], ['mat_ascetic_classic', 1]],
         '長老．泰瑪斯': [['wpn_blood_2hsword', 1], ['clk_dark', 0.5], ['glv_official', 0.5], ['bk_holy_dash', 0.5], ['bk_elf_mirror', 1], ['bk_dark_dex', 1], ['bk_elf_energyboost', 1], ['mat_black_powder', 3], ['mat_history_6', 3], ['item_dk_insignia', 3], ['item_dk_book', 1], ['mat_ascetic_classic', 1]],
         '長老．艾迪爾': [['glv_dark', 1], ['bot_priest', 0.5], ['bk_dark_shadow', 0.5], ['bk_sleep_mist', 0.5], ['bk_elf_lifebless', 0.5], ['bk_dragon_awaken_antares', 1], ['mat_black_powder', 3], ['mat_history_5', 3], ['item_dk_insignia', 3], ['item_dk_book', 1], ['mat_ascetic_classic', 1]],
@@ -177,10 +177,10 @@
         '冰人': [['wpn_battleaxe',1], ['new_item_150',1], ['new_item_195',4], ['bk_elf_watervital',0.1]],
         '不死鳥': [['arm_69', 10], ['wpn_katana',5], ['wpn_siruge',1], ['amr_plate',5], ['arm_88',0.1], ['arm_63',10], ['acc_117',0.01], ['amu_str',0.1], ['acc_120',0.1], ['acc_128',1], ['acc_129',1], ['acc_130',0.5], ['acc_131',0.5], ['scroll_weapon',10], ['scroll_armor',20], ['scroll_acc',1], ['new_item_159',0.1], ['bk_sleep_mist',1], ['bk_holy_barrier',0.1], ['bk_meteor',0.05], ['bk_fire_storm',0.5], ['bk_elf_dancefire',1], ['bk_blaze',1], ['bk_elf_flamesoul',0.1], ['bk_fire_prison',1], ['bk_elf_attrfire',1], ['scroll_attr_fire', 2.25], ['wpn_redflame_sword',0.1], ['wpn_redflame_bow',0.1]],   // 🆕 赤焰之劍/弓 各0.1%
         '亞力安': [['scroll_weapon',1], ['scroll_armor',2], ['scroll_acc',0.01], ['bk_slow',0.5], ['bk_mummy_curse',0.5], ['bk_heal2',0.1], ['bk_holy_light',0.1], ['bk_haste_spell',0.5], ['bk_earthquake',0.1], ['bk_rock_prison',0.5], ['bk_greater_haste',0.1], ['bk_quake',0.005], ['bk_elf_groundtrap',0.1], ['acc_demonbane',0.01], ['mat_steel_chunk',5]],
-        '人形殭屍': [['bk_vampire',0.01], ['bk_dark_shadow',0.1]],
+        '人形殭屍': [['bk_vampire',0.05], ['bk_dark_shadow',0.1]],
         '人魚': [['scroll_acc',0.01], ['new_item_mermaid_scale', 10], ['bk_blizzard_storm', 0.001]],
         '伊弗利特': [['arm_69', 10], ['wpn_katana',2], ['amr_plate',5], ['arm_63',10], ['scroll_weapon',10], ['scroll_armor',20], ['scroll_acc',1], ['new_item_152',0.5], ['new_item_153',0.1], ['new_item_155',0.5], ['new_item_156',0.1], ['new_item_158',0.5], ['new_item_159',0.1], ['new_item_161',0.5], ['new_item_162',0.1], ['bk_fireball',3], ['bk_dex_up',1], ['bk_str_up',1], ['bk_cancel',1], ['bk_fire_storm',0.2], ['bk_elf_magicerase',1], ['bk_elf_triple',1], ['bk_blaze',1], ['bk_elf_attrfire',1], ['scroll_attr_fire', 0.9], ['wpn_redflame_sword',0.1], ['wpn_redflame_bow',0.1]],   // 🆕 赤焰之劍/弓 各0.1%
-        '伊萊克頓': [['acc_127',0.001], ['scroll_armor',1], ['new_item_151',5], ['new_item_152',0.5], ['new_item_153',0.1], ['bk_thunder',0.05], ['bk_summon',0.002], ['bk_thunder_storm',0.001], ['bk_ice_spike',0.5], ['bk_elf_lifespring',0.05], ['bk_blizzard_storm',0.002], ['wpn_eva_scold',0.001], ['wpn_thunder_sword',0.05]],   // 🆕 雷雨之劍 0.05%
+        '伊萊克頓': [['acc_127',0.08], ['scroll_armor',1], ['new_item_151',5], ['new_item_152',0.5], ['new_item_153',0.1], ['bk_thunder',0.05], ['bk_summon',0.002], ['bk_thunder_storm',0.001], ['bk_ice_spike',0.5], ['bk_elf_lifespring',0.05], ['bk_blizzard_storm',0.002], ['wpn_eva_scold',0.001], ['wpn_thunder_sword',0.05]],   // 🆕 雷雨之劍 0.05%
         '侏儒': [['wpn_26',1], ['hlm_gnome',2], ['arm_86',5], ['shd_gnome',3], ['new_item_169',6], ['new_item_180',10], ['mat_silverore',8]],
         '侏儒戰士': [['wpn_23',0.5], ['wpn_26',2], ['hlm_gnome',3], ['arm_86',5], ['shd_gnome',3], ['new_item_169',6], ['new_item_180',10], ['mat_silverore',8]],
         '克特': [['acc_118',1],['wpn_12', 1], ['wpn_katana',1], ['wpn_longsword',10], ['wpn_2hsword',3], ['arm_60',5], ['tsh_tshirt',3], ['arm_87',10], ['arm_105',10], ['arm_106',0.5], ['arm_90',10], ['glv_glove',5], ['arm_110',1], ['arm_101',1], ['amr_kurt',1], ['arm_97',1], ['hlm_kurt',1], ['wpn_kurt_sword',0.1], ['scroll_weapon',10], ['scroll_armor',20], ['scroll_acc',1], ['bk_berserk',1], ['bk_shock_stun',1], ['bk_reduction_armor',0.5], ['bk_spike_armor',0.5], ['bk_solid_shield',0.5]],
@@ -188,21 +188,21 @@
         '冰原老虎': [['scroll_acc',0.01], ['new_item_150',1], ['new_item_195',4], ['wpn_frost_spear',0.05]],   // 🆕 酷寒之矛 0.05%
         '冰石高崙': [['wpn_2',3], ['glv_crystal',0.01], ['bk_ice_lance',0.001], ['bk_ice_spike',0.5], ['bk_elf_lifespring',0.05], ['arm_stone_glove',0.05], ['new_item_150',5]],   // 🆕 石製手套 0.05%
         '卡司特': [['wpn_battleaxe',3], ['wpn_giantaxe',0.5], ['new_item_154',5], ['new_item_155',0.5], ['bk_summon',0.01]],
-        '卡司特王': [['wpn_battleaxe',2], ['wpn_giantaxe',0.5], ['wpn_berserker',0.01], ['arm_45',0.1], ['scroll_weapon',1], ['scroll_armor',2], ['new_item_155',0.5], ['new_item_156',0.05], ['bk_disease',0.1]],
+        '卡司特王': [['wpn_battleaxe',2], ['wpn_giantaxe',0.5], ['wpn_berserker',1.5], ['arm_45',0.1], ['scroll_weapon',1], ['scroll_armor',2], ['new_item_155',0.5], ['new_item_156',0.05], ['bk_disease',0.1]],
         '卡士柏': [['item_olin_diary',1],['arm_87',5], ['arm_90',10], ['arm_55',1], ['acc_117',0.01], ['amu_str',0.1], ['scroll_weapon',10], ['scroll_armor',20], ['scroll_acc',1], ['new_item_150',1], ['new_item_157',5], ['new_item_158',0.5], ['new_item_159',0.1], ['bk_fireball',5], ['bk_elf_dancefire',1], ['bk_elf_earthshield',1], ['bk_blaze',1], ['acc_119',0.1], ['acc_125',0.1], ['wpn_mana_orb',0.1]],   // 🆕 瑪那水晶球 0.1%
-        '史巴托': [['hlm_mr', 0.5], ['wpn_scimitar',1], ['arm_42',3], ['arm_60',1], ['scroll_acc',0.001], ['arm_105',1], ['new_item_150',1], ['new_item_180',10]],
+        '史巴托': [['hlm_mr', 0.5], ['wpn_scimitar',1], ['arm_42',3], ['arm_60',1], ['scroll_acc',0.05], ['arm_105',1], ['new_item_150',1], ['new_item_180',10]],
         '哈柏哥布林': [['hlm_mr', 0.5], ['wpn_9',3], ['arm_42',3], ['new_item_180',10], ['mat_steel_chunk',3], ['mat_silverore',8]],
-        '哈維': [['rng_harpy',0.01], ['arm_62',0.5], ['new_item_150',1], ['bk_haste_spell',0.5], ['bk_holy_dash',0.05], ['bk_greater_haste',0.01], ['new_item_195',4], ['bk_elf_stormeye',0.001]],
+        '哈維': [['rng_harpy',0.01], ['arm_62',0.5], ['new_item_150',1], ['bk_haste_spell',0.5], ['bk_holy_dash',0.05], ['bk_greater_haste',0.01], ['new_item_195',4], ['bk_elf_stormeye',0.05]],
         '哥布林': [['hlm_mr', 0.05], ['wpn_9',1], ['wpn_10',1], ['arm_42',5], ['bot_short',3]],
         '地獄犬': [['wpn_strwand',0.1], ['wpn_witchwand',0.5], ['scroll_acc',0.01], ['new_item_150',1], ['new_item_157',2], ['new_item_158',0.5], ['new_item_159',0.1], ['bk_fireball',0.5], ['bk_break',0.5], ['bk_holy_barrier',0.001], ['new_item_195',4], ['mat_black_blood', 2]],
         '夢幻之島地精靈王': [['arm_69', 1], ['arm_63',5], ['scroll_weapon',5], ['scroll_armor',10], ['scroll_revive',1], ['panacea_con',1], ['mat_earth_breath',6], ['relic_earthking_resist',0.0001]],
         '地靈': [['wpn_10',3], ['bot_short',1], ['new_item_179',5]],
-        '夏洛伯': [['bk_slow',0.1], ['bk_earthquake',0.01], ['scroll_acc',0.001], ['new_item_144',1]],
+        '夏洛伯': [['bk_slow',0.1], ['bk_earthquake',0.01], ['scroll_acc',0.05], ['new_item_144',1]],
         '多眼怪': [['scroll_weapon',1], ['new_item_160',5], ['new_item_161',0.5], ['new_item_162',0.1], ['bk_mummy_curse',0.5], ['bk_cancel',0.05], ['bk_elf_release',0.1], ['bk_weaken',0.1], ['bk_disease',0.1], ['bk_elf_triple',0.01]],
         '多羅': [['wpn_battleaxe',3], ['wpn_giantaxe',0.8], ['wpn_berserker',0.01], ['arm_61',0.5], ['arm_45',0.05], ['acc_132',0.01], ['bk_heal2',0.5], ['bk_regen',0.01], ['acc_doro',0.1]],
         '奎斯坦修': [['acc_128',0.01], ['scroll_weapon',0.5], ['scroll_armor',1], ['scroll_acc',0.01], ['new_item_151',5], ['new_item_152',0.5], ['new_item_153',0.1], ['bk_weaken',1]],
         '妖魔': [['wpn_dagger1',1], ['wpn_25',1], ['wpn_27',5], ['hlm_oasis',1], ['amr_oasis',5], ['new_item_179',5]],
-        '妖魔巡守': [['scroll_acc',0.001]],
+        '妖魔巡守': [['scroll_acc',0.05]],
         '妖魔弓箭手': [['wpn_8',1], ['hlm_oasis',2], ['arm_64',1], ['amr_oasis',5], ['clk_oasis',3], ['new_item_179',5]],
         '妖魔殭屍': [['wpn_33',0.1], ['hlm_oasis',2], ['arm_64',3], ['amr_oasis',5], ['arm_104',1]],
         '妖魔法師': [['wpn_oakwand',1], ['wpn_38',0.1], ['wpn_strwand',0.01], ['new_item_150',1], ['bk_heal2',0.01], ['bk_blaze',0.001], ['item_orc_elder_head',1], ['bk_soul_up',0.001]],
@@ -214,27 +214,27 @@
         '巨大鱷魚': [['scroll_armor',0.1], ['scroll_acc',0.01], ['new_item_154',0.1], ['bk_thunder',0.1], ['bk_elf_watervital',0.1]],
         '巨蟻': [['arm_45',0.01], ['new_item_154',5]],
         '巨蟻女皇': [['acc_126',1],['arm_69', 10], ['wpn_katana',3], ['amr_plate',5], ['arm_63',5], ['arm_47',1], ['acc_121',0.1], ['acc_127',1], ['blt_body',0.5], ['scroll_weapon',10], ['scroll_armor',20], ['scroll_acc',1], ['new_item_150',1], ['new_item_154',5], ['new_item_155',0.5], ['new_item_156',0.1], ['new_item_157',5], ['new_item_158',0.5], ['new_item_159',0.1], ['bk_heal2',1], ['bk_charm',1], ['bk_earthquake',1], ['bk_regen',0.5], ['bk_rock_prison',5], ['bk_greater_haste',1], ['new_item_195',15], ['bk_elf_magicerase',1], ['bk_dark_shadow',1], ['clk_antqueen_gold',0.1], ['clk_antqueen_silver',0.1], ['wpn_claw_abyss',0.05], ['bk_elf_physboost',5], ['bk_elf_earthbless',5], ['wpn_ancient_darkelf_sword',0.1], ['wpn_ancient_elf_xbow',0.1], ['scroll_attr_earth', 3]],
-        '巫師': [['item_olin_diary',0.01],['arm_87',0.5], ['arm_90',1], ['amu_str',0.001], ['scroll_weapon',1], ['scroll_armor',2], ['scroll_acc',0.01], ['new_item_151',5], ['new_item_152',0.5], ['new_item_153',0.1], ['bk_dex_up',0.1], ['bk_haste_spell',0.1], ['bk_greater_haste',0.05], ['bk_elf_stormeye',0.05], ['bk_weaken',0.1], ['item_crystal_ball',0.01], ['acc_119',0.01], ['acc_125',0.01], ['new_item_150',10]],
-        '巴土瑟': [['item_olin_diary',1],['arm_87',5], ['arm_90',10], ['arm_54',1], ['acc_117',0.01], ['amu_int',0.1], ['scroll_weapon',10], ['scroll_armor',20], ['scroll_acc',1], ['new_item_150',1], ['new_item_154',5], ['new_item_155',0.5], ['new_item_156',0.1], ['bk_cancel',0.1], ['bk_quake',0.1], ['bk_elf_groundtrap',5], ['bk_elf_earthbless',1], ['acc_119',0.1], ['acc_125',0.1], ['relic_rockmage_secret',0.0001]],
+        '巫師': [['item_olin_diary',0.01],['arm_87',0.5], ['arm_90',1], ['amu_str',0.08], ['scroll_weapon',1], ['scroll_armor',2], ['scroll_acc',0.01], ['new_item_151',5], ['new_item_152',0.5], ['new_item_153',0.1], ['bk_dex_up',0.1], ['bk_haste_spell',0.1], ['bk_greater_haste',0.05], ['bk_elf_stormeye',0.05], ['bk_weaken',0.1], ['item_crystal_ball',0.01], ['acc_119',0.01], ['acc_125',0.01], ['new_item_150',10]],
+        '巴土瑟': [['item_olin_diary',1],['arm_87',5], ['arm_90',10], ['arm_54',1], ['acc_117',0.01], ['amu_int',0.1], ['scroll_weapon',10], ['scroll_armor',20], ['scroll_acc',1], ['new_item_150',1], ['new_item_154',5], ['new_item_155',0.5], ['new_item_156',0.1], ['bk_cancel',0.1], ['bk_quake',1.5], ['bk_elf_groundtrap',5], ['bk_elf_earthbless',1], ['acc_119',0.1], ['acc_125',0.1], ['relic_rockmage_secret',0.0001]],
         '巴拉卡斯': [['wpn_katana',10], ['wpn_siruge',5], ['amr_plate',10], ['arm_88',1], ['glv_glove',10], ['arm_82',0.1], ['acc_116',0.2], ['acc_117',0.2], ['amu_str',0.2], ['amu_int',0.2], ['acc_127',6], ['acc_128',6], ['acc_129',6], ['blt_body',1], ['acc_130',1], ['acc_131',1], ['scroll_weapon',100], ['scroll_armor',100], ['scroll_acc',50], ['new_item_150',1], ['new_item_151',30], ['new_item_152',10], ['new_item_153',2], ['new_item_157',30], ['new_item_158',10], ['new_item_159',2], ['bk_fireball',20], ['bk_slow',15], ['bk_charm',15], ['bk_str_up',10], ['bk_haste_spell',10], ['bk_summon',3], ['bk_invisible',1], ['bk_resurrection',1], ['new_item_192',100]],
         '巴風特': [['wpn_katana',2], ['wpn_2hsword',5], ['amr_plate',5], ['arm_88',0.1], ['glv_glove',10], ['acc_116',0.01], ['acc_127',0.5], ['acc_129',0.5], ['blt_body',0.1], ['acc_131',0.1], ['scroll_weapon',10], ['scroll_armor',20], ['scroll_acc',1], ['new_item_150',1], ['new_item_151',5], ['new_item_152',0.5], ['new_item_153',0.1], ['new_item_154',5], ['new_item_155',0.5], ['new_item_156',0.1], ['new_item_161',0.5], ['new_item_162',0.1], ['bk_charm',1], ['bk_earthquake',2], ['bk_summon',0.2], ['bk_rock_prison',5], ['bk_quake',1], ['new_item_195',15], ['bk_elf_dancefire',1], ['bk_magic_shield',1], ['bk_weaken',1], ['bk_bless_wpn',0.1], ['amu_cha',1], ['bk_elf_stormshot',1], ['bk_elf_mirror',1], ['bk_elf_flamesoul',0.01], ['bk_fire_prison',0.5], ['wpn_powerless_baphomet',0.1], ['amr_baphomet',1], ['scroll_attr_earth', 1.2]],
         '希爾黛斯': [['new_item_160',0.5], ['new_item_161',0.5], ['new_item_162',0.1], ['bk_slow',0.5], ['bk_ice_lance',0.001], ['bk_ice_spike',0.5], ['bk_elf_lifespring',0.1], ['bk_elf_lifebless',0.01],['new_item_213',1], ['bk_elf_watervital',0.1]],
         '強盜': [['wpn_20', 0.5], ['arm_69', 0.5], ['hlm_mr', 0.5], ['wpn_shortbow',1], ['wpn_32',0.01], ['arm_42',2], ['arm_66',3], ['arm_98',0.1], ['arm_49',1], ['item_death_oath',1], ['new_item_226',1]],   // ⚔️ 戰士試煉：被偷的戒指 1%（warrior 限定）
         '強盜頭目': [['hlm_mr', 5], ['wpn_katana',1], ['wpn_silversword',3], ['arm_62',5], ['arm_87',5], ['scroll_acc',0.1], ['arm_42',10], ['new_item_152',0.5], ['new_item_153',0.1], ['new_item_155',0.5], ['new_item_156',0.1], ['new_item_158',0.5], ['new_item_159',0.1], ['new_item_161',0.5], ['new_item_162',0.1], ['item_nightvision',10], ['new_item_225',10]],   // ⚔️ 戰士試煉：被偷的項鍊 10%
-        '影魔': [['acc_129',0.005], ['acc_131',0.001], ['bk_ice_spike',0.5], ['bk_magic_shield',0.01], ['bk_dark_shadow',0.1]],
+        '影魔': [['acc_129',0.1], ['acc_131',0.08], ['bk_ice_spike',0.5], ['bk_magic_shield',0.01], ['bk_dark_shadow',0.1]],
         '思克巴': [['acc_117',0.001], ['bk_ice_lance',0.01], ['bk_summon',0.02], ['bk_blizzard',0.005], ['bk_ice_spike',0.5], ['bk_elf_release',0.1], ['bk_elf_lifespring',0.1], ['bk_elf_triple',0.05], ['bot_dark',0.3], ['acc_summon_ctrl',0.001], ['bk_dark_double',0.1], ['bk_dark_fang',0.1], ['new_item_219',1], ['bk_full_heal',0.1], ['new_item_150',5]],   // ⚔️ 戰士試煉：神秘魔杖 1%　🆕 全部治癒術 0.1%
         '思克巴女皇': [['acc_116',0.001], ['scroll_acc',0.01], ['bk_ice_lance',0.01], ['bk_summon',0.003], ['bk_ice_spike',0.5], ['bk_elf_lifespring',0.1], ['bk_mana_drain',0.1], ['bk_blizzard_storm',0.01], ['new_item_219',1], ['new_item_150',5]],   // ⚔️ 戰士試煉：神秘魔杖 1%
-        '怪手': [['glv_glove',0.1], ['arm_99',0.001], ['new_item_150',1]],
+        '怪手': [['glv_glove',0.1], ['arm_99',0.08], ['new_item_150',1]],
         '惡魔': [['arm_69', 10], ['wpn_katana',5], ['wpn_2hsword',10], ['wpn_siruge',1], ['wpn_33',1], ['wpn_flaming_angel',0.5], ['amr_plate',5], ['arm_88',0.1], ['arm_63',10], ['arm_99',1], ['acc_117',0.01], ['amu_str',0.1], ['amu_int',0.15], ['acc_128',1], ['acc_129',1], ['acc_130',0.5], ['acc_131',0.5], ['scroll_weapon',10], ['scroll_armor',20], ['scroll_acc',1], ['new_item_152',0.5], ['new_item_153',0.1], ['new_item_159',0.1], ['bk_holy_barrier',0.5], ['bk_fire_storm',0.1], ['bk_elf_blazewpn',0.5], ['wpn_demon_scythe',0.1], ['arm_59',10], ['hlm_demon',1], ['amr_demon',1], ['glv_demon',1], ['bot_demon',1], ['wpn_dual_abyss',0.1], ['bk_elf_flamesoul',0.1], ['wpn_vengeance',0.1], ['wpn_hate_claw',0.01], ['scroll_attr_fire', 1], ['wpn_shaha_bow',0.01]],   // 🆕 沙哈之弓 0.01%
         '杜賓狗': [['new_item_179',10]],   // 🚫 v3.2.17 肉已移除
-        '格利芬': [['arm_62',0.5], ['new_item_150',1], ['new_item_152',0.5], ['new_item_155',0.5], ['new_item_158',0.5], ['new_item_161',0.5], ['bk_tornado',0.001], ['bk_elf_release',0.1], ['bk_elf_winddash',0.05], ['bk_elf_stormeye',0.001], ['bk_magic_shield',0.01], ['mat_griffon_feather',1], ['acc_demonbane',0.01]],
+        '格利芬': [['arm_62',0.5], ['new_item_150',1], ['new_item_152',0.5], ['new_item_155',0.5], ['new_item_158',0.5], ['new_item_161',0.5], ['bk_tornado',0.001], ['bk_elf_release',0.1], ['bk_elf_winddash',0.05], ['bk_elf_stormeye',0.05], ['bk_magic_shield',0.01], ['mat_griffon_feather',1], ['acc_demonbane',0.01]],
         '楊果里恩': [['scroll_weapon',0.1], ['scroll_armor',0.3], ['scroll_acc',0.01], ['bk_slow',0.1], ['bk_charm',0.05], ['bk_rock_prison',0.5]],
-        '歐吉': [['wpn_battleaxe',5], ['wpn_giantaxe',1], ['wpn_berserker',0.01], ['arm_61',0.5], ['arm_47',0.03], ['acc_133',0.001], ['scroll_weapon',0.3], ['scroll_armor',1], ['new_item_167',0.8]],
-        '歐熊': [['new_item_182',3], ['scroll_acc',0.001]],
+        '歐吉': [['wpn_battleaxe',5], ['wpn_giantaxe',1], ['wpn_berserker',0.01], ['arm_61',0.5], ['arm_47',0.03], ['acc_133',0.08], ['scroll_weapon',0.3], ['scroll_armor',1], ['new_item_167',0.8]],
+        '歐熊': [['new_item_182',3], ['scroll_acc',0.05]],
 		'熊': [['new_item_179',1], ['acc_bear_ring',0.001]],
-        '死亡騎士': [['acc_118',1],['wpn_katana',5], ['wpn_2hsword',10], ['wpn_33',1], ['amr_plate',5], ['arm_88',0.1], ['glv_glove',10], ['glv_dk',1], ['amr_dk',1], ['bot_dk',1], ['hlm_dk',1], ['acc_117',1], ['amu_str',0.1], ['acc_128',0.5], ['acc_129',0.5], ['acc_130',0.1], ['acc_131',0.1], ['scroll_weapon',10], ['scroll_armor',20], ['scroll_acc',1], ['new_item_150',1], ['new_item_151',5], ['new_item_152',0.5], ['new_item_153',0.1], ['bk_zombie',3], ['bk_tornado',0.5], ['bk_resurrection',0.1], ['bk_disease',3], ['bk_solid_shield',1], ['bk_blaze',1], ['wpn_dk_flameblade',0.1], ['bk_counter_barrier',0.1], ['bk_elf_mirror',1], ['scroll_attr_earth', 2.4]],
+        '死亡騎士': [['acc_118',1],['wpn_katana',5], ['wpn_2hsword',10], ['wpn_33',1], ['amr_plate',5], ['arm_88',0.1], ['glv_glove',10], ['glv_dk',1], ['amr_dk',1], ['bot_dk',1], ['hlm_dk',1], ['acc_117',1], ['amu_str',0.1], ['acc_128',0.5], ['acc_129',0.5], ['acc_130',0.1], ['acc_131',0.1], ['scroll_weapon',10], ['scroll_armor',20], ['scroll_acc',1], ['new_item_150',1], ['new_item_151',5], ['new_item_152',0.5], ['new_item_153',0.1], ['bk_zombie',3], ['bk_tornado',0.5], ['bk_resurrection',2], ['bk_disease',3], ['bk_solid_shield',1], ['bk_blaze',1], ['wpn_dk_flameblade',0.1], ['bk_counter_barrier',0.1], ['bk_elf_mirror',1], ['scroll_attr_earth', 2.4]],
         '死神': [['item_olin_diary',0.01],['wpn_16',1], ['wpn_giantaxe',0.1], ['wpn_flaming_angel',0.001], ['arm_61',0.5], ['scroll_weapon',1], ['scroll_armor',2], ['scroll_acc',0.01], ['bk_elf_stormshot',0.01], ['bk_disease',0.1], ['glv_reaper',0.01], ['mat_moonlight_breath', 0.01]],
-        '毒蠍': [['arm_46',0.01], ['bk_thunder',0.01], ['bk_cancel',0.01], ['bk_rock_prison',0.5], ['bk_quake',0.001]],
+        '毒蠍': [['arm_46',0.01], ['bk_thunder',0.01], ['bk_cancel',0.01], ['bk_rock_prison',0.5], ['bk_quake',0.05]],
         '夢幻之島水精靈王': [['arm_69', 1], ['arm_63',5], ['scroll_weapon',5], ['scroll_armor',10], ['scroll_revive',1], ['panacea_int',1], ['mat_water_breath',6], ['relic_waterking_caress',0.0001]],
         '污染的潘': [['new_item_163',10]],
 		'污染的安特': [['new_item_141',1], ['new_item_237',10], ['item_ant_fruit',1], ['item_ant_branch',1], ['item_ant_bark',1]],
@@ -260,7 +260,7 @@
         '卡瑞': [['wpn_dragonslayer',100]],
         '巴列斯': [['wpn_katana',2], ['wpn_2hsword',5], ['wpn_powerless_baless',1], ['amr_plate',10], ['glv_glove',10], ['bot_baless',1], ['acc_122',1], ['acc_116',0.1], ['rng_mr',1], ['acc_127',0.5], ['acc_128',0.5], ['acc_129',0.5], ['blt_body',0.1], ['acc_130',0.1], ['acc_131',0.1], ['new_item_151',25], ['new_item_157',25], ['new_item_152',5], ['new_item_158',5], ['new_item_153',1], ['new_item_159',1], ['scroll_weapon',10], ['scroll_armor',20], ['bk_magic_shield',3], ['bk_heal2',3], ['bk_zombie',2], ['bk_blaze',1], ['bk_disease',1], ['bk_full_heal',1], ['bk_fire_storm',0.5], ['bk_elf_winddash',3], ['bk_elf_stormeye',2], ['bk_elf_stormshot',1], ['scroll_attr_earth', 1.8]],
         '石頭高崙': [['wpn_alien',3], ['wpn_1',5], ['wpn_10',5], ['wpn_13',1], ['new_item_150',1], ['new_item_159',0.05], ['new_item_164',1], ['bk_rock_prison',0.5], ['acc_demonbane',0.01], ['new_item_207',1], ['arm_stone_glove',0.05], ['mat_silverore',15]],   // ⚔️ 戰士試煉：生命的卷軸 1%（warrior 限定·非戰士不掉）　🆕 石製手套 0.05%
-        '穴居人': [['wpn_battleaxe',1], ['wpn_giantaxe',0.1], ['arm_61',0.5], ['scroll_acc',0.001], ['bk_blizzard_storm',0.001]],
+        '穴居人': [['wpn_battleaxe',1], ['wpn_giantaxe',0.1], ['arm_61',0.5], ['scroll_acc',0.05], ['bk_blizzard_storm',0.001]],
         '紅鬼魂': [['item_lost_soul',1],['amr_robe',3], ['glv_crystal',0.01], ['bk_elf_seal',0.05], ['bk_dark_shadow',0.1], ['item_soul_orb',0.01], ['mat_moonlight_breath', 0.01], ['relic_magic_resist_shirt',0.0001]],
         '紙人': [['item_olin_diary',0.01],['scroll_poly',1], ['scroll_acc',0.01], ['new_item_150',5]],
         '羅孚妖魔': [['arm_69', 0.2], ['arm_63',3], ['new_item_149',1], ['new_item_157',2], ['item_orc_amulet',0.01], ['wpn_osis_hammer',0.0005]],
@@ -271,7 +271,7 @@
         '萊肯': [['wpn_battleaxe',3], ['wpn_halberd',0.5], ['arm_65',1], ['arm_66',1], ['arm_105',2], ['arm_90',1], ['new_item_151',5], ['bk_dex_up',0.05], ['bk_vampire',0.1], ['bk_slow',0.1], ['new_item_195',4]],
         '蘑菇': [['new_item_166',10]],
         '蛇女': [['scroll_weapon',0.2], ['scroll_acc',0.01], ['bk_break',0.5], ['new_item_221',1], ['new_item_208',1], ['bk_elf_watervital',0.05]],
-        '蜥蜴人': [['hlm_mr', 0.5], ['wpn_37',0.5], ['arm_105',1], ['arm_42',3], ['new_item_160',5], ['scroll_acc',0.001], ['mat_silverore',8]],
+        '蜥蜴人': [['hlm_mr', 0.5], ['wpn_37',0.5], ['arm_105',1], ['arm_42',3], ['new_item_160',5], ['scroll_acc',0.05], ['mat_silverore',8]],
         '蟑螂人': [['hlm_mr', 0.3], ['arm_42',3], ['new_item_158',0.1]],
         '蟹人': [['scroll_armor',0.3], ['bk_break',0.1], ['bk_str_up',0.01]],
         '西瑪': [['item_olin_diary',1],['arm_87',5], ['arm_90',10], ['arm_57',1], ['amu_str',0.1], ['scroll_weapon',10], ['scroll_armor',20], ['scroll_acc',1], ['new_item_150',1], ['new_item_151',5], ['new_item_152',0.5], ['new_item_153',0.1], ['bk_dex_up',2], ['bk_haste_spell',1], ['bk_greater_haste',1], ['bk_elf_stormeye',1], ['bk_weaken',1], ['acc_119',0.1], ['acc_125',0.1], ['acc_orin_amulet',0.1], ['acc_sima_ring',0.1]],
@@ -279,10 +279,10 @@
         '變形怪首領': [['wpn_greatsword',1], ['wpn_2hsword',5], ['wpn_38',10], ['wpn_strwand',1], ['arm_60',10], ['clk_mr',10], ['scroll_weapon',10], ['scroll_armor',20], ['scroll_acc',1], ['bk_fireball',3], ['bk_str_up',1], ['bk_haste_spell',1], ['bk_summon',0.5], ['scroll_poly',1], ['bk_elf_magicerase',1], ['bk_shock_stun',1], ['bk_reduction_armor',0.5], ['bk_spike_armor',0.5], ['bk_solid_shield',0.5], ['new_item_240',10], ['bk_elf_stormshot',0.5], ['bk_elf_physboost',1.5], ['scroll_attr_wind', 0.6]],
         '那魯加妖魔': [['wpn_2hsword',0.1], ['wpn_invader',0.5], ['wpn_damascus',0.2], ['arm_64',5], ['arm_104',3], ['acc_123',0.01], ['new_item_146',1], ['new_item_157',2], ['new_item_200',1], ['item_orc_amulet',0.01], ['wpn_osis_hammer',0.0005]],
         '邪惡蜥蜴': [['scroll_weapon',1], ['scroll_armor',2], ['scroll_acc',0.01], ['new_item_151',5], ['new_item_152',0.5], ['new_item_153',0.1], ['bk_slow',0.5], ['bk_heal2',0.2], ['bk_holy_light',0.1], ['bk_cancel',0.02], ['bk_earthquake',0.02], ['bk_rock_prison',0.5], ['bk_quake',0.005], ['bk_elf_release',0.05], ['new_item_232',0.01], ['item_lizard_horn',0.01], ['glv_demon',0.01], ['acc_demonbane',0.01], ['bk_elf_watervital',0.1]],
-        '都達瑪拉妖魔': [['hlm_mr', 0.5], ['arm_104',3], ['arm_42',5], ['acc_123',0.01], ['new_item_147',1], ['new_item_150',1], ['new_item_158',0.5], ['new_item_199',1], ['scroll_acc',0.001], ['item_orc_amulet',0.01], ['wpn_osis_hammer',0.0005]],
-        '鋼鐵高崙': [['mat_golem_heart',0.1],['scroll_weapon',1], ['scroll_armor',2], ['bk_str_up',0.05], ['new_item_164',1], ['new_item_180',20], ['bk_elf_soul',0.001], ['bk_elf_steelguard',0.001], ['bk_weaken',0.1], ['item_ancientkey',1], ['arm_stone_glove',0.05], ['new_item_150',5], ['mat_steel_chunk',10], ['new_item_169',4], ['mat_silverore',15]],   // 🆕 石製手套 0.05%
+        '都達瑪拉妖魔': [['hlm_mr', 0.5], ['arm_104',3], ['arm_42',5], ['acc_123',0.01], ['new_item_147',1], ['new_item_150',1], ['new_item_158',0.5], ['new_item_199',1], ['scroll_acc',0.05], ['item_orc_amulet',0.01], ['wpn_osis_hammer',0.0005]],
+        '鋼鐵高崙': [['mat_golem_heart',0.1],['scroll_weapon',1], ['scroll_armor',2], ['bk_str_up',0.05], ['new_item_164',1], ['new_item_180',20], ['bk_elf_soul',0.05], ['bk_elf_steelguard',0.001], ['bk_weaken',0.1], ['item_ancientkey',1], ['arm_stone_glove',0.05], ['new_item_150',5], ['mat_steel_chunk',10], ['new_item_169',4], ['mat_silverore',15]],   // 🆕 石製手套 0.05%
         '夢幻之島鎧甲守衛': [['arm_60',1], ['scroll_weapon',1], ['scroll_armor',2], ['bk_spike_armor',0.05], ['wpn_greatsword',0.1]],   // 🆕 巨劍 0.1%
-        '長老': [['item_olin_diary',0.05],['arm_87',0.5], ['new_item_150',1], ['bk_thunder',0.1], ['bk_heal2',0.5], ['scroll_acc',0.01], ['acc_119',0.001], ['acc_125',0.001]],
+        '長老': [['item_olin_diary',0.05],['arm_87',0.5], ['new_item_150',1], ['bk_thunder',0.1], ['bk_heal2',0.5], ['scroll_acc',0.01], ['acc_119',0.08], ['acc_125',0.08]],
         '夢幻之島閃電球': [['arm_45',0.1], ['scroll_weapon',1], ['scroll_armor',2], ['bk_thunder_storm',0.05], ['wpn_thunder_sword',0.05]],   // 🆕 雷雨之劍 0.05%
         '阿吐巴妖魔': [['hlm_mr', 0.5], ['wpn_damascus',0.1], ['arm_60',0.5], ['arm_64',3], ['arm_104',3], ['arm_42',5], ['acc_123',0.01], ['new_item_145',1], ['new_item_157',2], ['new_item_202',1], ['item_orc_amulet',0.01]],
         '阿西塔基奧': [['scroll_weapon',1], ['scroll_armor',2], ['scroll_acc',0.01], ['bk_fireball',0.5], ['bk_dex_up',0.1], ['bk_str_up',0.05], ['bk_haste_spell',0.1], ['bk_earthquake',0.1], ['new_item_192',0.01], ['new_item_194',10], ['bk_elf_attrfire',0.05]],
@@ -291,7 +291,7 @@
         '雪怪': [['wpn_18',1], ['scroll_acc',0.01], ['new_item_195',4], ['item_yeti_head',1], ['bk_elf_watervital',0.1], ['bk_sleep_mist',0.1], ['wpn_frost_spear',0.05]],   // 🆕 沉睡之霧 0.1%、酷寒之矛 0.05%
         '夢幻之島風精靈王': [['arm_69', 1], ['arm_63',5], ['scroll_weapon',5], ['scroll_armor',10], ['scroll_revive',1], ['panacea_dex',1], ['mat_wind_breath',6], ['relic_windking_roar',0.0001]],
         '飛龍': [['mat_dragon_heart',1],['item_dragon_claw',1], ['scroll_weapon',10], ['scroll_armor',20], ['scroll_acc',1], ['new_item_150',1], ['new_item_151',5], ['new_item_152',0.5], ['new_item_153',0.1], ['new_item_154',5],['new_item_155',0.5], ['new_item_156',0.1], ['new_item_157',5], ['new_item_158',0.5], ['new_item_159',0.1], ['new_item_160',5], ['new_item_161',0.5], ['new_item_162',0.1], ['bk_holy_dash',1], ['bk_quake',1], ['bk_elf_magicerase',1], ['bk_elf_stormeye',1], ['bk_elf_triple',1], ['glv_demon',0.1], ['acc_demonbane',0.2], ['wpn_ori_dagger',1], ['bk_elf_preciseshot',0.3], ['scroll_attr_wind', 0.2]],
-        '食人妖精': [['wpn_battleaxe',3], ['wpn_giantaxe',1], ['arm_61',0.6], ['scroll_weapon',0.2], ['scroll_armor',0.5], ['bk_fireball',0.1], ['bk_break',0.5], ['bk_elf_release',0.05], ['bk_blaze',0.01], ['acc_demonbane',0.001]],
+        '食人妖精': [['wpn_battleaxe',3], ['wpn_giantaxe',1], ['arm_61',0.6], ['scroll_weapon',0.2], ['scroll_armor',0.5], ['bk_fireball',0.1], ['bk_break',0.5], ['bk_elf_release',0.05], ['bk_blaze',0.01], ['acc_demonbane',0.05]],
         '食人妖精王': [['wpn_battleaxe',3], ['wpn_10',2], ['wpn_giantaxe',0.5], ['wpn_berserker',0.02], ['arm_61',0.5], ['arm_47',0.05], ['scroll_weapon',1], ['scroll_armor',1.5], ['new_item_158',0.5], ['bk_fireball',0.5], ['bk_break',0.5], ['bk_holy_light',0.1], ['bk_disease',0.1], ['bk_shock_stun',0.01]],
         '食屍鬼': [['scroll_weapon',0.1], ['bk_berserk',0.01], ['new_item_204',1], ['new_item_205',1]],
         '馬庫爾': [['item_olin_diary',1],['arm_87',5], ['arm_90',10], ['arm_56',1], ['acc_116',0.01], ['amu_str',0.1], ['scroll_weapon',10], ['scroll_armor',20], ['scroll_acc',1], ['new_item_150',1], ['new_item_160',5], ['new_item_161',0.5], ['new_item_162',0.1], ['bk_elf_soul',1], ['bk_elf_lifespring',1], ['acc_119',0.1], ['acc_125',0.1]],
@@ -299,7 +299,7 @@
         '骷髏弓箭手': [['hlm_mr', 0.1], ['wpn_3',1], ['arm_42',3], ['clk_mr',0.1], ['new_item_150',1], ['bk_dex_up',0.01], ['new_item_183',5]],
         '骷髏斧手': [['hlm_mr', 0.1], ['wpn_1',5], ['arm_42',3], ['clk_mr',0.3], ['new_item_150',1], ['new_item_183',5]],
         '骷髏槍兵': [['hlm_mr', 0.1], ['wpn_4',3], ['arm_42',3], ['clk_mr',0.3], ['new_item_150',1], ['bk_dex_up',0.01], ['new_item_183',5]],
-        '骷髏神射手': [['wpn_3',3], ['arm_42',3], ['clk_mr',1], ['arm_105',2], ['acc_120',0.001], ['new_item_150',1], ['bk_dex_up',0.05], ['bk_charm',0.1], ['new_item_212',1]],
+        '骷髏神射手': [['wpn_3',3], ['arm_42',3], ['clk_mr',1], ['arm_105',2], ['acc_120',0.08], ['new_item_150',1], ['bk_dex_up',0.05], ['bk_charm',0.1], ['new_item_212',1]],
         '骷髏警衛': [['wpn_14',2], ['arm_42',3], ['clk_mr',1], ['arm_105',2], ['new_item_150',1], ['bk_dex_up',0.05], ['bk_charm',0.1], ['new_item_212',0.1]],
         '骷髏鬥士': [['wpn_battleaxe',3], ['arm_42',3], ['clk_mr',1], ['arm_105',2], ['new_item_150',1], ['bk_dex_up',0.05], ['bk_haste_spell',0.1], ['bk_solid_shield',0.01]],
         '鬼魂': [['item_lost_soul',1],['amr_robe',5], ['glv_crystal',0.01], ['bk_elf_seal',0.01], ['bk_magic_shield',0.01], ['bk_weaken',0.5], ['item_soul_orb',0.01], ['mat_moonlight_breath', 0.01], ['wpn_shaha_bow',0.01], ['wpn_mana_orb',0.1]],   // 🆕 沙哈之弓 0.01%、瑪那水晶球 0.1%
@@ -328,14 +328,14 @@
         '恐怖的火炎蛋': [['item_pride_scroll_31',2], ['bk_haste_spell',0.2], ['bk_blaze',0.3], ['scroll_weapon',0.3], ['scroll_armor',0.6], ['bk_fire_prison',0.02]],
         '恐怖夢魘': [['clk_dark',0.5], ['item_pride_scroll_31',2], ['bk_vampire',0.3], ['bk_dark_shadow',0.3], ['bk_weaken',0.3], ['bk_disease',0.3], ['bk_elf_triple',0.05], ['new_item_193',0.001]],
         '恐怖的地獄犬': [['wpn_witchwand',3], ['new_item_158',0.5], ['item_pride_scroll_31',2], ['bk_holy_barrier',0.1], ['bk_dark_crit',0.5], ['new_item_192',0.001], ['bk_fire_prison',0.02], ['bk_elf_energyboost',0.5]],
-        '小惡魔': [['scroll_acc',0.001],['amr_demon',0.01], ['amu_str',0.01], ['amu_int',0.01], ['rng_fire',0.01], ['scroll_armor',2], ['scroll_weapon',0.5], ['item_pride_scroll_31',2], ['bk_elf_magicerase',0.01], ['bk_dark_crit',0.5], ['new_item_192',0.001], ['bk_fire_prison',0.01], ['mat_black_blood', 1]],
+        '小惡魔': [['scroll_acc',0.05],['amr_demon',0.01], ['amu_str',0.01], ['amu_int',0.01], ['rng_fire',0.01], ['scroll_armor',2], ['scroll_weapon',0.5], ['item_pride_scroll_31',2], ['bk_elf_magicerase',0.01], ['bk_dark_crit',0.5], ['new_item_192',0.001], ['bk_fire_prison',0.01], ['mat_black_blood', 1]],
         '恐怖的伊弗利特': [['item_pride_scroll_31',2], ['bk_fireball',1], ['bk_dex_up',1], ['bk_str_up',1], ['bk_cancel',1], ['bk_blaze',1], ['bk_fire_storm',0.05], ['bk_elf_seal',0.05], ['bk_elf_firewpn',1], ['bk_elf_dancefire',1], ['bk_elf_blazewpn',0.2], ['bk_dark_double',0.1]],
         '恐怖的吸血鬼': [['wpn_crystal_dagger',0.5], ['wpn_katana',30], ['wpn_siruge',1], ['wpn_strwand',2], ['arm_87',30], ['clk_silver_light',1], ['arm_88',0.1], ['arm_69',30], ['arm_59',3], ['amu_int',0.3], ['acc_117',0.1], ['acc_summon_ctrl',0.1], ['rng_water',0.1], ['rng_earth',0.5], ['rng_wind',0.1], ['rng_fire',0.1], ['acc_128',5], ['acc_130',1], ['clk_marcus',0.01], ['new_item_151',30], ['new_item_160',30], ['new_item_152',30], ['new_item_161',30], ['new_item_153',1], ['new_item_162',2], ['scroll_weapon',30], ['scroll_armor',30], ['bk_vampire',5], ['bk_magic_shield',5], ['bk_mana_drain',5], ['bk_dark_shadow',5], ['bk_zombie',5], ['bk_weaken',5], ['bk_summon',1], ['bk_disease',5], ['bk_resurrection',5], ['bk_dark_crit',5], ['item_pride_scroll_31',30], ['item_pride_sealed_31',1], ['scroll_attr_earth', 1.8]],
         // ===== 🗼 傲慢之塔 31~40 樓 =====
-        '殘暴的骷髏斧兵': [['wpn_berserker',1], ['scroll_weapon',1], ['scroll_armor',2], ['item_pride_scroll_41',2], ['bk_str_up',0.3]],
+        '殘暴的骷髏斧兵': [['wpn_berserker',0.5], ['scroll_weapon',1], ['scroll_armor',2], ['item_pride_scroll_41',2], ['bk_str_up',0.3]],
         '殘暴的食屍鬼': [['scroll_armor',2], ['item_pride_scroll_41',2], ['bk_berserk',0.3], ['bk_dark_fang',0.1], ['new_item_191',0.001]],
         '殘暴的骷髏槍兵': [['scroll_armor',2], ['item_pride_scroll_41',2], ['bk_dex_up',0.5], ['bk_blaze',0.5], ['new_item_193',0.001]],
-        '殘暴的史巴托': [['scroll_acc',0.001],['hlm_mr',0.3], ['scroll_armor',3], ['item_pride_scroll_41',2], ['bk_dark_erup',1]],
+        '殘暴的史巴托': [['scroll_acc',0.1],['hlm_mr',0.3], ['scroll_armor',3], ['item_pride_scroll_41',2], ['bk_dark_erup',1]],
         '殘暴的骷髏神射手': [['scroll_weapon',2], ['item_pride_scroll_41',2], ['bk_dex_up',1], ['bk_charm',0.8], ['bk_blaze',0.5], ['bk_elf_windshot',1], ['bk_dark_fang',0.1]],
         '死亡的殭屍王': [['blt_mr',1],['wpn_2hsword',30], ['wpn_siruge',5], ['wpn_dual_abyss',0.05], ['arm_69',30], ['arm_59',3], ['amr_plate',30], ['acc_summon_ctrl',0.1], ['rng_water',0.2], ['rng_earth',0.5], ['rng_wind',0.2], ['rng_fire',0.1], ['acc_128',1], ['acc_130',1], ['scroll_weapon',30], ['scroll_armor',30], ['bk_dark_shadow',5], ['bk_zombie',5], ['bk_weaken',5], ['bk_disease',5], ['bk_resurrection',5], ['bk_seal',5], ['bk_dark_fang',5], ['item_pride_scroll_41',30], ['item_pride_sealed_41',1]],
         '殘暴的骷髏鬥士': [['amr_bone',2], ['scroll_weapon',2], ['item_pride_scroll_41',2], ['bk_dex_up',1], ['bk_haste_spell',0.5], ['bk_dark_double',0.1], ['bk_dark_erup',1]],
@@ -343,19 +343,19 @@
         '幼龍': [['item_dragon_heart',0.01], ['new_item_151',2], ['new_item_157',2], ['new_item_160',2], ['new_item_154',2], ['new_item_152',0.5], ['new_item_158',0.5], ['new_item_161',0.5], ['new_item_155',0.5], ['new_item_153',0.3], ['new_item_159',0.3], ['new_item_162',0.3], ['new_item_156',0.3], ['scroll_armor',1], ['item_pride_scroll_51',2.5], ['bk_fire_prison',0.05], ['wpn_qigu_resonance',0.01]],
         '火焰之靈魂(紅)': [['scroll_armor',0.5], ['item_pride_scroll_51',2]],
         '火焰之靈魂(藍)': [['item_pride_scroll_51',2]],
-        '恐怖的鋼鐵高崙': [['mat_golem_heart',1],['scroll_acc',0.001],['arm_99',0.005], ['rng_earth',0.01], ['item_pride_scroll_51',2], ['bk_dark_fang',0.1], ['new_item_180',20], ['new_item_164',8], ['bk_elf_physboost',0.5], ['mat_steel_chunk',10]],
+        '恐怖的鋼鐵高崙': [['mat_golem_heart',1],['scroll_acc',0.1],['arm_99',0.1], ['rng_earth',0.01], ['item_pride_scroll_51',2], ['bk_dark_fang',0.1], ['new_item_180',20], ['new_item_164',8], ['bk_elf_physboost',0.5], ['mat_steel_chunk',10]],
         '火焰之魔法師': [['amu_str',0.01], ['acc_119',0.01], ['acc_125',0.01], ['acc_117',0.01], ['acc_summon_ctrl',0.01], ['scroll_weapon',0.4], ['scroll_armor',1], ['item_pride_scroll_51',2], ['bk_dark_crit',0.5]],
-        '骨龍': [['scroll_acc',0.001],['acc_summon_ctrl',0.01], ['new_item_151',2], ['new_item_157',2], ['new_item_160',2], ['new_item_154',2], ['new_item_152',0.8], ['new_item_158',0.8], ['new_item_161',0.8], ['new_item_155',0.8], ['new_item_153',0.5], ['new_item_159',0.5], ['new_item_162',0.5], ['new_item_156',0.5], ['item_pride_scroll_51',2.5], ['bk_resurrection',0.25], ['bk_dark_crit',0.5], ['scroll_weapon',0.5], ['scroll_armor',1]],
+        '骨龍': [['scroll_acc',0.1],['acc_summon_ctrl',0.01], ['new_item_151',2], ['new_item_157',2], ['new_item_160',2], ['new_item_154',2], ['new_item_152',0.8], ['new_item_158',0.8], ['new_item_161',0.8], ['new_item_155',0.8], ['new_item_153',0.5], ['new_item_159',0.5], ['new_item_162',0.5], ['new_item_156',0.5], ['item_pride_scroll_51',2.5], ['bk_resurrection',0.25], ['bk_dark_crit',0.5], ['scroll_weapon',0.5], ['scroll_armor',1]],
         '地獄的黑豹': [['acc_124',1],['wpn_claw_abyss',0.05], ['amu_str',3], ['acc_128',5], ['blt_body',1], ['scroll_weapon',30], ['scroll_armor',30], ['item_pride_scroll_51',30], ['item_pride_sealed_51',1], ['wpn_dual_destroy',0.5], ['wpn_claw_destroy',0.5], ['wpn_pagrio_wrath',0.01]],
         // ===== 🗼 傲慢之塔 51~60 樓 =====
         '受詛咒的妖魔殭屍': [['bk_berserk',0.2], ['item_pride_scroll_61',2], ['mat_steel_chunk',10]],
         '受詛咒的艾爾摩士兵': [['acc_demonbane',0.03], ['bk_berserk',0.3], ['item_pride_scroll_61',2]],
-        '受詛咒的艾爾摩法師': [['scroll_acc',0.001],['acc_demonbane',0.03], ['item_pride_scroll_61',2], ['wpn_qigu_meditate',0.01]],
+        '受詛咒的艾爾摩法師': [['scroll_acc',0.1],['acc_demonbane',0.03], ['item_pride_scroll_61',2], ['wpn_qigu_meditate',0.01]],
         '受詛咒的艾爾摩將軍': [['acc_demonbane',0.03], ['bk_shock_stun',0.02], ['bk_reduction_armor',0.1], ['bk_spike_armor',0.01], ['item_pride_scroll_61',2]],
         '不死的木乃伊王': [['hlm_mummy_crown',0.1], ['rng_water',0.2], ['rng_earth',1], ['rng_wind',0.3], ['rng_fire',0.1], ['scroll_weapon',30], ['scroll_armor',30], ['bk_sleep_mist',0.2], ['bk_elf_groundtrap',5], ['bk_elf_earthshield',3], ['bk_elf_steelguard',1], ['item_pride_scroll_61',30], ['item_pride_sealed_61',1], ['wpn_mapler_punish',0.01]],
         // ===== 🗼 傲慢之塔 61~70 樓 =====
         '暗黑萊肯': [['new_item_159',0.5], ['item_pride_scroll_71',2]],
-        '冷酷冰原老虎': [['scroll_acc',0.001],['scroll_weapon',1], ['scroll_armor',1], ['item_pride_scroll_71',2]],
+        '冷酷冰原老虎': [['scroll_acc',0.1],['scroll_weapon',1], ['scroll_armor',1], ['item_pride_scroll_71',2]],
         '火焰烈炎獸': [['amr_plate',1], ['scroll_weapon',1], ['scroll_armor',1], ['bk_blaze',0.5], ['bk_dark_crit',0.5], ['item_pride_scroll_71',2], ['new_item_192',0.001]],
         '火焰阿西塔基奧': [['wpn_2hsword',1], ['amu_cha',0.05], ['scroll_weapon',1], ['scroll_armor',1], ['bk_earthquake',0.5], ['bk_summon',0.1], ['bk_quake',1], ['item_pride_scroll_71',2], ['new_item_192',0.001]],
         '冷酷的艾莉絲': [['arm_99',1], ['amu_iris',0.1], ['amu_str',3], ['acc_128',5], ['acc_130',1], ['new_item_157',15], ['new_item_158',10], ['new_item_159',3], ['scroll_weapon',30], ['scroll_armor',30], ['bk_full_heal',5], ['bk_thunder_storm',1], ['bk_blizzard',1], ['item_pride_scroll_71',30], ['item_pride_sealed_71',1], ['bk_blizzard_storm',1]],
@@ -363,12 +363,12 @@
         '暗黑黑騎士': [['acc_doro',0.1], ['item_pride_scroll_81',2], ['bk_reduction_armor',0.1], ['bk_spike_armor',0.01], ['mat_steel_chunk',10]],
         '暗黑火焰戰士': [['new_item_139',1], ['scroll_armor',1], ['item_pride_scroll_81',2], ['bk_reduction_armor',0.1], ['bk_spike_armor',0.01]],
         '暗黑火焰弓箭手': [['new_item_139',1], ['scroll_armor',1], ['item_pride_scroll_81',2], ['bk_reduction_armor',0.1], ['bk_elf_triple',0.05]],
-        '暗黑思克巴女皇': [['scroll_acc',0.001],['acc_summon_ctrl',0.01], ['acc_127',0.5], ['acc_129',1], ['blt_body',0.05], ['acc_131',0.05], ['new_item_158',1], ['item_pride_scroll_81',2], ['bk_elf_winddash',5], ['bk_elf_stormeye',1], ['bk_elf_stormshot',0.1], ['bk_elf_physboost',0.5]],
+        '暗黑思克巴女皇': [['scroll_acc',0.1],['acc_summon_ctrl',0.01], ['acc_127',0.5], ['acc_129',0.5], ['blt_body',0.05], ['acc_131',0.05], ['new_item_158',1], ['item_pride_scroll_81',2], ['bk_elf_winddash',0.8], ['bk_elf_stormeye',1], ['bk_elf_stormshot',0.1], ['bk_elf_physboost',0.5]],
         '闇黑的騎士范德': [['acc_138',1],['wpn_siruge',5], ['wpn_vander_sword',0.1], ['arm_99',1.5], ['acc_summon_ctrl',0.1], ['scroll_weapon',30], ['scroll_armor',30], ['bk_shock_stun',1], ['bk_reduction_armor',5], ['bk_holy_barrier',3], ['bk_counter_barrier',0.1], ['item_pride_scroll_81',30], ['item_pride_sealed_81',1]],
         // ===== 🗼 傲慢之塔 81~90 樓 =====
         '傲慢的潔尼斯女王': [['acc_jenis_ring',0.001], ['item_pride_scroll_91',2], ['scroll_weapon',1], ['scroll_armor',2]],
-        '小幻象眼魔': [['scroll_acc',0.001],['item_pride_scroll_91',2], ['bk_abs_barrier',0.01], ['scroll_weapon',1], ['scroll_armor',3]],
-        '馬昆斯吸血鬼': [['item_pride_scroll_91',2], ['bk_vampire',5], ['bk_soul_up',0.02], ['scroll_weapon',1], ['scroll_armor',2]],
+        '小幻象眼魔': [['scroll_acc',0.1],['item_pride_scroll_91',2], ['bk_abs_barrier',0.01], ['scroll_weapon',1], ['scroll_armor',3]],
+        '馬昆斯吸血鬼': [['item_pride_scroll_91',2], ['bk_vampire',1.2], ['bk_soul_up',0.02], ['scroll_weapon',1], ['scroll_armor',2]],
         '恐怖的殭屍王': [['arm_99',0.01], ['item_pride_scroll_91',2], ['bk_zombie',1], ['scroll_armor',2]],
         '不滅的巫妖': [['wpn_katana',30], ['wpn_2hsword',30], ['wpn_siruge',5], ['wpn_strwand',5], ['clk_silver_light',1], ['arm_88',0.2], ['clk_lich',0.1], ['arm_69',30], ['arm_59',3], ['arm_60',30], ['amr_plate',30], ['arm_99',1], ['amu_int',1], ['acc_117',0.5], ['acc_summon_ctrl',0.3], ['rng_water',1], ['rng_earth',1], ['rng_wind',1], ['rng_fire',1], ['acc_128',10], ['acc_130',2], ['scroll_weapon',30], ['scroll_armor',30], ['bk_dark_shadow',10], ['bk_weaken',5], ['bk_disease',5], ['bk_resurrection',5], ['bk_seal',5], ['bk_elf_mirror',1], ['item_pride_scroll_91',30], ['item_pride_sealed_91',1]],
         // ===== 🗼 傲慢之塔 91~100 樓 =====
@@ -376,7 +376,7 @@
         '水精靈王': [['arm_69',5], ['rng_water',0.01], ['acc_130',0.5], ['scroll_armor',1], ['scroll_attr_water', 0.18]],
         '風精靈王': [['arm_69',5], ['rng_wind',0.05], ['acc_130',0.5], ['scroll_armor',1], ['scroll_attr_wind', 0.18], ['wpn_thunder_sword',0.05]],   // 🆕 雷雨之劍 0.05%
         '火精靈王': [['rng_fire',0.01], ['acc_130',0.5], ['scroll_weapon',1], ['scroll_armor',1], ['scroll_attr_fire', 0.18]],
-        '艾莉絲': [['scroll_acc',0.001],['arm_99',0.01], ['amu_str',0.1], ['scroll_weapon',1]],
+        '艾莉絲': [['scroll_acc',0.1],['arm_99',0.01], ['amu_str',0.1], ['scroll_weapon',1]],
         '木乃伊王': [['rng_water',0.1], ['rng_earth',0.5], ['rng_wind',0.3], ['rng_fire',0.05], ['bk_sleep_mist',0.2], ['bk_elf_mirror',1], ['scroll_weapon',1], ['scroll_armor',1]],
         '騎士范德': [['wpn_siruge',0.1], ['arm_99',0.01], ['acc_summon_ctrl',0.01], ['bk_shock_stun',0.1], ['bk_resurrection',1]],
         '邪惡的鐮刀死神': [['scroll_acc',0.1],['wpn_katana',30], ['wpn_siruge',10], ['wpn_dual_abyss',0.1], ['wpn_claw_abyss',0.1], ['wpn_xbow_abyss',0.05], ['clk_silver_light',2], ['arm_88',0.5], ['arm_59',3], ['arm_99',3], ['acc_117',1], ['acc_summon_ctrl',0.5], ['rng_water',5], ['rng_earth',5], ['rng_wind',5], ['rng_fire',5], ['acc_128',10], ['acc_130',2], ['glv_reaper',10], ['scroll_weapon',100], ['scroll_armor',100], ['bk_summon',5], ['bk_resurrection',5], ['bk_disintegrate',1], ['item_pride_sealed_11',1], ['item_pride_sealed_21',1], ['item_pride_sealed_31',1], ['item_pride_sealed_41',1], ['item_pride_sealed_51',1], ['item_pride_sealed_61',1], ['item_pride_sealed_71',1], ['item_pride_sealed_81',1], ['item_pride_sealed_91',1]],
@@ -411,9 +411,9 @@
         '象牙塔石頭高崙': [['mat_golem_heart',0.1],['wpn_berserker',0.5],['new_item_151',1],['mem_golem',0.2]],
         '象牙塔鋼鐵高崙': [['new_item_191',0.001],['new_item_180',20],['new_item_151',1],['mem_golem',0.2], ['mat_steel_chunk',10]],
         '象牙塔活鎧甲': [['new_item_154',1],['bk_holy_barrier',0.03],['new_item_193',0.001], ['mat_moonlight_breath', 0.05]],
-        '象牙塔密密': [['wpn_33',1],['wpn_katana',0.3],['wpn_2hsword',1],['wpn_demon_sword',0.001],['wpn_greatsword',1],['wpn_demon_dual',0.01],['wpn_demon_claw',0.01],['wpn_demon_xbow',0.01],['arm_62',1],['arm_69',0.3],['arm_61',5],['arm_59',0.1],['amr_plate',2],['glv_demon',0.1],['bot_demon',0.1],['scroll_weapon',2],['scroll_armor',2],['bk_mummy_curse',3],['bk_holy_dash',1],['bk_invisible',0.1],['bk_meteor',0.01],['bk_abs_barrier',0.1],['bk_soul_up',0.1],['bk_elf_soul',1],['bk_elf_preciseshot',0.01]],
+        '象牙塔密密': [['wpn_33',1],['wpn_katana',0.3],['wpn_2hsword',1],['wpn_demon_sword',0.001],['wpn_greatsword',1],['wpn_demon_dual',0.01],['wpn_demon_claw',0.01],['wpn_demon_xbow',0.01],['arm_62',1],['arm_69',0.3],['arm_61',5],['arm_59',0.1],['amr_plate',2],['glv_demon',0.1],['bot_demon',0.1],['scroll_weapon',2],['scroll_armor',2],['bk_mummy_curse',3],['bk_holy_dash',1],['bk_invisible',0.1],['bk_meteor',0.01],['bk_abs_barrier',0.1],['bk_soul_up',0.1],['bk_elf_soul',0.4],['bk_elf_preciseshot',0.01]],
         '象牙塔長者': [['wpn_38',3],['acc_117',0.005],['acc_125',0.01],['acc_119',0.01]],
-        '象牙塔黑長者': [['wpn_witchwand',10],['acc_117',0.005],['acc_125',0.01],['acc_119',0.01],['arm_84',0.001],['arm_96',0.001]],
+        '象牙塔黑長者': [['wpn_witchwand',2.5],['acc_117',0.005],['acc_125',0.01],['acc_119',0.01],['arm_84',0.001],['arm_96',0.001]],
         '象牙塔奇美拉': [['bk_dark_poison',2],['mat_chimera_dragon',10],['mat_chimera_goat',10],['mat_chimera_lion',10],['mat_chimera_snake',10]],
         '象牙塔蛇女': [['acc_131',0.1],['scroll_weapon',0.5],['bk_weaken',0.5],['new_item_221',8]],
         '象牙塔黑魔法師': [['acc_demonbane',0.05],['scroll_weapon',0.5]],
@@ -624,7 +624,7 @@
         ['夢幻之島殺人蜂', 'relic_killerbee_sting', 0.0001],
         ['夢幻之島暴走兔', 'relic_runaway_carrot', 0.0001],
         ['夢幻之島冰人', 'relic_frost_avatar', 0.0001],
-        ['黑暗妖精巡守', 'relic_handy_quiver', 0.0001],
+        ['黑暗妖精巡守', 'relic_handy_quiver', 0.01],
         ['黑暗妖精士兵', 'relic_soldier_medal', 0.0001],
         ['邪惡密密', 'relic_evilchest_relic', 0.0001],
         ['遺忘之島楊果里恩', 'relic_ancient_spider_claw', 0.0001],
@@ -640,7 +640,7 @@
         ['提卡爾艾庫阿茲特', 'mat_kukulkan_basic_up', 5], ['提卡爾艾庫阿茲特', 'mat_rift_shard', 10], ['提卡爾艾庫阿茲特', 'bk_dragon_awaken_falion', 0.5], ['提卡爾艾庫阿茲特', 'relic_azt_mirror', 0.0001],
         ['提卡爾艾庫阿茲特(黃)', 'mat_kukulkan_basic_down', 5], ['提卡爾艾庫阿茲特(黃)', 'mat_rift_shard', 10], ['提卡爾艾庫阿茲特(黃)', 'relic_azt_prism', 0.0001],
         ['提卡爾艾庫尤卡(藍)', 'mat_kukulkan_basic_up', 5], ['提卡爾艾庫尤卡(藍)', 'mat_rift_shard', 10], ['提卡爾艾庫尤卡(藍)', 'relic_yuka_blowdart', 0.0001],
-        ['提卡爾艾庫尤卡(白)', 'mat_kukulkan_basic_down', 5], ['提卡爾艾庫尤卡(白)', 'mat_rift_shard', 10], ['提卡爾艾庫尤卡(白)', 'relic_yuka_quiver', 0.0001],
+        ['提卡爾艾庫尤卡(白)', 'mat_kukulkan_basic_down', 5], ['提卡爾艾庫尤卡(白)', 'mat_rift_shard', 10], ['提卡爾艾庫尤卡(白)', 'relic_yuka_quiver', 0.01],
         ['提卡爾艾庫卡伊拉(藍)', 'mat_kukulkan_basic_up', 5], ['提卡爾艾庫卡伊拉(藍)', 'bk_dragon_awaken_antares', 0.5], ['提卡爾艾庫卡伊拉(藍)', 'mat_rift_shard', 10], ['提卡爾艾庫卡伊拉(藍)', 'relic_kaira_fang', 0.0001],
         ['提卡爾艾庫卡伊拉(黃)', 'mat_kukulkan_basic_down', 5], ['提卡爾艾庫卡伊拉(黃)', 'bk_dragon_awaken_antares', 0.5], ['提卡爾艾庫卡伊拉(黃)', 'mat_rift_shard', 10], ['提卡爾艾庫卡伊拉(黃)', 'relic_kaira_hood', 0.0001],
         ['提卡爾艾庫巴拉', 'mat_kukulkan_basic_up', 5], ['提卡爾艾庫巴拉', 'mat_rift_shard', 10], ['提卡爾艾庫巴拉', 'relic_bara_wing', 0.0001],
@@ -736,7 +736,7 @@
         ['唐傘小僧', 'mat_youkai_soul', 1], ['唐傘小僧', 'wpn_33', 0.1], ['唐傘小僧', 'scroll_attr_water', 0.1], ['唐傘小僧', 'bk_disease', 0.1], ['唐傘小僧', 'bk_elf_muddywater', 0.1], ['唐傘小僧', 'relic_sr_old_umbrella', 0.0001],
         ['憤怒的嗚釜', 'mat_youkai_soul', 1], ['憤怒的嗚釜', 'wpn_siruge', 0.1], ['憤怒的嗚釜', 'amr_plate', 0.5], ['憤怒的嗚釜', 'bot_sephia', 0.1], ['憤怒的嗚釜', 'new_item_150', 1], ['憤怒的嗚釜', 'bk_fire_prison', 0.01], ['憤怒的嗚釜', 'relic_sr_kettle_maul', 0.0001],
         ['鎌鼬長兄', 'mat_youkai_soul', 1], ['鎌鼬長兄', 'hlm_wind', 0.1], ['鎌鼬長兄', 'wpn_ori_dagger', 0.1], ['鎌鼬長兄', 'wpn_shaha_bow', 0.001], ['鎌鼬長兄', 'scroll_attr_wind', 0.1], ['鎌鼬長兄', 'bk_tornado', 0.1], ['鎌鼬長兄', 'relic_sr_kama_blade', 0.0001],
-        ['河童', 'mat_youkai_soul', 1], ['河童', 'wpn_claw_gloom', 0.1], ['河童', 'wpn_qigu_resonance', 0.01], ['河童', 'scroll_attr_water', 0.1], ['河童', 'bk_elf_watervital', 0.1], ['河童', 'acc_122', 0.001], ['河童', 'relic_sr_kappa_plate', 0.0001],
+        ['河童', 'mat_youkai_soul', 1], ['河童', 'wpn_claw_gloom', 0.1], ['河童', 'wpn_qigu_resonance', 0.01], ['河童', 'scroll_attr_water', 0.1], ['河童', 'bk_elf_watervital', 0.1], ['河童', 'acc_122', 0.08], ['河童', 'relic_sr_kappa_plate', 0.0001],
         ['赤鬼', 'mat_youkai_soul', 1], ['赤鬼', 'wpn_demon_axe', 0.01], ['赤鬼', 'scroll_attr_fire', 0.1], ['赤鬼', 'acc_ring_str', 0.01], ['赤鬼', 'armguard_con', 0.01], ['赤鬼', 'arm_47', 0.1], ['赤鬼', 'bk_warrior_berserk', 0.1], ['赤鬼', 'relic_sr_akaoni_pants', 0.0001],
         ['青鬼', 'mat_youkai_soul', 1], ['青鬼', 'scroll_weapon', 1], ['青鬼', 'scroll_armor', 1], ['青鬼', 'scroll_attr_water', 0.1], ['青鬼', 'acc_ring_con', 0.01], ['青鬼', 'armguard_con', 0.01], ['青鬼', 'bk_warrior_titan_bullet', 0.01], ['青鬼', 'relic_sr_aooni_shirt', 0.0001],
         ['鵺', 'mat_youkai_soul', 1], ['鵺', 'scroll_weapon', 1], ['鵺', 'scroll_armor', 1], ['鵺', 'scroll_attr_earth', 0.1], ['鵺', 'wpn_red_crystalwand', 0.1], ['鵺', 'acc_118', 0.01], ['鵺', 'acc_116', 0.01], ['鵺', 'mem_pain', 0.1], ['鵺', 'bk_regen', 0.1], ['鵺', 'relic_sr_nue_tail', 0.0001],
@@ -782,7 +782,8 @@
 // • 召喚物 / 迷魅 endTick：絕對 tick，已隨存檔保存（saveGame 的 ticks 欄位），重載後仍有效
 const BUFF_NAMES = {   // buff 鍵 → 顯示名稱（DB.skills 查不到時使用）
     haste: "加速", brave: "勇敢藥水", blue: "藍色藥水", cautious: "慎重藥水",
-    elfcookie: "精靈餅乾", poly: "變身", shield: "保護罩", taming: "誘捕", sk_set_dragonscion: "龍裔", sk_set_guardian_shield: "席琳聖護盾"
+    elfcookie: "精靈餅乾", poly: "變身", shield: "保護罩", taming: "誘捕", sk_set_dragonscion: "龍裔", sk_set_guardian_shield: "席琳聖護盾",
+    dragonward_earth: "地龍守護", dragonward_water: "水龍守護", dragonward_wind: "風龍守護", dragonward_fire: "火龍守護"
 };
 // ===== 🔧 架構#3：物品「同一性簽章」單一事實來源 =====
 // 判斷兩件物品是否「完全相同（可堆疊/可合併/可比對）」一律使用 itemSig / sameItemSig，
@@ -790,7 +791,7 @@ const BUFF_NAMES = {   // buff 鍵 → 顯示名稱（DB.skills 查不到時使�
 // 遠古變體 true→'A'（其餘 'eternal'/'immortal'/'primordial' 原值）、屬性詞綴 attr。
 // 使用處：gainItem 堆疊、卸裝/換裝退回背包合併、倉庫一鍵存入(whSig)/堆疊(_whStackFind)、
 // 載入合併(consolidateInventory)、分頁重繪記憶簽章(renderTabs)。勿再各自手寫比對條件。
-function itemSig(it) { let _ams = Math.max(1, Math.min(3, Math.floor(Number(it.attrMagicStar) || 1))); let _rf = (Array.isArray(it.reforgeAffixes) && it.reforgeAffixes.length) ? ('|RF' + it.reforgeAffixes.filter(a => a && a.key).map(a => a.key + a.tier).sort().join(',')) : ''; let _qt = (it.qualityTier || 0) > 0 ? ('|Q' + it.qualityTier) : ''; let _rs = (it.relicStar || 0) > 0 ? ('|RS' + it.relicStar + (it.relicAffixKey ? ':' + it.relicAffixKey : '')) : ''; let _rp = (it.relicPowerPct != null) ? ('|RP' + it.relicPowerPct + (it.relicRefines ? 'r' + it.relicRefines : '') + (it.relicSubKey ? 'k' + it.relicSubKey : '')) : ''; let _sk = (Array.isArray(it.relicStones) && it.relicStones.length) ? ('|SK' + it.relicStones.map(s => s.id + '@' + (s.relicPowerPct || 10) + (s.relicStar ? 's' + s.relicStar : '') + (s.relicSubKey ? 'k' + s.relicSubKey : '')).join(',')) : ''; return it.id + '|' + (it.en || 0) + '|' + (it.bless === true ? 'B' : (it.bless ? 'C' : 0)) + '|' + (it.anc === true ? 'A' : (it.anc || 0)) + '|' + (it.attr || '') + '|' + (it.seteff || '') + (it.attrMagic ? '|' + it.attrMagic + (_ams > 1 ? '@' + _ams : '') : '') + _rf + _qt + _rs + _rp + _sk; }   // 來源、uid、鎖定與廢品旗標不入鍵；含遺物石效能/啟靈機能/已鑲嵌指紋(_rp/_sk)
+function itemSig(it) { let _ams = Math.max(1, Math.min(3, Math.floor(Number(it.attrMagicStar) || 1))); let _rf = (Array.isArray(it.reforgeAffixes) && it.reforgeAffixes.length) ? ('|RF' + it.reforgeAffixes.filter(a => a && a.key).map(a => a.key + a.tier).sort().join(',')) : ''; let _bs = it.blessSrc ? ('|BS' + it.blessSrc) : ''; let _ra = (Array.isArray(it.reforgeActiveSlots) && it.reforgeActiveSlots.length) ? ('|RA' + it.reforgeActiveSlots.join(',')) : ''; let _fp = it.reforgeFreePickUsed ? '|FP1' : ''; let _rpity = (it.reforgePity && typeof it.reforgePity === 'object') ? Object.keys(it.reforgePity).sort().filter(k => (Number(it.reforgePity[k]) || 0) > 0).map(k => k + ':' + Math.floor(Number(it.reforgePity[k]))).join(',') : ''; let _qt = (it.qualityTier || 0) > 0 ? ('|Q' + it.qualityTier) : ''; let _rs = (it.relicStar || 0) > 0 ? ('|RS' + it.relicStar + (it.relicAffixKey ? ':' + it.relicAffixKey : '')) : ''; let _rp = (it.relicPowerPct != null) ? ('|RP' + it.relicPowerPct + (it.relicRefines ? 'r' + it.relicRefines : '') + (it.relicSubKey ? 'k' + it.relicSubKey : '')) : ''; let _sk = (Array.isArray(it.relicStones) && it.relicStones.length) ? ('|SK' + it.relicStones.map(s => s.id + '@' + (s.relicPowerPct || 10) + (s.relicStar ? 's' + s.relicStar : '') + (s.relicSubKey ? 'k' + s.relicSubKey : '')).join(',')) : ''; return it.id + '|' + (it.en || 0) + '|' + (it.bless === true ? 'B' : (it.bless ? 'C' : 0)) + _bs + '|' + (it.anc === true ? 'A' : (it.anc || 0)) + '|' + (it.attr || '') + '|' + (it.seteff || '') + (it.attrMagic ? '|' + it.attrMagic + (_ams > 1 ? '@' + _ams : '') : '') + _rf + _ra + _fp + (_rpity ? '|RPITY' + _rpity : '') + _qt + _rs + _rp + _sk; }   // 來源、uid、鎖定與廢品旗標不入鍵；含儀式祝福來源(_bs)/重鑄槽態(_ra/_fp/_rpity)/遺物石效能與鑲嵌指紋(_rp/_sk)
 function sameItemSig(a, b) { return itemSig(a) === itemSig(b); }
 // 🔒 v3.6.92 「退回背包」的堆疊合併單一真相（卸裝/換裝/箭矢同步/副手同步/舊檔遷移共 6 處呼叫）：
 //    ① 併入同簽章堆疊——含鎖定疊（現行不變量＝同簽章永遠只有一格；舊制刻意跳過鎖定疊會多開一格）。
@@ -1015,7 +1016,7 @@ const WARRIOR_DROPS = {
     // 護甲身軀（與既有戰士試煉掉落同怪：石頭高崙=護甲身軀0.0001＋生命卷軸；熔岩高崙=護甲身軀0.01）
     '石頭高崙': [['bk_warrior_armorbody',0.0001]], '熔岩高崙': [['bk_warrior_armorbody',0.01]],
     // 狂暴
-    '小惡魔': [['bk_warrior_berserk',0.001]], '殘暴的骷髏斧兵': [['bk_warrior_berserk',0.01],['wpn_iron_axehead',0.005]], '殘暴的史巴托': [['bk_warrior_berserk',0.01]], '地獄的黑豹': [['bk_warrior_berserk',0.5]],
+    '小惡魔': [['bk_warrior_berserk',0.001]], '殘暴的骷髏斧兵': [['bk_warrior_berserk',0.01],['wpn_iron_axehead',0.5]], '殘暴的史巴托': [['bk_warrior_berserk',0.01]], '地獄的黑豹': [['bk_warrior_berserk',0.5]],
     // 泰坦：岩石
     '魔獸軍王巴蘭卡': [['bk_warrior_titan_rock',0.5]], '巨人戰士': [['bk_warrior_titan_rock',0.001]],
     // 泰坦：魔法
@@ -1029,7 +1030,7 @@ const WARRIOR_DROPS = {
     // 古代巨人：泰坦：岩石 0.5 + 體能強化 0.5
     '古代巨人': [['bk_warrior_titan_rock',0.5], ['bk_warrior_endurance',0.5], ['wpn_giant_axehead',0.1]],
     // ⚔️ 戰士武器掉落（鐵斧頭）
-    '暗黑萊肯': [['wpn_iron_axehead',0.01]], '多羅': [['wpn_iron_axehead',0.001]], '死亡': [['wpn_iron_axehead',0.1]],
+    '暗黑萊肯': [['wpn_iron_axehead',0.3]], '多羅': [['wpn_iron_axehead',0.3]], '死亡': [['wpn_iron_axehead',1]],
     // 亡命之徒（墮落的鐮刀死神→實際怪名「邪惡的鐮刀死神」）
     '邪惡的鐮刀死神': [['bk_warrior_outlaw',1]], '死亡之劍': [['bk_warrior_outlaw',0.01]]
 };
@@ -2222,7 +2223,7 @@ Object.assign(ITEM_WEIGHTS, {"魔力阻抗襯衫":15,"火精靈王的爆焰":150
 // 🏺 遺物 第十六批重量（依規格·寵物防具/武器不計負重故不列）
 Object.assign(ITEM_WEIGHTS, {"奴隸粗布衫":30,"地獄犬三頭釵":30,"巨魔的再生戒指":5,"烈焰巫師的正式長袍":30,"負重的堅忍巨臂":50,"笨重的鋼鐵石盾":250,"魔力泉源長靴":15,"暗黑的金屬棍棒":30,"召喚儀式的魔術布":10,"斷裂的昆蟲巨鉗":120,"魔力塑造的海洋水晶球":30,"燃燒殆盡的灰燼之拳":10,"死神的鐮刀破片":40,"巨靈的承諾":3,"被差遣的迷你闇精靈":10,"復仇者的十字弩弓":40});
 // 🏺 遺物 第十六批掉落（單一怪物 0.0001%；地獄奴隸＝聖地版 sanct_hellslave·同名鍵）
-[['受詛咒的馴獸師','relic_tamer_petarm'],['地獄奴隸','relic_slave_shirt'],['恐怖的地獄犬','relic_cerberus_pin'],['遺忘之島多羅','relic_troll_regen_ring'],['卡士柏','relic_flamemage_robe'],['底比斯 尖碑石奴(黑)','relic_burden_gauntlet'],['小惡魔','relic_imp_fang'],['恐怖的鋼鐵高崙','relic_iron_stone_shield'],['火焰之魔法師','relic_mana_spring_boots'],['暗黑萊肯','relic_dark_metal_club'],['炎魔的小惡魔','relic_summon_cloth'],['巨大守護螞蟻','relic_ant_pincer'],['馬庫爾','relic_ocean_orb'],['阿西塔基奧','relic_ash_fist'],['死神','relic_reaper_scythe'],['伊弗利特','relic_djinn_promise'],['黑暗精靈使','relic_mini_darkelf'],['黑暗復仇者','relic_avenger_crossbow']].forEach(r => (MOB_DROPS[r[0]] = MOB_DROPS[r[0]] || []).push([r[1], 0.0001]));
+[['受詛咒的馴獸師','relic_tamer_petarm',0.01],['地獄奴隸','relic_slave_shirt'],['恐怖的地獄犬','relic_cerberus_pin'],['遺忘之島多羅','relic_troll_regen_ring'],['卡士柏','relic_flamemage_robe'],['底比斯 尖碑石奴(黑)','relic_burden_gauntlet'],['小惡魔','relic_imp_fang',0.01],['恐怖的鋼鐵高崙','relic_iron_stone_shield'],['火焰之魔法師','relic_mana_spring_boots'],['暗黑萊肯','relic_dark_metal_club'],['炎魔的小惡魔','relic_summon_cloth'],['巨大守護螞蟻','relic_ant_pincer'],['馬庫爾','relic_ocean_orb'],['阿西塔基奧','relic_ash_fist'],['死神','relic_reaper_scythe'],['伊弗利特','relic_djinn_promise'],['黑暗精靈使','relic_mini_darkelf'],['黑暗復仇者','relic_avenger_crossbow']].forEach(r => (MOB_DROPS[r[0]] = MOB_DROPS[r[0]] || []).push([r[1], r[2] || 0.0001]));
 // 🏺 遺物 第十七批重量（依規格）
 Object.assign(ITEM_WEIGHTS, {"重戰士的鏈鎖腰帶":150,"殘暴的骸骨意志之弓":40,"鬥士的決戰服裝":50,"幼龍的爪印":50,"滲透紅光的背後靈":5,"法師的護身短刀":30});
 // 🌅 日出之國 傳說／體力戒指／16 遺物重量（依《日出之國.md》規格）
@@ -2232,21 +2233,26 @@ Object.assign(ITEM_WEIGHTS, {"陰陽師的扇子":15,"巨型骷髏之指環":30,
 // 🏺 遺物 第十七批掉落（單一怪物 0.0001%）
 [['歐姆戰士','relic_heavy_belt'],['殘暴的骷髏神射手','relic_bone_bow'],['殘暴的骷髏鬥士','relic_fighter_armor'],['幼龍','relic_drake_pawprint'],['火焰之靈魂(紅)','relic_red_wraith'],['受詛咒的艾爾摩法師','relic_mage_dagger']].forEach(r => (MOB_DROPS[r[0]] = MOB_DROPS[r[0]] || []).push([r[1], 0.0001]));
 // 🏺 v3.6.44 遺物 第十九批掉落（15 件·各 0.0001%·「墳墓守護者」拆法師＋騎士兩隻同率）
-[['深淵弓箭手','relic_marksman_corset'],['地靈之主','relic_earthshatter_sword'],['風靈之主','relic_gale_fistblade'],['火靈之主','relic_hellfire_hammer'],['墳墓守護者法師','relic_pet_devotion'],['墳墓守護者騎士','relic_pet_devotion'],['血色術士','relic_blood_ritual_dagger'],['恐怖的伊弗利特','relic_genie_wishes'],['火焰之靈魂(藍)','relic_cold_blueflame'],['火焰烈炎獸','relic_scorch_greatsword'],['底比斯 斯芬克斯','relic_guardian_riddle'],['闇黑君王','relic_mana_array_boots'],['血騎士','relic_bloodknight_dual'],['骨龍','relic_cursed_egg'],['受詛咒的艾爾摩士兵','relic_elmo_spear'],['遺忘之島亞力安','relic_petrify_essence']].forEach(r => (MOB_DROPS[r[0]] = MOB_DROPS[r[0]] || []).push([r[1], 0.0001]));
+[['深淵弓箭手','relic_marksman_corset'],['地靈之主','relic_earthshatter_sword'],['風靈之主','relic_gale_fistblade'],['火靈之主','relic_hellfire_hammer'],['墳墓守護者法師','relic_pet_devotion'],['墳墓守護者騎士','relic_pet_devotion'],['血色術士','relic_blood_ritual_dagger'],['恐怖的伊弗利特','relic_genie_wishes'],['火焰之靈魂(藍)','relic_cold_blueflame'],['火焰烈炎獸','relic_scorch_greatsword'],['底比斯 斯芬克斯','relic_guardian_riddle'],['闇黑君王','relic_mana_array_boots'],['血騎士','relic_bloodknight_dual'],['骨龍','relic_cursed_egg',0.01],['受詛咒的艾爾摩士兵','relic_elmo_spear'],['遺忘之島亞力安','relic_petrify_essence']].forEach(r => (MOB_DROPS[r[0]] = MOB_DROPS[r[0]] || []).push([r[1], r[2] || 0.0001]));
 Object.assign(ITEM_WEIGHTS, {"精銳射手的戰鬥束衣":50,"大地碎裂劍":120,"疾風拳刃":60,"業火鍛造鎚":120,"珍愛夥伴的執念":5,"血祭儀式短刀":30,"巨靈的三個願望":3,"凜冽的青色火炎":120,"烈炎燒灼的滾燙巨劍":150,"守護獸的難題":10,"魔力凝聚的法陣":15,"嗜血騎士的雙刀":30,"充滿詛咒氣息的蛋":5,"艾爾摩尖頭槍":120,"石化魔法的精髓":60});   // 🏺 遺物重量（依名稱·v3.6.44 +15 件·蛋未給重量暫定 5）
 // 🏺 v3.6.47 遺物 第二十批掉落（3 件·各 0.0001%）
-[['烈炎獸','relic_lava_nozzle'],['飛龍','relic_doom_egg'],['重裝歐姆戰士','relic_crusher_hammer']].forEach(r => (MOB_DROPS[r[0]] = MOB_DROPS[r[0]] || []).push([r[1], 0.0001]));
+[['烈炎獸','relic_lava_nozzle'],['飛龍','relic_doom_egg',0.01],['重裝歐姆戰士','relic_crusher_hammer']].forEach(r => (MOB_DROPS[r[0]] = MOB_DROPS[r[0]] || []).push([r[1], r[2] || 0.0001]));
 Object.assign(ITEM_WEIGHTS, {"火山怪獸的熔岩噴嘴":120,"充滿厄運氣息的蛋":5,"重裝戰士的粉碎鎚":250});   // 🏺 遺物重量（依名稱·v3.6.47 +3 件·蛋未給重量比照詛咒蛋暫定 5）
 // 🥚 v3.6.62 遺物 第二十一批掉落（2 件·各 0.0001%）：破滅蛋／災厄蛋＝補完四蜥蜴取得管道
-[['遺忘之島飛龍','relic_doomsday_egg'],['深淵地靈','relic_calamity_egg']].forEach(r => (MOB_DROPS[r[0]] = MOB_DROPS[r[0]] || []).push([r[1], 0.0001]));
+[['遺忘之島飛龍','relic_doomsday_egg'],['深淵地靈','relic_calamity_egg']].forEach(r => (MOB_DROPS[r[0]] = MOB_DROPS[r[0]] || []).push([r[1], 0.01]));
 Object.assign(ITEM_WEIGHTS, {"充滿破滅氣息的蛋":5,"充滿災厄氣息的蛋":5});   // 🏺 遺物重量（依名稱·v3.6.62 +2 件·蛋未給重量比照前兩顆蛋暫定 5）
+// 💎 v4.65.2 經典舊地圖遺物石補齊（9 件·由 44-relic-stones.js 自動轉型並校準掉率）
+[['飛龍','relic_wyvern_stormwing'],['提卡爾艾庫尤卡(白)','relic_yuka_whitefeather'],['黑暗妖精巡守','relic_depatrol_nightlens'],
+ ['受詛咒的馴獸師','relic_cursetamer_brand'],['小惡魔','relic_imp_cinderhorn'],['骨龍','relic_bonedragon_marrow'],
+ ['暗黑火焰弓箭手','relic_darkflame_emberbow'],['遺忘之島飛龍','relic_obliwyvern_talon'],['深淵地靈','relic_abyssearth_core']]
+ .forEach(r => (MOB_DROPS[r[0]] = MOB_DROPS[r[0]] || []).push([r[1], 0.0001]));
 // 🏺 v3.7.20 遺物 第二十二批掉落（18 件·各 0.0001%·push 追加安全·⚠️怪鍵=顯示名·含半形空格「底比斯 斯芬克斯(黑)」）
 [['遺忘之島巨大牛人','relic_maze_demon_glare'],['拉斯塔巴德近衛隊','relic_lining_chainshirt'],['冷酷冰原老虎','relic_icefang_armguard'],
- ['暗黑火焰弓箭手','relic_powder_arrow'],['遺忘之島邪惡蜥蜴','relic_lizardlord_crown'],['墳墓守護者法師','relic_steelmonk_staff'],
+ ['暗黑火焰弓箭手','relic_powder_arrow',0.01],['遺忘之島邪惡蜥蜴','relic_lizardlord_crown'],['墳墓守護者法師','relic_steelmonk_staff'],
  ['黑長者','relic_elder_obsidian_orb'],['變形怪首領','relic_myriad_avatar'],['巴風特','relic_unsealed_baphomet_wand'],
  ['底比斯 斯芬克斯(黑)','relic_sphinx_black_wing'],['底比斯 尼荷斯','relic_overlook_thunder'],['受詛咒的艾爾摩將軍','relic_elmore_greatsword'],
  ['暗黑火焰戰士','relic_warrior_blackblade'],['遺忘之島獨眼巨人','relic_cyclops_dollsuit'],['西斯','relic_beheading_scythe'],
- ['曼波兔','relic_treasured_carrot'],['墳墓守護者騎士','relic_cross_tombshield'],['象牙塔紙人','relic_mage_scrap_note']].forEach(r => (MOB_DROPS[r[0]] = MOB_DROPS[r[0]] || []).push([r[1], 0.0001]));
+ ['曼波兔','relic_treasured_carrot'],['墳墓守護者騎士','relic_cross_tombshield'],['象牙塔紙人','relic_mage_scrap_note']].forEach(r => (MOB_DROPS[r[0]] = MOB_DROPS[r[0]] || []).push([r[1], r[2] || 0.0001]));
 Object.assign(ITEM_WEIGHTS, {"天使魔杖":20});   // 😇 v3.7.74 天使魔杖（單手魔杖·艾爾摩法師 0.01%）
 Object.assign(ITEM_WEIGHTS, {"迷宮惡魔的瞥視":130,"盔甲內襯鎖鏈衣":30,"冰牙虎臂甲":15,"無限火藥爆裂矢":10,"蜥蜴領主的王冠":15,"鋼鐵僧侶的錫杖":80,"長老的黑曜水晶球":30,"百變化身":15,"解除封印的巴風特魔杖":15,"人面獅身的漆黑羽翼":10,"俯瞰大地的雷電":5,"艾爾摩古戰場巨劍":150,"戰士的漆黑之劍":120,"獨眼巨人的手製娃娃裝":30,"斬首的巨大鐮刀":150,"珍藏的巨大胡蘿蔔":50,"十字墓碑盾":250,"古代法師的隨手小抄":3});   // 🏺 遺物重量（依名稱·v3.7.20 +18 件·規格書指定值）
 // 🏺 v3.7.52 遺物 第二十三批掉落（16 件·各 0.0001%·push 追加安全·⚠️怪鍵=顯示名·墮落的司祭一～五階各掉一件司祭苦行套裝）
@@ -2393,17 +2399,17 @@ Object.assign(MOB_DROPS, {
         ['new_item_bless_wpn', 3], ['new_item_bless_arm', 3], ['new_item_bless_acc', 3]
     ],
     // 🌑 v3.9.5 闇龍副本：哈爾巴斯的藏身處掉落（依席琳×3／瘋狂席琳×5／隊伍倍率平衡）
-    '闇龍親衛兵':         [['mat_halpas_scale', 0.08], ['mat_halpas_essence', 0.05]],
-    '闇龍黑魔法師':       [['mat_halpas_scale', 0.08], ['mat_halpas_essence', 0.05]],
-    '深淵闇影魔':         [['mat_halpas_scale', 0.08], ['mat_halpas_essence', 0.05]],
-    '黑曜石龍獸':         [['mat_halpas_scale', 0.10], ['mat_halpas_essence', 0.06]],
-    '深淵闇荒龍':         [['mat_halpas_scale', 0.12], ['mat_halpas_essence', 0.08]],
-    '闇龍審判官':         [['mat_halpas_scale', 1.5], ['mat_halpas_essence', 1.0], ['mat_halpas_claw', 0.8]],
-    '哈爾巴斯的爪牙隊長': [['mat_halpas_scale', 1.5], ['mat_halpas_essence', 1.0], ['mat_halpas_claw', 0.8], ['mat_halpas_obsession', 0.6]],
-    '哈爾巴斯的形象':     [['mat_halpas_scale', 2.5], ['mat_halpas_essence', 1.5], ['mat_halpas_claw', 1.2], ['mat_halpas_obsession', 1.0], ['mat_halpas_badge', 0.8]],
+    '闇龍親衛兵':         [['mat_halpas_scale', 0.5], ['mat_halpas_essence', 0.3]],
+    '闇龍黑魔法師':       [['mat_halpas_scale', 0.5], ['mat_halpas_essence', 0.3]],
+    '深淵闇影魔':         [['mat_halpas_scale', 0.5], ['mat_halpas_essence', 0.3]],
+    '黑曜石龍獸':         [['mat_halpas_scale', 0.65], ['mat_halpas_essence', 0.4]],
+    '深淵闇荒龍':         [['mat_halpas_scale', 0.8], ['mat_halpas_essence', 0.5]],
+    '闇龍審判官':         [['mat_halpas_scale', 6], ['mat_halpas_essence', 4], ['mat_halpas_claw', 5]],
+    '哈爾巴斯的爪牙隊長': [['mat_halpas_scale', 7], ['mat_halpas_essence', 5], ['mat_halpas_claw', 6], ['mat_halpas_obsession', 6]],
+    '哈爾巴斯的形象':     [['mat_halpas_scale', 10], ['mat_halpas_essence', 7], ['mat_halpas_claw', 8], ['mat_halpas_obsession', 8], ['mat_halpas_badge', 3]],
     '毀滅的闇龍・哈爾巴斯': [
-        ['mat_halpas_scale', 15], ['mat_halpas_essence', 12], ['mat_halpas_claw', 8],
-        ['mat_halpas_obsession', 4], ['mat_halpas_badge', 4], ['mat_halpas_heart', 2.5],
+        ['mat_halpas_scale', 20], ['mat_halpas_essence', 15], ['mat_halpas_claw', 12],
+        ['mat_halpas_obsession', 12], ['mat_halpas_badge', 6], ['mat_halpas_heart', 3],
         ['mat_blackmithril_plate', 10], ['scroll_weapon_b', 3], ['scroll_armor_b', 3], ['scroll_acc', 50],
         ['totem_halpas', 1.0], ['doll_哈爾巴斯', 0.08],
         ['wpn_mythic_grankain', 0.03], ['wpn_mythic_shilen', 0.03], ['wpn_mythic_dantes', 0.03], ['wpn_mythic_theia', 0.03],
@@ -2475,7 +2481,7 @@ function isMaxEnhanced(item) { let d = DB.items[item.id]; return !!d && enhancem
 // 🏺 遺物判定（單一真相）：relic:true。維持 wpn/arm/acc 型別（供 equipCatKey 分類·遺物圖鑑）但用此旗標排除 強化/祝福/賦予/潘朵拉，並套海藍色。
 function isRelic(d) { return !!(d && d.relic); }
 // 🏺 遺物「寵物專屬命中」加成：掃玩家所有裝備欄，回傳 partnerHit[petName] 總和；高等進化型同時繼承原型效果。
-function _relicPartnerHit(petName) { if (!petName || typeof player === 'undefined' || !player || !player.eq) return 0; let names = [petName]; if (/^高等/.test(petName)) names.push(petName.replace(/^高等/, '')); let s = 0; for (let k in player.eq) { let e = player.eq[k]; if (!e) continue; let dd = DB.items[e.id]; if (!dd || !dd.partnerHit) continue; for (let n of names) { if (dd.partnerHit[n]) { s += dd.partnerHit[n]; break; } } } return s; }
+function _relicPartnerHit(petName) { if (!petName || typeof player === 'undefined' || !player || !player.eq) return 0; let names = [petName]; if (/^高等/.test(petName)) names.push(petName.replace(/^高等/, '')); let s = 0; for (let k in player.eq) { let e = player.eq[k]; if (!e) continue; let dd = DB.items[e.id]; if (!dd || !dd.partnerHit) continue; for (let n of names) { if (dd.partnerHit[n]) { s += dd.partnerHit[n]; break; } } } if (player._rsCombat && player._rsCombat.partnerHit) { for (let n of names) { if (player._rsCombat.partnerHit[n]) { s += player._rsCombat.partnerHit[n]; break; } } } return s; }
 // 🏺 v3.1.80 馴獸師的訓狗棒：隊伍（玩家＋非倒地傭兵）任一人裝備 petSkillDmgMult → 寵物技能傷害 ×N（多件不疊加·取最高）
 function _relicPetSkillMult() {
     let m = 1;
@@ -2537,6 +2543,7 @@ function sanitizeState() {
     let clampEn = it => { let dd = it && DB.items[it.id]; if (dd && (dd.type === 'wpn' || dd.type === 'arm' || dd.type === 'acc')) it.en = Math.min(Math.max(-1, Number(it.en) || 0), enhanceCap(dd)); };   // 只夾裝備類（素材/消耗品不碰）；🏰 下限 -1（詛咒卷軸紅變，見 executeCurseDeEnhance）
     if (Array.isArray(player.inv)) player.inv.forEach(clampEn);
     if (player.eq) for (let k in player.eq) clampEn(player.eq[k]);
+    if (player.furnace && typeof ensureFurnaceState === 'function') ensureFurnaceState(player);
 }
 // 武器強化 → { dmg:額外傷害, hit:額外命中 }
 //  額外傷害：+0~+20 每階+1（實務受 ENHANCE_CAP.wpn=15 夾擠，最高 +15）；
@@ -2665,41 +2672,32 @@ function atkSpdBaseIntervalFromApm(apm) { return Math.round(6000 / Math.max(1, a
 function atkSpdBaseItv(p) { return atkSpdBaseIntervalFromApm(atkSpdApm(p)); }   // 基礎攻擊間隔（秒·2位小數·未含加速/精通等倍率）
 function hitstunTicks(p) { let av = (p && p.avatar && HITSTUN_TICKS[p.avatar]) ? p.avatar : ATK_AV_BY_CLS[(p && p.cls) || '']; return HITSTUN_TICKS[av] != null ? HITSTUN_TICKS[av] : 5; }   // ⚔️ 職業硬直 tick（被擊時延遲攻擊）
 function castLockTicks(p) { let av = (p && p.avatar && CAST_TICKS[p.avatar]) ? p.avatar : ATK_AV_BY_CLS[(p && p.cls) || '']; return CAST_TICKS[av] != null ? CAST_TICKS[av] : 12; }   // 🔮 職業施法冷卻下限 tick
-// ===== ⚡ v4.5 極速超頻系統（方案一・二段混合制）=====
-// 主迴圈為 1 tick = 0.10 秒（最高 10 擊/秒）；理論攻擊間隔低於 0.10 秒時，將溢出攻速轉為有效戰力：
-//   • 第一段（1.00× ~ 2.00×，理論 0.10s ~ 0.05s）：轉為「極速追擊機率 0%~100%」（單 tick 最多追加 1 次輕量追擊，不遞迴全套武器法術）
-//   • 第二段（> 2.00×，理論 < 0.05s）：鎖定 100% 追擊，超出 2 倍的溢出無上限等比轉為「超頻最終傷害倍率」（overMult / 2），維持 100% DPS 等價
-//   • 法系微幅受惠（嚴格設限避免物理邊緣化）：每 +100% 溢出僅 +6% 魔傷（上限 +12%）與 -4% 攻擊施法冷卻（上限 -8%，下限 0.30s）
+// ===== ⚡ v4.65.8 極速超頻系統（方案 A・線性收斂增傷）=====
+// 實際出刀維持 240 APM（最小攻擊間隔 0.25 秒）；理論間隔 aspdRaw 低於 0.25 秒時，將溢出攻速轉為最終傷害倍率（不追加額外追擊，零效能負擔）：
+//   • 超頻度 x = clamp(1 - aspdRaw / 0.25, 0, 1)
+//   • 普攻最終傷害倍率：1 + 0.70 × x（每再快 0.01s 穩定 +2.8%，理論極限收斂至 +70%，不突破全局 70% 原則）
+//   • 法系微幅受惠：主動魔傷 1 + 0.12 × x（極限 +12%）、一般攻擊施法冷卻 1 - 0.08 × x（極限 -8%，仍受 0.35s 下限約束，不影響 v4.65.5 獨立冷卻）
 const ASPD_OVERCLOCK_CFG = {
-    floorSec: 0.10,
-    maxPursuitMult: 2.0,
-    magicDmgRatio: 0.06,
+    floorSec: 0.25,
+    physDmgMax: 0.70,
     magicDmgMax: 0.12,
-    castCdRatio: 0.04,
-    castCdMax: 0.08,
-    castCdMinTicks: 3
+    castCdMax: 0.08
 };
-function computeAspdOverclock(rawAspd, slowActive) {
-    let base = Number(rawAspd);
-    if (!Number.isFinite(base) || base <= 0) base = ASPD_OVERCLOCK_CFG.floorSec;
-    let eff = slowActive ? (base * 2) : base;
-    if (eff >= ASPD_OVERCLOCK_CFG.floorSec - 1e-9) {
-        return { rawAspd: eff, overMult: 1, pursuitChance: 0, dmgMult: 1, magicDmgMult: 1, castCdMult: 1, active: false };
-    }
-    let overMult = ASPD_OVERCLOCK_CFG.floorSec / eff;
-    let excess = Math.max(0, overMult - 1);
-    let pursuitChance = Math.min(1, excess);
-    let dmgMult = overMult > ASPD_OVERCLOCK_CFG.maxPursuitMult ? (overMult / ASPD_OVERCLOCK_CFG.maxPursuitMult) : 1;
-    let magicDmgMult = 1 + Math.min(ASPD_OVERCLOCK_CFG.magicDmgMax, excess * ASPD_OVERCLOCK_CFG.magicDmgRatio);
-    let castCdMult = 1 - Math.min(ASPD_OVERCLOCK_CFG.castCdMax, excess * ASPD_OVERCLOCK_CFG.castCdRatio);
+function computeAspdOverclock(rawAspd) {
+    const cap = ASPD_OVERCLOCK_CFG.floorSec;
+    let raw = Number(rawAspd);
+    if (!Number.isFinite(raw) || raw <= 0) raw = cap;
+    const x = Math.max(0, Math.min(1, 1 - raw / cap));
+    const active = x > 0.005;
     return {
-        rawAspd: eff,
-        overMult: overMult,
-        pursuitChance: pursuitChance,
-        dmgMult: dmgMult,
-        magicDmgMult: magicDmgMult,
-        castCdMult: castCdMult,
-        active: overMult > 1.005
+        rawAspd: raw,
+        overMult: Math.max(1, cap / raw),
+        overRatio: x,
+        pursuitChance: 0,   // 相容舊呼叫端（方案 A 取消追擊，純最終傷害倍率）
+        dmgMult: active ? (1 + ASPD_OVERCLOCK_CFG.physDmgMax * x) : 1,
+        magicDmgMult: active ? (1 + ASPD_OVERCLOCK_CFG.magicDmgMax * x) : 1,
+        castCdMult: active ? (1 - ASPD_OVERCLOCK_CFG.castCdMax * x) : 1,
+        active: active
     };
 }
 function castIntervalTicks(p, support) {
@@ -2710,18 +2708,18 @@ function castIntervalTicks(p, support) {
     let out = Math.max(_minCast, Number(v) || 12);
     if (p && p._bossPowerMap && p._bossPowerMap.heruby_grimoire) out = Math.max(_minCast, out * 0.85);   // ✦ 軍王禁典：施法冷卻 -15%
     if (typeof rsGetSkillCdrPct === 'function') { let _rsCdr = rsGetSkillCdrPct(p); if (_rsCdr > 0) out = Math.max(_minCast, out * (1 - _rsCdr / 100)); }   // ⏱️ v7.5 遺物石銘文【疾詠節約】：冷卻縮減 -6%~-24%
-    if (!support && p && p.d && p.d.aspd > 0) {
+    if (!support && p && p.d) {
         let _ocCast = (p._allyName && typeof allyAspdOverclock === 'function')
             ? allyAspdOverclock(p, false)
-            : computeAspdOverclock(p.d.aspd, !!(p.statuses && p.statuses.slowAtk > 0));
+            : (p.d.aspdOverclock || computeAspdOverclock(p.d.aspdRaw || p.d.aspd));
         if (_ocCast && _ocCast.castCdMult < 1) {
-            out = Math.min(out, Math.max(Math.max(_minCast, ASPD_OVERCLOCK_CFG.castCdMinTicks), out * _ocCast.castCdMult));
+            out = Math.min(out, Math.max(_minCast, out * _ocCast.castCdMult));
         }
     }
     out = Math.max(_minCast, out);
     if (typeof egHasSuppressFieldMob === 'function' && egHasSuppressFieldMob()) out *= (1 / 0.85);
     return out;
-}   // 🔮 施法間隔：攻擊／輔助可分流；保留小數 tick 才能準確呈現 CSV 的每分鐘次數，僅於極速超頻溢出時微幅縮短攻擊施法冷卻。
+}   // 🔮 施法間隔：攻擊／輔助可分流；保留小數 tick 才能準確呈現 CSV 的每分鐘次數，僅於極速超頻溢出時微幅縮短一般攻擊施法冷卻。
 function nextCastCooldown(current, p, support) {
     let carry = Number(current);
     carry = Number.isFinite(carry) && carry < 0 ? Math.max(-0.999999, carry) : 0;
@@ -2954,6 +2952,7 @@ const RELIC_EQUIPMENT_VARIANTS = [
             if (base[key] !== undefined) throw new Error('Relic effect conflicts with base: ' + id + '/' + key);
         }
         Object.assign(item, effects);
+        if (id === 'relic_echo_flame_avatar' || id === 'relic_echo_iv_imp') item.hit = 6;   // 💎 v4.65.9 移除 T3 惡魔斧頭石負命中（50% → 命+3）
         DB.items[id] = item;
         ITEM_WEIGHTS[item.n] = ITEM_WEIGHTS[base.n] || 0;
         const drops = MOB_DROPS[mob.n] || (MOB_DROPS[mob.n] = []);
@@ -3219,7 +3218,7 @@ const WEAPON_GRADE_META = {
         key: 'normal', rank: 1, name: '一般', badge: '【一般・白】', shortBadge: '一般',
         color: '#e2e8f0', colorClass: 'c-grade-normal', glowClass: '', borderColor: '#94a3b8',
         physDmgPct: 0, ignHardPct: 0, magicDmgPct: 0, ignMrPct: 0,
-        maxReforgeSlots: 1, maxQualityTier: 1,
+        maxReforgeSlots: 1, maxReforgeTier: 2, maxQualityTier: 1,
         worldTag: '🌍 一般世界', worldDropNote: '一般世界基礎掉落／商店購入',
         dismantle: { id: 'mat_rough_stone', cnt: 3 }
     },
@@ -3227,7 +3226,7 @@ const WEAPON_GRADE_META = {
         key: 'uncommon', rank: 2, name: '高級', badge: '【高級・綠】', shortBadge: '高級',
         color: '#4ade80', colorClass: 'c-grade-uncommon', glowClass: 'uncommon-glow', borderColor: '#22c55e',
         physDmgPct: 0, ignHardPct: 3, magicDmgPct: 0, ignMrPct: 2,
-        maxReforgeSlots: 2, maxQualityTier: 2,
+        maxReforgeSlots: 2, maxReforgeTier: 2, maxQualityTier: 2,
         worldTag: '🌍 一般世界', worldDropNote: '一般世界進階掉落／工匠鍛造',
         dismantle: { id: 'new_item_180', cnt: 5 }
     },
@@ -3235,7 +3234,7 @@ const WEAPON_GRADE_META = {
         key: 'rare', rank: 3, name: '稀有', badge: '【稀有・藍】', shortBadge: '稀有',
         color: '#60a5fa', colorClass: 'c-grade-rare', glowClass: 'rare-glow', borderColor: '#3b82f6',
         physDmgPct: 0, ignHardPct: 8, magicDmgPct: 0, ignMrPct: 5,
-        maxReforgeSlots: 3, maxQualityTier: 3,
+        maxReforgeSlots: 3, maxReforgeTier: 3, maxQualityTier: 3,
         worldTag: '🌍 一般 / 🔮 席琳世界', worldDropNote: '席琳世界掉落率額外 ×1.5',
         dismantle: { id: 'mat_grade_rare_essence', cnt: 1 }
     },
@@ -3243,7 +3242,7 @@ const WEAPON_GRADE_META = {
         key: 'hero', rank: 4, name: '英雄', badge: '【英雄・紫】', shortBadge: '英雄',
         color: '#c084fc', colorClass: 'c-grade-hero', glowClass: 'hero-glow', borderColor: '#a855f7',
         physDmgPct: 0, ignHardPct: 14, magicDmgPct: 0, ignMrPct: 9,
-        maxReforgeSlots: 3, maxQualityTier: 4,
+        maxReforgeSlots: 3, maxReforgeTier: 4, maxQualityTier: 4,
         worldTag: '🔮 席琳世界推薦', worldDropNote: '席琳世界掉落率 ×1.5／瘋狂席琳 ×2.5',
         dismantle: { id: 'mat_grade_hero_soul', cnt: 1 }
     },
@@ -3251,7 +3250,7 @@ const WEAPON_GRADE_META = {
         key: 'legend', rank: 5, name: '傳說', badge: '【傳說・金】', shortBadge: '傳說',
         color: '#fbbf24', colorClass: 'c-legend', glowClass: 'legend-glow', borderColor: '#f59e0b',
         physDmgPct: 0, ignHardPct: 22, magicDmgPct: 0, ignMrPct: 14,
-        maxReforgeSlots: 3, maxQualityTier: 4,
+        maxReforgeSlots: 3, maxReforgeTier: 4, maxQualityTier: 4,
         worldTag: '🔮 席琳世界專屬', worldDropNote: '製作須席琳結晶；瘋狂席琳直落率 ×2.5',
         dismantle: { id: 'mat_grade_legend_core', cnt: 1 }
     },
@@ -3259,7 +3258,7 @@ const WEAPON_GRADE_META = {
         key: 'mythic', rank: 6, name: '神話', badge: '【神話・紅】', shortBadge: '神話',
         color: '#ff5e7e', colorClass: 'c-mythic', glowClass: 'mythic-glow', borderColor: '#f43f5e',
         physDmgPct: 0, ignHardPct: 30, magicDmgPct: 0, ignMrPct: 20,
-        maxReforgeSlots: 4, maxQualityTier: 4,
+        maxReforgeSlots: 4, maxReforgeTier: 4, maxQualityTier: 4,
         worldTag: '🔥 瘋狂席琳專屬', worldDropNote: '製作須遺物席琳結晶；瘋狂席琳直落率 ×2.0（吉爾塔斯王座亦保留直落）',
         dismantle: null
     }
@@ -3417,6 +3416,13 @@ function getWeaponGradeMaxQuality(item) {
     return meta ? meta.maxQualityTier : 4;
 }
 
+// 🎰 奇岩重鑄檔位上限（方案 A：僅覆寫非遺物武器，維持武捲 +15 浪漫、防止誤把高階材料砸在過渡武）
+//   白/綠=2(T1~T2)、藍=3(T1~T3)、紫/金/紅=4(T1~T4)；遺物與防具/飾品皆回傳 4（全開放）
+function getWeaponGradeMaxReforgeTier(item) {
+    let meta = getWeaponGradeMeta(item);
+    return (meta && meta.maxReforgeTier) ? meta.maxReforgeTier : 4;
+}
+
 // 🌍 三大世界難度・神話掉落分流單一真相（v4.62.1）
 //   • 一般世界（normal）：過渡新手期，不掉神話製作材料／關鍵核心／神話成品裝備武器
 //   • 一般席琳（sherine）：開放神話製作材料（闇龍／光龍素材、席琳結晶等），不直接掉神話關鍵核心與成品神話裝
@@ -3551,3 +3557,210 @@ function getWeaponGradeWorldTag(metaOrId, p) {
     return meta.worldTag || '';
 }
 
+// =========================================================================
+// 📦 標準魔物等級參考與標準掉落模板產生器（方案 B・專供未來新魔物使用，不動舊怪）
+//    • 掉率單位統一為百分比數值 (0, 100]（如 10 = 10%、0.1 = 0.1%）
+//    • 自動維持：四色寶石（同色已存在階級間）一般 >= 品質 >= 高品質、非頭目單項 < 25%、零同怪重複、不污染既有條目
+//    • 載入順序：請於 DB.items 定義後、js/44-relic-stones.js 載入前呼叫，確保新遺物石一併被正規化
+// =========================================================================
+const STANDARD_MOB_LEVEL_BENCHMARKS = Object.freeze({
+    normal: Object.freeze({
+        1: Object.freeze({ label: 'T1 (Lv.1~15)',  minLv: 1,  maxLv: 15, hp: 30,    ac: 0,   mr: 15,  dr: 0,  hit: 0,  atkSpd: 2.00, avgPhys: 10,  avgMag: 11,  hardMed: 15, exp: 25,    gold: 20 }),
+        2: Object.freeze({ label: 'T2 (Lv.16~30)', minLv: 16, maxLv: 30, hp: 250,   ac: -14, mr: 20,  dr: 0,  hit: 22, atkSpd: 2.00, avgPhys: 36,  avgMag: 36,  hardMed: 15, exp: 626,   gold: 140 }),
+        3: Object.freeze({ label: 'T3 (Lv.31~45)', minLv: 31, maxLv: 45, hp: 500,   ac: -26, mr: 35,  dr: 0,  hit: 45, atkSpd: 2.00, avgPhys: 73,  avgMag: 106, hardMed: 35, exp: 1522,  gold: 214 }),
+        4: Object.freeze({ label: 'T4 (Lv.46~60)', minLv: 46, maxLv: 60, hp: 1274,  ac: -50, mr: 60,  dr: 0,  hit: 61, atkSpd: 2.00, avgPhys: 108, avgMag: 146, hardMed: 35, exp: 2705,  gold: 372 }),
+        5: Object.freeze({ label: 'T5 (Lv.61~75)', minLv: 61, maxLv: 75, hp: 3200,  ac: -65, mr: 100, dr: 0,  hit: 78, atkSpd: 1.80, avgPhys: 158, avgMag: 268, hardMed: 60, exp: 3980,  gold: 900 }),
+        6: Object.freeze({ label: 'T6 (Lv.76~85)', minLv: 76, maxLv: 85, hp: 15200, ac: -78, mr: 148, dr: 14, hit: 83, atkSpd: 1.35, avgPhys: 244, avgMag: 288, hardMed: 60, exp: 11200, gold: 4067 }),
+        7: Object.freeze({ label: 'T7 (Lv.86~99)', minLv: 86, maxLv: 99, hp: 29500, ac: -85, mr: 206, dr: 24, hit: 98, atkSpd: 1.25, avgPhys: 374, avgMag: 470, hardMed: 85, exp: 14400, gold: 4655 })
+    }),
+    boss: Object.freeze({
+        2: Object.freeze({ label: 'T2 (Lv.16~30)', minLv: 16, maxLv: 30, hp: 3200,   ac: -26, mr: 35,  dr: 4,  hit: 34,  atkSpd: 1.35, avgPhys: 58,  avgMag: 73,  hardMed: 35, exp: 1800,  gold: 3250 }),
+        3: Object.freeze({ label: 'T3 (Lv.31~45)', minLv: 31, maxLv: 45, hp: 2200,   ac: -38, mr: 50,  dr: 0,  hit: 64,  atkSpd: 2.00, avgPhys: 146, avgMag: 262, hardMed: 35, exp: 2117,  gold: 620 }),
+        4: Object.freeze({ label: 'T4 (Lv.46~60)', minLv: 46, maxLv: 60, hp: 12500,  ac: -50, mr: 70,  dr: 0,  hit: 74,  atkSpd: 2.00, avgPhys: 168, avgMag: 292, hardMed: 35, exp: 3601,  gold: 750 }),
+        5: Object.freeze({ label: 'T5 (Lv.61~75)', minLv: 61, maxLv: 75, hp: 30000,  ac: -66, mr: 88,  dr: 0,  hit: 86,  atkSpd: 1.50, avgPhys: 423, avgMag: 556, hardMed: 49, exp: 4300,  gold: 2650 }),
+        6: Object.freeze({ label: 'T6 (Lv.76~85)', minLv: 76, maxLv: 85, hp: 77000,  ac: -80, mr: 165, dr: 20, hit: 95,  atkSpd: 1.40, avgPhys: 660, avgMag: 724, hardMed: 75, exp: 11000, gold: 7750 }),
+        7: Object.freeze({ label: 'T7 (Lv.86~99)', minLv: 86, maxLv: 99, hp: 232000, ac: -96, mr: 235, dr: 28, hit: 110, atkSpd: 1.30, avgPhys: 629, avgMag: 623, hardMed: 95, exp: 20000, gold: 33500 })
+    })
+});
+
+// 屬性對應四色寶石（[一般, 品質, 高品質]）
+const STANDARD_GEM_BY_ELE = Object.freeze({
+    fire:  Object.freeze(['new_item_157', 'new_item_158', 'new_item_159']), // 紅寶石系
+    water: Object.freeze(['new_item_160', 'new_item_161', 'new_item_162']), // 藍寶石系
+    wind:  Object.freeze(['new_item_154', 'new_item_155', 'new_item_156']), // 綠寶石系
+    earth: Object.freeze(['new_item_151', 'new_item_152', 'new_item_153']), // 鑽石系
+    none:  Object.freeze(['new_item_151', 'new_item_152', 'new_item_153'])  // 鑽石系
+});
+
+function tierFromMobLv(lv) {
+    let n = Number(lv);
+    if (!Number.isFinite(n) || n < 1) return 1;
+    if (n <= 15) return 1;
+    if (n <= 30) return 2;
+    if (n <= 45) return 3;
+    if (n <= 60) return 4;
+    if (n <= 75) return 5;
+    if (n <= 85) return 6;
+    return 7;
+}
+
+// 依等級段 (1~7 整數)、rank ('normal' | 'elite' | 'boss') 與屬性寶石色，組裝第 1~2 層標準基礎池並合併專屬特產 specials
+// 支援 exclude: ['itemId', ...] 移除不需要的基礎池條目；specials 同 itemId 會覆蓋基礎池掉率（可調高或調低）
+function buildStandardMobDrops(opts) {
+    let o = opts || {};
+    let _warn = (typeof console !== 'undefined' && console.warn) ? console.warn.bind(console) : function () {};
+
+    let tier;
+    if (o.tier !== undefined) {
+        let tNum = Number(o.tier);
+        if (!Number.isInteger(tNum) || tNum < 1 || tNum > 7) {
+            _warn('[StandardDrops] tier 非法（須為 1~7 整數）:', o.tier);
+            return [];
+        }
+        tier = tNum;
+    } else {
+        let lvNum = Number(o.lv);
+        if (!Number.isFinite(lvNum) || lvNum < 1) {
+            _warn('[StandardDrops] 缺少合法 lv 或 tier:', o);
+            return [];
+        }
+        tier = tierFromMobLv(lvNum);
+    }
+
+    let rank;
+    if (o.rank !== undefined) {
+        if (!['normal', 'elite', 'boss'].includes(o.rank)) {
+            _warn('[StandardDrops] rank 非法（限 normal / elite / boss）:', o.rank);
+            return [];
+        }
+        rank = o.rank;
+    } else {
+        rank = o.isBoss ? 'boss' : 'normal';
+    }
+
+    let gems = STANDARD_GEM_BY_ELE[o.ele] || STANDARD_GEM_BY_ELE.none;
+    let includeBase = (o.includeBase !== false);
+    let allowHighRate = !!o.allowHighRate;
+    let excludeSet = new Set(Array.isArray(o.exclude) ? o.exclude.map(String) : []);
+
+    let base = [];
+    if (includeBase) {
+        if (rank === 'boss') {
+            // 頭目基礎池：高機率武/防卷＋祝福卷＋品質/高品質寶石（同色現存階級嚴守 一般 >= 品質 >= 高品質）
+            if (tier <= 3) {
+                base.push(['scroll_weapon', 20], ['scroll_armor', 20], [gems[0], 18], [gems[1], 8]);
+            } else if (tier <= 5) {
+                base.push(['scroll_weapon', 30], ['scroll_armor', 30], ['scroll_weapon_b', 4], ['scroll_armor_b', 4], [gems[1], 15], [gems[2], 4]);
+            } else {
+                base.push(['scroll_weapon', 40], ['scroll_armor', 40], ['scroll_weapon_b', 8], ['scroll_armor_b', 8], ['scroll_acc', 12], [gems[1], 20], [gems[2], 8]);
+            }
+        } else {
+            // 一般小怪／菁英怪基礎池（全項嚴守 < 25%，同色現存寶石嚴守遞減）
+            let mul = (rank === 'elite') ? 2.0 : 1.0;
+            let capN = (v) => +Math.min(24, v * mul).toFixed(4);
+            if (tier === 1) {
+                base.push(['potion_heal', capN(10)], [gems[0], capN(1.5)]);
+            } else if (tier === 2) {
+                base.push(['potion_heal', capN(8)], ['potion_haste', capN(3)], [gems[0], capN(2)], ['scroll_armor', capN(0.3)]);
+            } else if (tier === 3) {
+                base.push(['potion_strong', capN(8)], [gems[0], capN(2.5)], [gems[1], capN(0.5)], ['scroll_weapon', capN(0.4)], ['scroll_armor', capN(0.5)]);
+            } else if (tier === 4) {
+                base.push(['potion_strong', capN(8)], [gems[0], capN(3)], [gems[1], capN(0.8)], ['scroll_weapon', capN(0.6)], ['scroll_armor', capN(0.8)]);
+            } else if (tier === 5) {
+                base.push(['potion_ult', capN(8)], [gems[0], capN(3.5)], [gems[1], capN(1.0)], [gems[2], capN(0.15)], ['scroll_weapon', capN(0.8)], ['scroll_armor', capN(1.0)]);
+            } else {
+                base.push(['potion_ult', capN(10)], [gems[1], capN(1.5)], [gems[2], capN(0.25)], ['scroll_weapon', capN(1.2)], ['scroll_armor', capN(1.5)], ['scroll_weapon_b', capN(0.05)], ['scroll_armor_b', capN(0.06)]);
+            }
+        }
+    }
+
+    let merged = new Map();
+    let pushRow = (row, isSpecial) => {
+        if (!Array.isArray(row) || !row[0]) return;
+        let id = String(row[0]);
+        if (!isSpecial && excludeSet.has(id)) return;
+        let rate = Number(row[1]);
+        if (!Number.isFinite(rate) || rate <= 0) {
+            _warn('[StandardDrops] 非法掉率已略過:', id, row[1]);
+            return;
+        }
+        if (rate > 100) {
+            _warn('[StandardDrops] 掉率超過 100 已壓回 100:', id, rate);
+            rate = 100;
+        }
+        if (rank !== 'boss' && !allowHighRate && rate >= 25) {
+            _warn('[StandardDrops] 非王怪掉率 >= 25% 已壓回 24%（如屬任務白名單請傳 allowHighRate:true）:', id, rate);
+            rate = 24;
+        }
+        if (typeof DB !== 'undefined' && DB && DB.items && !DB.items[id]) {
+            _warn('[StandardDrops] 無效物品 ID 已略過:', id);
+            return;
+        }
+        if (merged.has(id)) {
+            merged.set(id, isSpecial ? rate : Math.max(merged.get(id), rate));
+        } else {
+            merged.set(id, rate);
+        }
+    };
+
+    for (let r of base) pushRow(r, false);
+    if (Array.isArray(o.specials)) {
+        for (let r of o.specials) pushRow(r, true);
+    }
+    return Array.from(merged.entries());
+}
+
+// 安全登錄至 MOB_DROPS[mobName]：
+//   • 若 mobName 已有掉落表且未顯式傳 allowMergeExisting:true，直接警告並拒絕改動，杜絕撞名污染舊怪！
+//   • 即使開啟 allowMergeExisting:true，對既有 itemId 亦保留原值且絕不原地改寫原陣列參照
+function registerStandardMobDrops(mobName, opts) {
+    if (!mobName || typeof MOB_DROPS === 'undefined' || !MOB_DROPS) return [];
+    let _warn = (typeof console !== 'undefined' && console.warn) ? console.warn.bind(console) : function () {};
+    let o = opts || {};
+    let hasExisting = Array.isArray(MOB_DROPS[mobName]) && MOB_DROPS[mobName].length > 0;
+    if (hasExisting && !o.allowMergeExisting) {
+        _warn('[StandardDrops] 目標魔物已有掉落表，拒絕覆寫／追加以避免污染舊怪（如確認要增量併入請設 allowMergeExisting:true）:', mobName);
+        return MOB_DROPS[mobName];
+    }
+    let rows = buildStandardMobDrops(o);
+    if (!rows.length) return MOB_DROPS[mobName] || [];
+    let target = hasExisting ? MOB_DROPS[mobName].map(r => (Array.isArray(r) ? r.slice() : r)) : [];
+    let seenIds = new Set();
+    for (let i = 0; i < target.length; i++) {
+        if (Array.isArray(target[i]) && target[i][0]) seenIds.add(target[i][0]);
+    }
+    for (let r of rows) {
+        if (seenIds.has(r[0])) {
+            _warn('[StandardDrops] 已有條目，保留原值:', mobName, r[0]);
+        } else {
+            seenIds.add(r[0]);
+            target.push([r[0], r[1]]);
+        }
+    }
+    MOB_DROPS[mobName] = target;
+    return target;
+}
+
+// ⚰️ v4.65.1 第 5 章七封印墓園 1F～7F（21 隻）標準掉落（依 DB.mobs 等級 T6/T7 與屬性自動配齊）
+(function registerChapter5SealsStandardDrops() {
+    if (typeof DB === "undefined" || !DB.mobs || typeof registerStandardMobDrops !== "function") return;
+    const sealIds = [
+        "seal_m1_soldier", "seal_m1_guard", "seal_m1_spear",
+        "seal_m2_mage", "seal_m2_priest", "seal_m2_vamp",
+        "seal_m3_knight", "seal_m3_priest", "seal_m3_bow",
+        "seal_m4_gen", "seal_m4_giant", "seal_m4_dk",
+        "seal_m5_golem", "seal_m5_mage", "seal_m5_lich",
+        "seal_m6_knight", "seal_m6_mummy", "seal_m6_zombie",
+        "seal_m7_priest", "seal_m7_giant", "seal_m7_reaper"
+    ];
+    for (let i = 0; i < sealIds.length; i++) {
+        let m = DB.mobs[sealIds[i]];
+        if (!m || !m.n) continue;
+        registerStandardMobDrops(m.n, {
+            lv: m.lv,
+            rank: "normal",
+            ele: m.e || "none",
+            specials: m.lv >= 86 ? [["mat_black_blood", 1.2], ["mat_soulstone_shard", 3]] : [["mat_soulstone_shard", 2]]
+        });
+    }
+})();

@@ -79,11 +79,13 @@ function antHelperGuardReductionPercent(magicResistance) {
 function applyReforgeAffixes(d, p, affixes, item) {
     if (item) { item.hardSkinIgnorePct = 0; item.hardSkinPenPts = 0; item.sunderAffix = null; item.reforgeVampPct = 0; item.stunResist = 0; item.freezeResist = 0; item.paralyzeResist = 0; item.sleepResist = 0; }   // 每次重算先歸零，重鑄洗掉詞綴後才不會殘留舊效果
     if (!affixes || !Array.isArray(affixes)) return;
-    let _resBonus = (typeof getReforgeResonance === 'function') ? (getReforgeResonance(affixes).bonusPct || 0) : 0;
+    let _effAff = (item && affixes === item.reforgeAffixes && typeof getEffectiveReforgeAffixes === 'function') ? getEffectiveReforgeAffixes(item) : affixes;
+    if (!_effAff || !_effAff.length) return;
+    let _resBonus = (typeof getReforgeResonance === 'function') ? (getReforgeResonance(_effAff).bonusPct || 0) : 0;
     let _rm = 1 + _resBonus / 100;
     let sv = v => Math.round((Number(v) || 0) * _rm);
     let sf = v => Math.round((Number(v) || 0) * _rm * 100) / 100;
-    affixes.forEach(aff => {
+    _effAff.forEach(aff => {
         if (!aff || !aff.key) return;
         if (aff.key === 'physDmgBonus') { let _v = sv(aff.val); d.meleeDmg += _v; d.rangedDmg += _v; }
         else if (aff.key === 'physDmgPct') { let _v = sv(aff.val); d.meleeDmgPct += _v; d.rangedDmgPct += _v; }
@@ -273,7 +275,7 @@ function recomputeStats() {
     d.str = b.str + a.str + (pn.str||0); d.dex = b.dex + a.dex + (pn.dex||0); d.con = b.con + a.con + (pn.con||0); d.int = b.int + a.int + (pn.int||0); d.wis = b.wis + a.wis + (pn.wis||0);
     d.cha = (b.cha || 0) + (a.cha || 0) + (pn.cha||0);   // 魅力：第六屬性（配點＋萬能藥本就≤60；裝備／buff 可突破 60）
 
-    d.ac = 10; d.er = 0; d.dr = 0;
+    d.ac = 10; d.er = 0; d.dr = 0; d.block = 0;
     d.meleeDmg = 0; d.meleeHit = 0; d.meleeCrit = 0; d.meleeDmgPct = 0;
     d.crushDr = 0; d.meleeHaste = 0; d.atkSpdPct = 0; d.ancAllDmgPct = 0; d.ancIgnoreMrPct = 0;   // 🏺 遺物 第二批：受重擊減傷% / 裝近戰武器攻速% / 通用攻速% ； ✨ v4.19 遠古系最終傷% / 無視MR%
     d.hpRegenFaster = 0; d.noEvade = false;   // 🏺 遺物 第十六批：巨魔的再生戒指（HP恢復間隔縮短秒數）／笨重的鋼鐵石盾（無法迴避）
@@ -377,13 +379,13 @@ function recomputeStats() {
 
     // 🏺 v3.7.20 百變化身（手套 polyAllStats/polyAtkSpdPct）與 🦋 v7.9.15 天堂R 變身全屬性（如真夏納覺醒）：
     //    置於 Phase 1 段（上限夾擠前）→ 屬性實際吃進衍生值（HP/近傷/命中）；若武器與變身限制不符（_earlyPolyOk=false）則不生效。
-    { let _earlyPoly = p._setPoly || ((p.buffs && p.buffs.poly > 0 && p.poly) ? p.poly : null);
+    { if (p.poly && typeof lrSyncPolyState === 'function') lrSyncPolyState(p.poly);
+      let _earlyPoly = p._setPoly || ((p.buffs && p.buffs.poly > 0 && p.poly) ? p.poly : null);
       let _earlyPolyOk = !!(_earlyPoly && (p._setPoly || typeof lrMorphWeaponCompatible !== 'function' || lrMorphWeaponCompatible(_earlyPoly, p)));
       let _mag = (p.eq && p.eq.gloves) ? DB.items[p.eq.gloves.id] : null;
       if (_mag && _mag.polyAllStats && _earlyPolyOk) {
           let _mn = _mag.polyAllStats;
           d.str += _mn; d.dex += _mn; d.con += _mn; d.int += _mn; d.wis += _mn; d.cha += _mn;
-          d.atkSpdPct += (_mag.polyAtkSpdPct || 0);
       }
       if (_earlyPolyOk && _earlyPoly.allStats > 0) {
           let _as = _earlyPoly.allStats;
@@ -980,9 +982,14 @@ d.mr += (baseMr + bonusMr);
     if(p.buffs.sk_elf_winddash > 0) { d.er += 15; }   // 🌪️ v4.32 風之疾走：ER+15、移速+33%（移除連乘攻速+15%以拉平四屬妖精差距）
     if(p.buffs.sk_elf_stormshot > 0) { d.rangedCrit += 22; d.rangedCritDmg += 50; }   // 🌪️ v4.32 暴風神射：移除攻速+20%→改遠爆+22%、遠爆傷+50%
     if(p.buffs.sk_elf_blazewpn > 0) { d.meleeCrit += 12; d.meleeCritDmg += 30; }   // 🔥 烈炎武器（火妖平衡）：近爆率+12%、近爆傷+30%
+    // 🐉 第三波四龍守護藥水：對應屬性抗性 +10（30 分鐘互斥）
+    if(p.buffs.dragonward_earth > 0) d.resEarth += 10;
+    if(p.buffs.dragonward_water > 0) d.resWater += 10;
+    if(p.buffs.dragonward_wind > 0)  d.resWind  += 10;
+    if(p.buffs.dragonward_fire > 0)  d.resFire  += 10;
     { let _clvW = p.eq.wpn ? DB.items[p.eq.wpn.id] : null; let _clvOn = !p.classicMode && ((p.statuses && p.statuses.cleave > 0) || (p.mastery === 'k_cleave' && _clvW && _clvW.eff === 'cleave')); if(_clvOn) { spdMult *= (p.mastery === 'k_cleave' ? (1/1.5) : (1/1.2)); if (p.mastery === 'k_cleave') { d.meleeDmgPct += 35; d.extraHit += 18; } } }   // 切割：攻速+20%（🏅 切割精通：+50%、近傷+35%、額外命中+18）
     if (typeof player !== 'undefined' && p === player && !p._allyName && (p._crushFuryUntil || 0) > state.ticks) spdMult *= (1/1.2);   // 🔨 v3.6.47 重裝戰士的粉碎鎚：即死觸發攻速+20%（8秒·js/04 授予·js/03 到期重算·經典亦生效比照即死本體；傭兵版走 _crushFuryTicks 於 js/06 攻擊間隔）
-    { let _ffOn = typeof player !== 'undefined' && p === player && !p._allyName && (p._fangFuryUntil || 0) > state.ticks; let _ffw = p.eq.wpn && DB.items[p.eq.wpn.id]; spdMult *= critFurySpeedMultiplier(_ffOn, _ffw && _ffw.critFuryHaste && _ffw.critFuryHaste.pct); }   // 🏺 v3.7.52 邪惡利牙：爆擊觸發攻速+30%（5秒·js/04 授予·js/03 到期重算；傭兵版走 _fangFuryTicks 於 js/06 攻擊間隔）
+    { let _ffOn = typeof player !== 'undefined' && p === player && !p._allyName && (p._fangFuryUntil || 0) > state.ticks; let _ffw = p.eq.wpn && DB.items[p.eq.wpn.id]; spdMult *= critFurySpeedMultiplier(_ffOn, (_ffw && _ffw.critFuryHaste && _ffw.critFuryHaste.pct) || p._fangFuryPct); }   // 🏺 v3.7.52 邪惡利牙＋💎遺物石：爆擊觸發攻速提升（5秒·js/04 授予·js/03 到期重算；傭兵版走 _fangFuryTicks 於 js/06 攻擊間隔）
     { let _swMelee = p.eq.wpn ? DB.items[p.eq.wpn.id] : null; if(p.mastery === 'e_sword' && _swMelee && !_swMelee.w2h && !_swMelee.isBow && !_swMelee.ranged) { spdMult *= (1/1.5); d.meleeDmgPct += 20; } }   // 🏅 劍術精通：持單手近戰武器攻速+50%、近傷+20%
     { let _aw = p.eq.wpn ? getWeaponTags(p.eq.wpn.id) : []; let _ow = p.eq.offwpn ? getWeaponTags(p.eq.offwpn.id) : []; if(p.mastery === 'k_giantaxe' && (_aw.includes('雙手鈍器') || _ow.includes('雙手鈍器'))) spdMult *= (1/1.3); else if(p.mastery === 'k_dualaxe' && _aw.includes('單手鈍器') && p.eq.offwpn && _ow.includes('單手鈍器')) spdMult *= (1/1.3); }   // ⚔️ 巨斧精通(主手或副手任一持雙手鈍器·符合「持雙手鈍器+30%」描述·含混裝)／雙斧精通(主副手皆單手鈍器)：攻速+30%
     { let _rw = p.eq.wpn ? getWeaponTags(p.eq.wpn.id) : []; if(p.mastery === 'k_royal_sword' && (_rw.includes('單手劍') || _rw.includes('雙手劍'))) { spdMult *= (1/1.5); d.meleeCrit += 12; d.meleeCritDmg += 40; } }   // 👑 劍術精通：裝單手劍／雙手劍攻速+50%、近爆率+12%、近爆傷+40%
@@ -997,14 +1004,27 @@ d.mr += (baseMr + bonusMr);
     if (typeof rsApplyAllSocketedStats === 'function') rsApplyAllSocketedStats(p, d);   // 💎 v7.0 全裝備遺物石鑲嵌屬性＋專屬古物昇華共鳴
     if (typeof storyApplyPassiveStats === 'function') storyApplyPassiveStats(p, d);   // 📜 v4.15 主線章節通關稱號永久能力加成
     let _rsLate = (typeof rsSyncRecomputeLate === 'function') ? rsSyncRecomputeLate(p, d) : null;
+    // 💎 v4.65.10 遺物石常駐加速（equipHaste，如鬼魅魔影）：改走與伊娃之盾／惡魔武器同口徑的 _equipHaste 旗標（1/1.33，與加速術/加速藥水/伊娃之盾不重疊）
+    if (_rsLate && _rsLate.equipHaste) {
+        if (!(p.buffs.haste > 0 || p._equipHaste || _mercPots)) spdMult *= (1/1.33);
+        p._equipHaste = true;
+    }
     // 🏺 v3.6.44 守護獸的難題（斗篷·playerHardSkin）：裝備→硬皮池初始化 30；卸下→清除（僅主玩家·傭兵換身 _allyName 不吃·runtime 欄位不入檔）
     if (typeof player !== 'undefined' && p === player && !p._allyName) { let _ghs = (p.eq.cloak && (DB.items[p.eq.cloak.id] || {}).playerHardSkin) || (typeof rsHasFlag === 'function' && rsHasFlag(p, 'playerHardSkin')); if (_ghs) { if (p._hardSkinPool == null) p._hardSkinPool = 30; } else if (p._hardSkinPool != null) delete p._hardSkinPool; }
-    if(d.atkSpdPct !== 0) spdMult *= (1 / (1 + d.atkSpdPct / 100));   // 🏺 遺物 綠色妖鬼的指甲 +20%／🏺 鎧甲守衛的笨重巨劍 -50%（負值＝攻速變慢·間隔加倍·v3.1.52 由 >0 改 !==0 使負值生效）
-    // ⚠️ 必須連 buffs.poly 一起檢查（與 542 行的 _polyForm 同口徑）：p.poly 只是「上次變成什麼」的紀錄，
-    //    全專案沒有任何路徑會在 buffs.poly 歸零時把它清成 null，只看物件存在＝變身期滿後攻速加成永久殘留。
-    // 🦋 v7.9.15 先檢查武器限制：帶武器限制之天堂R／特殊變身若裝備不符武器，則不得享有任何變身攻速與加成。
-    let _polyWeaponOkPre = !!(p._setPoly || (p.buffs.poly > 0 && p.poly && (typeof lrMorphWeaponCompatible !== 'function' || lrMorphWeaponCompatible(p.poly, p))));
-    { let _polySpd = _polyWeaponOkPre ? ((_rsLate && _rsLate.polyAtkSpdPct) || 0) : 0; if (_polyWeaponOkPre) { try { for (let _k in p.eq) { let _e = p.eq[_k]; if (_e && DB.items[_e.id] && DB.items[_e.id].polyAtkSpdPct) _polySpd += DB.items[_e.id].polyAtkSpdPct; } } catch (e) {} } if (_polySpd > 0) spdMult *= (1 / (1 + _polySpd / 100)); }   // 🏺 v3.2.17 浣熊的變身葉：變身狀態時攻擊速度 +20%（需裝備·限變身期間且武器相符）
+    // 🦋 v4.65.10 變身武器相容同步提前至攻速結算前：確保切換武器時傳統變身重抽、天堂R/特殊變身鎖定與遺物石變身攻速口徑完全一致
+    p._polyWeaponBlocked = false;
+    if (p.poly && typeof lrSyncPolyState === 'function') lrSyncPolyState(p.poly);
+    if (p.poly && p.buffs.poly > 0 && !polyFormMatchesEquippedWeapon(p.poly, p)) {
+        if (p.poly.lrMorph || p.poly.specialMorph) {
+            p._polyWeaponBlocked = true;
+        } else {
+            p.poly = getPolyState();
+        }
+    }
+    // 🐾 v4.65.10 變身攻速（浣熊的變身葉／百變化身等）：於變身狀態且武器相符時，改以「加算」併入 d.atkSpdPct（不再獨立連乘）
+    let _polyWeaponOkPre = !!(p._setPoly || (p.buffs.poly > 0 && p.poly && !p._polyWeaponBlocked));
+    { let _polySpd = _polyWeaponOkPre ? ((_rsLate && _rsLate.polyAtkSpdPct) || 0) : 0; if (_polyWeaponOkPre) { try { for (let _k in p.eq) { let _e = p.eq[_k]; if (_e && DB.items[_e.id] && DB.items[_e.id].polyAtkSpdPct) _polySpd += DB.items[_e.id].polyAtkSpdPct; } } catch (e) {} } if (_polySpd > 0) d.atkSpdPct += _polySpd; }
+    if(d.atkSpdPct !== 0) spdMult *= (1 / (1 + d.atkSpdPct / 100));   // 🏺 遺物攻速%＋變身攻速%（加算合併）／鎧甲守衛的笨重巨劍 -50%（負值＝攻速變慢·v3.1.52）
     { let _mhw = p.eq.wpn ? DB.items[p.eq.wpn.id] : null; if(d.meleeHaste > 0 && _mhw && !_mhw.isBow && !_mhw.ranged) spdMult *= (1 / (1 + d.meleeHaste / 100)); }   // 🏺 遺物 狂野的鬃毛外套：裝備近距離武器時攻速 +meleeHaste%
     if(p.buffs.blue > 0) d.mpR += getWisBlueBonus(d.wis);          // 藍色藥水：依精神提升MP恢復
     if(p.buffs.cautious > 0 || (_mercPots && p.cls === 'mage')) { d.magicDmg += 2; d.mpR += 2; }      // 慎重藥水；法師傭兵常駐
@@ -1065,24 +1085,13 @@ d.mr += (baseMr + bonusMr);
         }
     }
 
-    // 變形卷軸變身依目前武器分流：
-    //   ・傳統常規變身：換成不同武器類型時立即重抽相符形態；
-    //   ・🦋 v7.9.15 天堂R／特殊變身（lrMorph/specialMorph）：保留外觀紀錄但鎖住攻速覆蓋與全部變身能力加成（_polyWeaponBlocked=true），待換回符合武器即恢復。
-    p._polyWeaponBlocked = false;
+    // 重置變身衍生暫存欄位（_polyWeaponBlocked 與 p.poly 武器相容已於上方攻速結算前完成同步）
     p._polyHardSkinIgnorePct = 0;
     p._polySpellIgnoreMrPct = 0;
     p._polyDragonDmgPct = 0;
     p._polyVampPct = 0;
     p._polyFireReflect = 0;
     d._polyAbnormalResist = 0;
-    if (p.poly && typeof lrSyncPolyState === 'function') lrSyncPolyState(p.poly);
-    if (p.poly && p.buffs.poly > 0 && !polyFormMatchesEquippedWeapon(p.poly, p)) {
-        if (p.poly.lrMorph || p.poly.specialMorph) {
-            p._polyWeaponBlocked = true;
-        } else {
-            p.poly = getPolyState();
-        }
-    }
     // 變身：套裝變身（_setPoly，僅穿著套裝時生效、卸下立即消失）優先於藥水變身（buffs.poly 計時）
     let _polyForm = p._setPoly || ((p.buffs.poly > 0 && p.poly && !p._polyWeaponBlocked) ? p.poly : null);
     if(_polyForm) {
@@ -1228,12 +1237,12 @@ d.mr += (baseMr + bonusMr);
     // 🏺 人面獅身的漆黑羽翼（drPerEr）：傷害減免 +（完整 ER ÷ N）。ER 的迴避效益遞減由 effResistPct 處理，此處不設上限。
     if (p.eq) { for (let _dk in p.eq) { let _de = p.eq[_dk]; if (!_de) continue; let _dd = DB.items[_de.id];
         if (_dd && _dd.drPerEr) d.dr += relicDrPerErBonus(d.er, _dd.drPerEr); } }
-    // 🏺 v3.7.52 高崙的生命印記（golemMarkDebuff）：受重擊後 3 秒 MR-100（js/04 授予·js/03 到期重算；置於所有 MR 來源之後·可為負值＝魔法傷害被放大）
+    // 🏺 v3.7.52 高崙的生命印記（golemMarkDebuff）：受重擊後 3 秒 MR-100（js/04 授予·js/03 到期重算；置於所有 MR 來源之後·可為負值＝魔法傷害被放大；含遺物石串聯）
     d.mr += golemMarkMrPenalty(
         (p._golemMrDebuffUntil || 0) > state.ticks,
-        !!(p.eq && p.eq.helm && (DB.items[p.eq.helm.id] || {}).golemMarkDebuff));
-    // 🏺 v3.7.54 專精劍術的魔劍士之刀（spellbladeBuff）：消耗MP施放傷害法術後 10 秒·依法術階級提升近傷/近命（1:+1 2:+2 3:+3 4:+6 5:+9 6:+12 7:+15 8:+18 9:+21 10:+25）
-    if ((p._spellbladeUntil || 0) > state.ticks && p.eq && p.eq.wpn && (DB.items[p.eq.wpn.id] || {}).spellbladeBuff) {
+        !!(p.eq && p.eq.helm && (DB.items[p.eq.helm.id] || {}).golemMarkDebuff) || (typeof rsHasFlag === 'function' && rsHasFlag(p, 'golemMarkDebuff')));
+    // 🏺 v3.7.54 專精劍術的魔劍士之刀（spellbladeBuff）：消耗MP施放傷害法術後 10 秒·依法術階級提升近傷/近命（1:+1 2:+2 3:+3 4:+6 5:+9 6:+12 7:+15 8:+18 9:+21 10:+25；含遺物石串聯）
+    if ((p._spellbladeUntil || 0) > state.ticks && ((p.eq && p.eq.wpn && (DB.items[p.eq.wpn.id] || {}).spellbladeBuff) || (typeof rsHasFlag === 'function' && rsHasFlag(p, 'spellbladeBuff')))) {
         let _sbB = spellbladeMeleeBonus(p._spellbladeTier);
         d.meleeDmg += _sbB; d.meleeHit += _sbB;
     }
@@ -1353,9 +1362,12 @@ d.mr += (baseMr + bonusMr);
     d.aspd = d.aspd * spdMult;   // 攻速倍率（加速/勇敢/餅乾/精通/裝備等）套入攻擊間隔；施法改由 castIntervalTicks 只讀職業／變身 cast
     if (typeof cpGiltasWaterAtkSpdMult === 'function') {
         let _gwm = cpGiltasWaterAtkSpdMult(p);
-        if (_gwm > 0 && _gwm < 1) d.aspd = d.aspd / _gwm;   // ❄️ v4.22 深淵極凍寒潮：我方攻速 -18%
+        if (_gwm > 0 && _gwm < 1) d.aspd = d.aspd / _gwm;   // ❄️ v4.22/v4.65.8 深淵極凍寒潮：維持於 aspdRaw 內（不提高該王基礎難度，高溢速改以超頻降幅反映）
     }
-    d.aspd = Math.max(0.25, d.aspd);   // v4.32 攻擊速度硬上限：240 APM（最小攻擊間隔 0.25 秒）
+    let _aspdCap = (typeof ASPD_OVERCLOCK_CFG !== 'undefined' && ASPD_OVERCLOCK_CFG.floorSec > 0) ? ASPD_OVERCLOCK_CFG.floorSec : 0.25;
+    d.aspdRaw = d.aspd;
+    d.aspdPen = 1;
+    d.aspd = Math.max(_aspdCap, d.aspdRaw);   // v4.32/v4.65.8 攻擊速度硬上限：240 APM（最小攻擊間隔 0.25 秒）
     if (typeof cpGiltasEarthDebuffActive === 'function' && cpGiltasEarthDebuffActive(p)) {
         d.ac = (d.ac || 0) + 15;                            // ⛰️ v4.22 異界崩裂岩陣：AC 弱化 +15
         d.dr = Math.max(0, Math.floor((d.dr || 0) * 0.80)); // ⛰️ v4.22 異界崩裂岩陣：減傷 -20%
@@ -1393,8 +1405,9 @@ d.mr += (baseMr + bonusMr);
         let _pct = _limit > 0 ? Math.floor(_cur / _limit * 100) : 999;
         let _tier = _pct <= 49 ? 0 : (_pct <= 81 ? 1 : (_pct <= 99 ? 2 : 3));
         d.weightPct = _pct; d.loadTier = _tier; d.weightCur = _cur; d.weightMax = _limit;
-        if (_tier === 2) d.aspd = d.aspd * 1.10;        // v4.34 82~99%：溫和懲罰 攻速 -10%（間隔 ×1.10）
-        else if (_tier === 3) d.aspd = d.aspd * 1.20;   // v4.34 100%+：溫和懲罰 攻速 -20%（間隔 ×1.20）
+        let _wPen = _tier === 2 ? 1.10 : (_tier === 3 ? 1.20 : 1);   // v4.34 82~99%：攻速 -10%；100%+：攻速 -20%
+        d.aspdPen *= _wPen;
+        d.aspd = d.aspd * _wPen;
         if (!_recomputingAlly && typeof player !== 'undefined' && p === player && !p._allyName && typeof state !== 'undefined' && state) {
             let _lastT = (typeof state._lastLoadTier === 'number') ? state._lastLoadTier : 0;
             state._lastLoadTier = _tier;
@@ -1405,21 +1418,21 @@ d.mr += (baseMr + bonusMr);
         }
     }
 
-    // ⚔️ v3.5.100 副手獨立攻速：以「副手/主手 基礎間隔比」× 已完成全部修正的 d.aspd 推導（0＝沒副手）。
-    //   ⭐ 刻意用比例而不是重算一次：d.aspd 上面經過 spdMult（加速術/勇敢藥水/精靈餅乾/行走加速/切割/劍術/巨斧/
-    //      雙斧/王族劍術/奇古獸/魔劍精通、遺物 atkSpdPct、變身 polyAtkSpdPct、meleeHaste）與負重階懲罰（×2/×3），
-    //      而且還可能被變身 profile 整段覆蓋。若副手重算一次，就得把那十幾條逐一複製——漏一條兩手就會不同步。
-    //      用比例則全部自動繼承，只保留「兩把武器種類不同」這唯一該有的差異。
+    // ⚔️ v3.5.100 / v4.65.8 副手獨立攻速：以「副手/主手 基礎間隔比」× 主手未截斷的 d.aspdRaw 推導，再獨立夾 0.25s 並同乘負重懲罰 d.aspdPen（0＝沒副手）。
     //   ⚠️ 間隔與 APM 成反比 → 比例是 主手APM/副手APM（不是反過來）。
     d.aspdOff = 0;
+    d.aspdOffRaw = 0;
     if (p.eq && p.eq.offwpn && typeof atkSpdApm === 'function') {
         let _mApm = atkSpdApm(p), _oApm = atkSpdApm(p, p.eq.offwpn.id);
-        if (_mApm > 0 && _oApm > 0) d.aspdOff = Math.max(0.25, d.aspd * (_mApm / _oApm));   // v4.32 副手同步套用 240 APM 硬上限
+        if (_mApm > 0 && _oApm > 0) {
+            d.aspdOffRaw = d.aspdRaw * (_mApm / _oApm);
+            d.aspdOff = Math.max(_aspdCap, d.aspdOffRaw) * d.aspdPen;   // v4.65.8 副手同套 240 APM 硬上限與負重懲罰
+        }
     }
-    // ⚡ v4.5 極速超頻（方案一・二段混合制）：主手與副手各自保留完整溢出超頻快照（僅衍生欄位、不入存檔）
+    // ⚡ v4.65.8 極速超頻（方案 A・線性收斂增傷）：主手與副手各自依未截斷 raw 保留完整溢出超頻快照（僅衍生欄位、不入存檔）
     if (typeof computeAspdOverclock === 'function') {
-        d.aspdOverclock = computeAspdOverclock(d.aspd, false);
-        d.aspdOffOverclock = (d.aspdOff > 0) ? computeAspdOverclock(d.aspdOff, false) : computeAspdOverclock(1, false);
+        d.aspdOverclock = computeAspdOverclock(d.aspdRaw);
+        d.aspdOffOverclock = (d.aspdOffRaw > 0) ? computeAspdOverclock(d.aspdOffRaw) : computeAspdOverclock(_aspdCap);
     }
     p.mhp = Math.round(p.mhp * 100) / 100;
     p.mmp = Math.round(p.mmp * 100) / 100;
@@ -1927,8 +1940,19 @@ const DANTES_POLY_FORM = { n: "真死亡騎士 冥皇丹特斯", lv: 99, apm: { 
 // 是否持有「變形控制戒指」(acc_117)
 // 🔧 改為「背包攜帶即可觸發」：裝備中或背包內任一處有戒指都算持有，不需佔用戒指欄位
 function hasPolyRing() {
-    // 🐾 v3.2.17 浣熊的變身葉（relic_raccoon_leaf·頭盔遺物）：「需裝備」才可選擇變身（不同於戒指的攜帶即可）
-    let _leaf = false; try { for (let k in player.eq) { let e = player.eq[k]; if (e && e.id === 'relic_raccoon_leaf') { _leaf = true; break; } } } catch (e) {}
+    // 🐾 v3.2.17+v4.65.10 浣熊的變身葉（relic_raccoon_leaf·頭盔遺物或鑲嵌遺物石）：裝備或鑲嵌於裝備上即可自由選擇變身
+    let _leaf = false;
+    try {
+        if (typeof rsHasFlag === 'function' && rsHasFlag(player, 'polyControlRing')) _leaf = true;
+        if (!_leaf && player && player.eq) {
+            for (let k in player.eq) {
+                let e = player.eq[k];
+                if (!e) continue;
+                if (e.id === 'relic_raccoon_leaf') { _leaf = true; break; }
+                if (Array.isArray(e.relicStones) && e.relicStones.some(s => s && (s.id === 'relic_raccoon_leaf' || s.srcId === 'relic_raccoon_leaf'))) { _leaf = true; break; }
+            }
+        }
+    } catch (e) {}
     return _leaf
         || [player.eq.ring1, player.eq.ring2, player.eq.ring3, player.eq.ring4].some(e => e && e.id === 'acc_117')
         || (player.inv && player.inv.some(i => i && i.id === 'acc_117' && (i.cnt || 0) > 0));
