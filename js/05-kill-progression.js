@@ -1801,6 +1801,15 @@ function kbVictoryTeleport() {
 function kbRoomRespawn() {
     let _kr = KING_ROOMS[mapState.current];
     if (!_kr) { state._kbRespawnAt = null; return; }
+    // 🟣 珠珠自訂 patch 46：底比斯祭壇免門票——重生不檢查、不扣鑰匙、不踢回村，兩隻 Boss 照樣 5 秒同時復活
+    if (mapState.current === 'thebes_temple') {
+        _kr.bosses.forEach((bid, k) => spawnMob(k));
+        mapState.spawnAt = [null, null, null, null, null];
+        mapState.targetIdx = -1;
+        logSys(`<span class="text-amber-300 font-bold">兩位神祇再度甦醒！</span>`);
+        if (!state.ff) { renderTabs(true); renderMobs(); updateUI(); saveGame(); }
+        return;
+    }
     let _keyId = _kr.key || 'item_king_key';
     let _keyNm = DB.items[_keyId] ? DB.items[_keyId].n : '鑰匙';
     let _ki = player.inv.findIndex(i => i.id === _keyId && (i.cnt || 1) >= 1);

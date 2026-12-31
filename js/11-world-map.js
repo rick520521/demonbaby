@@ -100,7 +100,7 @@ const MAP_CATEGORIES = {
         {v:'town_rift', t:'時空裂痕入口', c:'#a78bfa'},
         {v:'thebes_desert', t:'底比斯 沙漠', c:'#fcd34d'},
         {v:'thebes_pyramid', t:'底比斯 金字塔內部', c:'#fcd34d'},
-        {v:'thebes_temple', t:'底比斯 歐西里斯祭壇', c:'#f87171', needKey:'item_thebes_altar_key'},
+        {v:'thebes_temple', t:'底比斯 歐西里斯祭壇', c:'#f87171'},   // 🟣 珠珠自訂 patch 46：底比斯祭壇免門票——needKey 移除（地圖選單不再灰色、changeMap 不再扣鑰匙）
         {v:'tikal_area', t:'提卡爾神廟地區', c:'#86efac'},
         {v:'tikal_deep', t:'提卡爾神廟地區深處', c:'#86efac'},
         {v:'tikal_altar', t:'提卡爾 庫庫爾坎祭壇', c:'#f87171', needKey:'item_tikal_altar_key'},
@@ -770,7 +770,7 @@ function departToLastBattle() {
         return;
     }
     if (!tgt || (!DB.maps[tgt] && !KING_ROOMS[tgt])) { logSys('<span class="text-slate-400">尚無上一張戰鬥地圖，請從地圖選單選擇前往。</span>'); return; }
-    if (KING_ROOMS[tgt]) {   // 🔧 鑰匙閘改用「該房自己的鑰匙」(_kr.key)——底比斯歐西里斯祭壇需 item_thebes_altar_key，不再誤用 item_king_key（修：持軍王鑰匙竟能直接「出發」回祭壇）
+    if (KING_ROOMS[tgt] && tgt !== 'thebes_temple') {   // 🟣 珠珠自訂 patch 46：底比斯祭壇免門票——出發不檢查鑰匙；🔧 鑰匙閘改用「該房自己的鑰匙」(_kr.key)——底比斯歐西里斯祭壇需 item_thebes_altar_key，不再誤用 item_king_key（修：持軍王鑰匙竟能直接「出發」回祭壇）
         let _kk = KING_ROOMS[tgt].key || 'item_king_key';
         if (!player.inv.some(i => i.id === _kk && (i.cnt || 1) >= 1)) {
             logSys(`<span class="text-red-400">鑰匙不足，無法進入${KING_ROOMS[tgt].name || '軍王之室'}。</span>`);
