@@ -511,7 +511,7 @@ function domBossSpawnChance(mapKey) {
       DB.mobs[cfg.bossId] = {
         hard: true, boss: true, domBoss: true, domAwakened: false, domFloor: cfg.floor,
         domAwakenId: cfg.awakenId, noHpCurve: true, noDmgCurve: true,
-        noAutoTeleport: !!cfg.isTop,
+        noAutoTeleport: false,   // 🟣 珠珠自訂 patch 48：頂樓王可離線打——拿掉 isTop 的 noAutoTeleport（只有 dom_top 的王帶這個旗標）；覺醒版（下行）不動，仍只能上線打；線上 domTeleportBlocked 不動
         n: cfg.bossName, img: bossIcon,
         lv: cfg.lv, s: 'L', beh: '主動', race: cfg.race, e: cfg.e, magic: !!cfg.magic,
         hp: cfg.hp, ac: cfg.ac, dr: cfg.dr || 0, mr: cfg.mr, exp: cfg.exp,
