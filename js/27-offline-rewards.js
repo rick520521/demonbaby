@@ -1769,6 +1769,24 @@
         try {
             _sherineLootCtx = mob.sherine ? { mad: !!mob.sherineMad } : null;
             if (typeof MOB_DROPS !== 'undefined') _offlineRollTable(mob, kills, MOB_DROPS, dropBase * party, loot, true);
+            // 🟣 珠珠自訂 patch 45：王座二階離線直接獎勵——線上擊殺處理器（js/41，
+            //   mob.giltasFinal 分支）每殺二階另外直給憑證 4–6、思念 1–2；離線原本
+            //   只骰表掉落（表上憑證／思念各 100% → 每輪各 1），缺了直接獎勵這一份。
+            //   此處按線上同一組隨機範圍每輪補給，離線每輪＝線上每殺。
+            //   判定用 mob.n：離線 profile／proof 會把 giltasFinal 洗掉（見
+            //   _offlineMobProfile／_offlineBossProfile），但 n 是全系統唯一鍵
+            //   （MOB_DROPS、_offlineBossPool 皆以 n 為鍵），二階 n 為「吉爾塔斯・滅世真身(最終)」。
+            if (mob && mob.n === '吉爾塔斯・滅世真身(最終)' && kills > 0) {
+                let _p45Kills = Math.max(0, Math.floor(kills));
+                let _p45Tok = 0, _p45Thought = 0;
+                let _p45AllowThought = (typeof isWorldDropAllowed !== 'function') || isWorldDropAllowed('mat_giltas_thought', !!mob.sherine, !!mob.sherineMad, !!(typeof player !== 'undefined' && player && player.classicMode));
+                for (let _p45k = 0; _p45k < _p45Kills; _p45k++) {
+                    _p45Tok += 4 + Math.floor(Math.random() * 3);
+                    if (_p45AllowThought) _p45Thought += 1 + Math.floor(Math.random() * 2);
+                }
+                if (_p45Tok > 0) _offlineGainItem('mat_rasta_token', _p45Tok, mob, loot);
+                if (_p45Thought > 0) _offlineGainItem('mat_giltas_thought', _p45Thought, mob, loot);
+            }
             // 🩹 v3.7.90 對照線上 js/05:463-465：閘門＝!siegeV2 && lv>=40 && race!=='血盟'；
             //   機率＝頭目 1%（夢幻之島頭目 0）／一般 0.01%。原本一律用 0.0001 且無 race 閘
             //   → 頭目短缺 100 倍、血盟怪反而多掉（線上根本不掉）。
