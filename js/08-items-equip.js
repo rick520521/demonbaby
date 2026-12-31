@@ -80,6 +80,7 @@ function _rememberCatchupGainItemStack(item) {
     cache.first = inv.length ? inv[0] : null;
     cache.last = item;
 }
+let _craftQualityTier = 0;   // 🔥 第二波過熱鍛造：裝備初始品質（0=普通, 1=優良；由 doCraft try/finally 嚴格控制）
 function gainItem(id, cnt=1, silent=false, forceNormal=false, affixOld=false, deferUi=false, fixedAffixes=null, blessRate=null) {   // ⚠️ 第 7 參供既定詞綴來源；第 8 參供製作等來源指定祝福率
     let _deferCatchupUi = !deferUi && typeof state !== 'undefined' && !!state.ff;
     // 卷軸變祝福／詛咒機率：各 1%（互斥）
@@ -148,7 +149,9 @@ function gainItem(id, cnt=1, silent=false, forceNormal=false, affixOld=false, de
     let seteff = false;
 
     let _tEn = 0;   // 🏛️ v3.0.83 傳統模式已取消：掉落自帶強化值停用（任何來源恆 +0·手動強化照常）
+    let _qTier = (!forceNormal && !_noAffixCtx && _craftQualityTier > 0 && d && !isRelic(d) && ((d.type === 'wpn' && !d.isArrow) || d.type === 'arm' || d.type === 'acc')) ? _craftQualityTier : 0;
     let _probe = { id: id, en: _tEn, bless: bless, anc: anc, attr: attr, seteff: seteff };
+    if (_qTier > 0) _probe.qualityTier = _qTier;
     // 🔒 v3.6.92 改為「併入鎖定堆疊」（用戶拍板·取代 v3.5.84 的分裂制）：鎖定的物品再次獲得→直接併同一格，
     //    整疊都受鎖定保護（＝要用就得先手動解鎖整疊）。同簽章永遠只有一格是本作現行不變量，
     //    倉庫(js/12 _whStackFind)、載入合併(js/13 consolidateInventory)、上鎖/解鎖(js/10 toggleLock) 皆同口徑。
@@ -168,7 +171,7 @@ function gainItem(id, cnt=1, silent=false, forceNormal=false, affixOld=false, de
         : player.inv.find(i => !i.gw && (!_lockMergeOff || !i.lock) && sameItemSig(i, _probe)));   // 🔧 架構#3：統一簽章比對（itemSig 已含 en→+0 只併 +0、+3 只併 +3，永不誤併不同強化值）；⚠️ 巨靈願望戒指(gw)每只獨立·簽章不含 gw 故顯式排除
     if(ex) ex.cnt = (typeof _itemTransaction !== 'undefined' && _itemTransaction)
         ? _itemTransactionCount(_itemTransactionCount(ex.cnt) + cnt) : ex.cnt + cnt;   // 舊存檔缺 cnt 視為 1；交易不得合併出 NaN、字串或溢位
-    else { let _push = { id: id, uid: uid(), cnt: cnt, en: _tEn, bless: bless, anc: anc, attr: attr, seteff: seteff, lock: false, junk: !!(player.junkPrefs && player.junkPrefs[itemSig(_probe)]) && !(d && d.noJunk) }; if (_gw) _push.gw = _gw; player.inv.push(_push); if (_fastGainIndex) _rememberCatchupGainItemStack(_push); }   // 🔧 廢品記憶改以完整簽章比對：詞綴物品也可自動標記，但僅限「完全相同詞綴」者；🎴 noJunk(收集冊)永不自動標記
+    else { let _push = { id: id, uid: uid(), cnt: cnt, en: _tEn, bless: bless, anc: anc, attr: attr, seteff: seteff, lock: false, junk: !!(player.junkPrefs && player.junkPrefs[itemSig(_probe)]) && !(d && d.noJunk) }; if (_qTier > 0) _push.qualityTier = _qTier; if (_gw) _push.gw = _gw; player.inv.push(_push); if (_fastGainIndex) _rememberCatchupGainItemStack(_push); }   // 🔧 廢品記憶改以完整簽章比對：詞綴物品也可自動標記，但僅限「完全相同詞綴」者；🎴 noJunk(收集冊)永不自動標記
 
     // 紀錄這次產生的物品屬性
     let itemInfo = { id: id, cnt: cnt, en: _tEn, bless: bless, anc: anc, attr: attr, seteff: seteff };
@@ -781,6 +784,7 @@ function useItem(u, silent = false, keepModal = false) {
     if (d.eff === 'ken_raid_box') { if (silent) return; openKenRaidBox(item, 1); return; }   // 👑 開啟反王的逆襲討伐箱
     if (d.eff === 'dom_rift_box') { if (silent) return; if (typeof openDomRiftBox === 'function') openDomRiftBox(item, 1); return; }   // 🗼 開啟侵蝕的裂痕箱
     if (d.eff === 'ut_awaken_potion') { if (silent) return; if (typeof useDemonAwakenPotion === 'function') useDemonAwakenPotion(item); return; }   // 🧪 飲用魔族覺醒藥水（免疫地下神殿詛咒 10 分鐘）
+    if (d.eff === 'dragonward') { if (silent) return; if (typeof useDragonWardPotion === 'function') useDragonWardPotion(item); return; }   // 🐉 飲用四龍守護藥水（對應屬性抗性 +10，30 分鐘互斥）
     if (d.eff === 'sandworm_bag') { if (silent) return; if (typeof openSandwormBag === 'function') openSandwormBag(item, 1); return; }   // 🏜️ 開啟沙蟲的沙袋
     if (d.eff === 'sandworm_box') { if (silent) return; if (typeof openSandwormBox === 'function') openSandwormBox(item, 1); return; }   // 🎁 開啟沙蟲寶箱
     if (d.eff === 'zeros_bag') { if (silent) return; if (typeof openZerosBag === 'function') openZerosBag(item, 1); return; }   // 🔥 開啟傑羅斯的袋子
@@ -1053,7 +1057,7 @@ function isTwoHandedWpn(d) {
 }
 // 隱身狀態：施放隱身術(buff)期間，或穿著隱身斗篷(arm_88)時皆成立；卸下斗篷即失效
 function isInvisible() {
-    return player.buffs.sk_invisible > 0 || (player.eq.cloak && DB.items[player.eq.cloak.id] && (DB.items[player.eq.cloak.id].stealth || player.eq.cloak.id === 'arm_88'));   // 🔧 stealth flag：泛用隱身斗篷（炎魔的血光斗篷等）
+    return player.buffs.sk_invisible > 0 || (player.eq.cloak && DB.items[player.eq.cloak.id] && (DB.items[player.eq.cloak.id].stealth || player.eq.cloak.id === 'arm_88')) || (typeof rsHasFlag === 'function' && rsHasFlag(player, 'stealth'));   // 🔧 stealth flag：泛用隱身斗篷／隱蔽的死亡草葉遺物石
 }
 // 將某裝備欄位的裝備退回背包（不關閉視窗，供 equipItem 內部互斥處理用）
 function returnEquipToInv(slot) {
@@ -1540,6 +1544,93 @@ let activeScroll = null;
 // 🗑️ v3.5.83 移除 openEnhanceModal()：唯一呼叫端（type==='scroll' 分支）不可達，且其 `scroll.target` 欄位
 //    在 DB.items 全表零定義（比較退化成 type === undefined，targets 恆為空）。
 
+// 📦 v4.65.4 強化卷軸跨倉原子工具（背包優先、不足自動從共同倉庫扣除；先存倉庫成功才動背包、略過鎖定件、修正 cnt:0）
+function _scrollStackQty(it) {
+    if (!it) return 0;
+    return it.cnt == null ? 1 : Math.max(0, Math.floor(Number(it.cnt) || 0));
+}
+function countScrollInvAndWh(scrollId) {
+    if (!scrollId) return { inv: 0, wh: 0, total: 0 };
+    let inv = 0, wh = 0;
+    if (player && Array.isArray(player.inv)) {
+        for (let i = 0; i < player.inv.length; i++) {
+            let it = player.inv[i];
+            if (it && it.id === scrollId && !it.lock) inv += _scrollStackQty(it);
+        }
+    }
+    try {
+        if (typeof loadWarehouse === 'function') {
+            let w = loadWarehouse();
+            let items = (w && Array.isArray(w.items)) ? w.items : [];
+            for (let i = 0; i < items.length; i++) {
+                let it = items[i];
+                if (it && it.id === scrollId && !it.lock) wh += _scrollStackQty(it);
+            }
+        }
+    } catch (e) {}
+    return { inv, wh, total: inv + wh };
+}
+function consumeScrollsAtomic(needMap) {
+    const rest = {};
+    for (const id in needMap) {
+        const n = Math.max(0, Math.floor(Number(needMap[id]) || 0));
+        if (n > 0) rest[id] = n;
+    }
+    if (!Object.keys(rest).length) return true;
+    if (!player || !Array.isArray(player.inv)) return false;
+
+    const plan = (items) => {
+        const out = [];
+        for (let i = 0; i < items.length; i++) {
+            const it = items[i];
+            if (!it || it.lock || !rest[it.id]) continue;
+            const take = Math.min(_scrollStackQty(it), rest[it.id]);
+            if (take > 0) { out.push([it, take]); rest[it.id] -= take; }
+        }
+        return out;
+    };
+    const apply = (items, p) => {
+        const gone = new Set();
+        for (let i = 0; i < p.length; i++) {
+            const it = p[i][0], take = p[i][1];
+            it.cnt = _scrollStackQty(it) - take;
+            if (it.cnt <= 0) gone.add(it);
+        }
+        return items.filter(it => it && !gone.has(it));
+    };
+
+    const invPlan = plan(player.inv);
+    let usedWh = false;
+    if (Object.values(rest).some(v => v > 0)) {
+        try {
+            if (typeof loadWarehouse !== 'function' || typeof saveWarehouse !== 'function') return false;
+            const rawWh = loadWarehouse();
+            const w = rawWh ? JSON.parse(JSON.stringify(rawWh)) : null;
+            if (!w || !Array.isArray(w.items)) return false;
+            const whPlan = plan(w.items);
+            if (Object.values(rest).some(v => v > 0)) return false;
+            w.items = apply(w.items, whPlan);
+            if (saveWarehouse(w) === false) return false;
+            usedWh = true;
+        } catch (e) {
+            return false;
+        }
+    }
+    player.inv = apply(player.inv, invPlan);
+    if (usedWh) {
+        try { if (typeof _shopRefreshWarehouseIfOpen === 'function') _shopRefreshWarehouseIfOpen(); } catch (e) {}
+    }
+    return true;
+}
+function consumeScrollInvOrWh(scrollId, count) {
+    const n = Math.max(0, Math.floor(Number(count) || 0));
+    return (scrollId && n > 0 && consumeScrollsAtomic({ [scrollId]: n })) ? n : 0;
+}
+function formatScrollCountBadge(scrollId) {
+    let c = countScrollInvAndWh(scrollId);
+    return c.wh > 0 ? `擁有: ${c.total}｜含倉 ${c.wh}` : `擁有: ${c.total}`;
+}
+
 function doEnhance(targetUid, isEq = true) {
     if(!activeScroll) return;
     
@@ -1581,7 +1672,11 @@ function doEnhance(targetUid, isEq = true) {
     }
     let scroll = activeScroll;
     activeScroll = null;
-    consume(scroll); // 消耗卷軸
+    if (!scroll || !scroll.id || consumeScrollInvOrWh(scroll.id, 1) < 1) {
+        logSys(`<span class="text-red-400 font-bold">強化卷軸不足或倉庫儲存失敗。</span>`);
+        if (typeof closeModal === 'function') closeModal();
+        return;
+    }
     
     // 👇 核心邏輯：如果強化的是「背包」裡的裝備，且數量 > 1，則拆分出一件來衝，保護其餘裝備不被波及
     if (!isEq && target.cnt > 1) {
@@ -2279,6 +2374,10 @@ function renderStatusEffects() {
     if(player.buffs.blue>0 && !_skipIconized) buffs.push(`<span class="text-blue-400 font-bold">藍水</span>`);
     if(player.buffs.cautious>0 && !_skipIconized) buffs.push(`<span class="text-violet-400 font-bold">慎水</span>`);
     if(player.buffs.elfcookie>0 && !_skipIconized) buffs.push(`<span class="text-yellow-300 font-bold">精靈餅乾</span>`);
+    if(player.buffs.dragonward_earth>0) buffs.push(`<span class="text-amber-300 font-bold">地龍守護(${Math.ceil(player.buffs.dragonward_earth/60)}m)</span>`);
+    if(player.buffs.dragonward_water>0) buffs.push(`<span class="text-sky-300 font-bold">水龍守護(${Math.ceil(player.buffs.dragonward_water/60)}m)</span>`);
+    if(player.buffs.dragonward_wind>0)  buffs.push(`<span class="text-emerald-300 font-bold">風龍守護(${Math.ceil(player.buffs.dragonward_wind/60)}m)</span>`);
+    if(player.buffs.dragonward_fire>0)  buffs.push(`<span class="text-rose-300 font-bold">火龍守護(${Math.ceil(player.buffs.dragonward_fire/60)}m)</span>`);
     if (player.d && (player.d.loadTier || 0) >= 2) {
         let _lwPct = player.d.weightPct || 0;
         let _lwPen = player.d.loadTier >= 3 ? '-20%' : '-10%';
@@ -2302,13 +2401,11 @@ function renderStatusEffects() {
             if (_n >= 2) buffs.push(`<span class="c-sherine font-bold">${_g} ${_n}/5</span>`);
         }
     }
-    // ⚡ v4.5 極速超頻狀態顯示（主手理論攻速突破 0.10s 時即時顯示追擊與增傷）
+    // ⚡ v4.65.8 極速超頻狀態顯示（主手理論攻速突破 0.25s 時即時顯示最終增傷）
     { let _ocDisp = (typeof playerAspdOverclock === 'function') ? playerAspdOverclock(false) : null;
       if (_ocDisp && _ocDisp.active) {
-          let _ocTxt = _ocDisp.dmgMult > 1
-              ? `⚡極速超頻×${_ocDisp.overMult.toFixed(2)}(追擊100%+傷${Math.round((_ocDisp.dmgMult - 1) * 100)}%)`
-              : `⚡極速超頻×${_ocDisp.overMult.toFixed(2)}(追擊${Math.round(_ocDisp.pursuitChance * 100)}%)`;
-          buffs.push(`<span class="text-sky-300 font-bold">${_ocTxt}</span>`);
+          let _ocPct = ((_ocDisp.dmgMult - 1) * 100).toFixed(1).replace(/\.0$/, '');
+          buffs.push(`<span class="text-sky-300 font-bold">⚡極速超頻+${_ocPct}%</span>`);
       } }
     // 🐉 v3.9 魔眼／龍甲增益：村莊時（右上圖示列隱藏）於狀態文字欄補顯
     if (!_skipIconized) {
@@ -2540,9 +2637,10 @@ function _updateUIImpl() {
 	if(document.getElementById('dt-hpr')) document.getElementById('dt-hpr').innerText = formatBonus(player.d.hpR || 0);
     document.getElementById('dt-er').innerText = `${effResistPct(player.d.er)}%`;   // 🔧 顯示有效迴避率（>50 每+5才+1%）
     document.getElementById('dt-dr').innerText = player.d.dr;
-    { let _attackSec = (typeof playerAttackIntervalTicks === 'function')
+    { let _capSec = (typeof ASPD_OVERCLOCK_CFG !== 'undefined' && ASPD_OVERCLOCK_CFG.floorSec > 0) ? ASPD_OVERCLOCK_CFG.floorSec : 0.25;
+      let _attackSec = (typeof playerAttackIntervalTicks === 'function')
             ? playerAttackIntervalTicks(false) / 10
-            : Math.max(0.1, Number(player.d.aspd) || 0.1);
+            : Math.max(_capSec, Number(player.d.aspd) || _capSec);
       let _spdEl = document.getElementById('dt-spd');
       if (_spdEl) {
           let _ocUi = (typeof playerAspdOverclock === 'function') ? playerAspdOverclock(false) : (player.d && player.d.aspdOverclock);
@@ -2550,25 +2648,26 @@ function _updateUIImpl() {
           let _lbl = (_row && typeof _row.querySelector === 'function') ? _row.querySelector('span') : null;
           _spdEl.innerText = `${_attackSec.toFixed(2)}s`;
           if (_ocUi && _ocUi.active) {
+              let _pctMain = ((_ocUi.dmgMult - 1) * 100).toFixed(1).replace(/\.0$/, '');
               _spdEl.style.color = '#38bdf8';
-              if (_lbl) { _lbl.textContent = `攻速⚡×${_ocUi.overMult.toFixed(2)}`; _lbl.style.color = '#7dd3fc'; }
+              if (_lbl) { _lbl.textContent = `攻速⚡+${Math.round((_ocUi.dmgMult - 1) * 100)}%`; _lbl.style.color = '#7dd3fc'; }
               let _tipLines = [
-                  `⚡ 極速超頻啟動（理論間隔 ${_ocUi.rawAspd.toFixed(3)}s／極速倍率 ×${_ocUi.overMult.toFixed(2)}）`,
-                  `・第一段（1.00×~2.00×）：極速追擊機率 ${Math.round(_ocUi.pursuitChance * 100)}%（單拍最多 1 次輕量追擊）`,
-                  `・第二段（>2.00×）：普攻最終傷害 ${_ocUi.dmgMult > 1 ? '+' + Math.round((_ocUi.dmgMult - 1) * 100) + '%（×' + _ocUi.dmgMult.toFixed(2) + '）' : '未觸發（需低於 0.050s）'}`
+                  `⚡ 極速超頻啟動（理論間隔 ${_ocUi.rawAspd.toFixed(3)}s／實際上限 ${_capSec.toFixed(2)}s・${Math.round(60 / _capSec)} 次/分）`,
+                  `・普攻最終傷害：+${_pctMain}%（×${_ocUi.dmgMult.toFixed(2)}，理論上限 +70%）`
               ];
               let _ocOffUi = (typeof playerAspdOverclock === 'function') ? playerAspdOverclock(true) : (player.d && player.d.aspdOffOverclock);
               if (_ocOffUi && _ocOffUi.active) {
-                  _tipLines.push(`・副手雙斧超頻：×${_ocOffUi.overMult.toFixed(2)}（追擊 ${Math.round(_ocOffUi.pursuitChance * 100)}%${_ocOffUi.dmgMult > 1 ? '／最終傷 +' + Math.round((_ocOffUi.dmgMult - 1) * 100) + '%' : ''}）`);
+                  let _pctOff = ((_ocOffUi.dmgMult - 1) * 100).toFixed(1).replace(/\.0$/, '');
+                  _tipLines.push(`・副手雙斧超頻：理論 ${_ocOffUi.rawAspd.toFixed(3)}s → 副手最終傷 +${_pctOff}%（×${_ocOffUi.dmgMult.toFixed(2)}）`);
               }
-              _tipLines.push(`・法術微幅超頻：主動魔傷 +${((_ocUi.magicDmgMult - 1) * 100).toFixed(1)}%（上限 +12%）、攻擊施法冷卻 -${((1 - _ocUi.castCdMult) * 100).toFixed(1)}%（上限 -8%）`);
+              _tipLines.push(`・法術微幅超頻：主動魔傷 +${((_ocUi.magicDmgMult - 1) * 100).toFixed(1)}%（上限 +12%）、一般攻擊施法冷卻 -${((1 - _ocUi.castCdMult) * 100).toFixed(1)}%（上限 -8%）`);
               let _tip = _tipLines.join('\n');
               _spdEl.title = _tip;
               if (_row) _row.title = _tip;
           } else {
               _spdEl.style.color = '';
               if (_lbl) { _lbl.textContent = '攻擊速度'; _lbl.style.color = ''; }
-              let _baseTip = `一般攻擊間隔 ${_attackSec.toFixed(2)} 秒（約 ${Math.round(60 / Math.max(0.1, _attackSec))} 次/分）；低於 0.10 秒將自動啟動【⚡極速超頻】`;
+              let _baseTip = `一般攻擊間隔 ${_attackSec.toFixed(2)} 秒（約 ${Math.round(60 / Math.max(_capSec, _attackSec))} 次/分）；理論間隔低於 ${_capSec.toFixed(2)} 秒時將自動啟動【⚡極速超頻】，溢出攻速轉為普攻最終增傷`;
               _spdEl.title = _baseTip;
               if (_row) _row.title = _baseTip;
           }
@@ -2750,7 +2849,7 @@ function renderRelicStoneSummary() {
         if (typeof rsComputeScaledStone === 'function' && typeof rsFormatStoneBriefEffects === 'function') {
             let sc = rsComputeScaledStone(st, item.mult);
             if (sc) {
-                let arr = rsFormatStoneBriefEffects(sc);
+                let arr = rsFormatStoneBriefEffects(sc, { html: true });
                 if (Array.isArray(arr) && arr.length) brief = arr.join('、');
             }
         }
@@ -2801,7 +2900,7 @@ function renderRelicStoneSummary() {
     if (rc.magicDmgReducePct > 0) combatPairs.push(`魔減 +${rc.magicDmgReducePct}%`);
     if (rc.hardSkinPenPct > 0) combatPairs.push(`無視硬皮 +${rc.hardSkinPenPct}%`);
     if (rc.spellIgnoreMrPct > 0) combatPairs.push(`無視魔抗 +${rc.spellIgnoreMrPct}%`);
-    if (rc.exclFinalDmgPct > 0) combatPairs.push(`專屬終傷 +${rc.exclFinalDmgPct}%`);
+    if (rc.exclFinalDmgPct > 0) combatPairs.push(`專屬標籤增傷 +${rc.exclFinalDmgPct}%`);
 
     let combatHtml = combatPairs.length
         ? `<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px 8px;font-size:11px;color:#cbd5e1;">${combatPairs.map(t => `<span>• ${t}</span>`).join('')}</div>`

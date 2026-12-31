@@ -867,7 +867,7 @@ function _migrateMercPoly(ally) {
     return true;
 }
 // 傭兵可記憶的「喝水＋技能設定」欄位（跨解散/重新招募沿用；戰力快照仍每次重建，只有這些偏好還原）
-const MERC_PREF_FIELDS = ['_atkSkill', '_healSkill', '_convertSkill', '_healHpPct', '_potHpPct', '_hpSkillPct', '_castMpPct', '_hpSafePct'];
+const MERC_PREF_FIELDS = ['_atkSkill', '_atkSkill2', '_atkSkill3', '_healSkill', '_convertSkill', '_healHpPct', '_potHpPct', '_hpSkillPct', '_castMpPct', '_hpSafePct'];
 // 解散/重新招募前呼叫：把該傭兵當前設定存入 owner.mercPrefs（預設 player；鍵＝enSeed·同一角色再次招募即還原）
 function snapshotMercPrefs(ally, owner) {
     try {
@@ -968,7 +968,11 @@ function buildAlly(slotN) {
     ally.exp = 0;   // 🤝 當前等級的經驗進度（升級時歸零再累積）
     ally._expGained = 0;   // 🤝 受雇期間「賺到的經驗總量」（含已被即時升級消耗的）→ 解雇時 delta-merge 加回該存檔角色（多開安全）
     ally._alignmentDelta = 0;   // 🤝 受雇期間實際取得的性向差額；與經驗一起進待領帳本，避免直接覆寫來源角色存檔
-    ally._atkSkill = (ally.config && ally.config.selAtkSkill) || '';   // 攻擊技能選擇（快照；法師施法 / 妖精三重矢）
+    ally._atkSkill = (ally.config && ally.config.selAtkSkill) || '';   // 攻擊技能選擇（快照；主攻 1）
+    ally._atkSkill2 = (ally.config && ally.config.selAtkSkill2) || ''; // ⏱️ v4.65.5 攻擊循環主攻 2（次級）
+    ally._atkSkill3 = (ally.config && ally.config.selAtkSkill3) || ''; // ⏱️ v4.65.5 攻擊循環主攻 3（填充）
+    ally.cds = (ally.cds && typeof ally.cds === 'object') ? Object.assign({}, ally.cds, { atkSkillCds: {} }) : { atkSkillCds: {} };   // ⏱️ 新招募不繼承來源存檔殘留獨立冷卻
+    ally._atkBackoff = {};
     ally._healSkill = '';   // 🤝 v2.6.53 用戶選A：招募「不自動繼承治癒技」→傭兵預設攻擊優先（不再因來源角色有設治癒魔法就一直自動補血、把攻擊技/攻擊魔法回合吃光）。想要傭兵補血→於隊伍面板「治癒魔法」下拉手動指定(setAllyHealSkill·即時生效)。⚠️只影響「新招募」：已在隊傭兵的 _healSkill 早存於存檔·buildAlly 只在招募跑·不受影響（原：(ally.config&&ally.config.selHealSkill)||''）
     ally._convertSkill = (ally.config && ally.config.selConvertSkill) || '';   // 🔄 v2.6.4 轉換技能選擇（快照·可於隊伍面板改）：type:'convert' 或 立方和諧
     ally._healHpPct = 70;   // 🤝 治癒施放 HP% 門檻預設（可於隊伍面板改）
@@ -1118,27 +1122,6 @@ function allyQiguAttack(ally, t, wpn) {
     let ri = mapState.mobs.findIndex(m => m && m.uid === t.uid);
     if (t.curHp <= 0) { if (ri !== -1) killMob(ri); } else renderMobs();
     allyWeaponProcs(ally, t, { hit: true, dmg: dmg });   // 🔮 共鳴等（幻術士魔杖；非共鳴武器內部 no-op，主目標已死自動轉移）
-    // ⚡ v4.5 傭兵奇古獸極速超頻・第一段輕量追擊（不遞迴觸發奇古獸特效與武器附魔）
-    if (!ally._downed && (ally.curHp || 0) > 0 && _ocAQ && _ocAQ.pursuitChance > 0 && Math.random() < _ocAQ.pursuitChance) {
-        let qt = (t && t.curHp > 0 && !t._dead) ? t : getTarget();
-        if (qt && qt.curHp > 0) {
-            let qDice = (qt.s === 'L') ? wpn.dmgL : wpn.dmgS;
-            let qRaw = magicBaseDamage(roll(1, qDice), d, d.extraDmg || 0, true) * weaponMagicDamageCoef(d, wpn, qt, ele);
-            let qEffMr = (qt.st && qt.st.mrhalf > 0) ? (qt.mr / 2) : qt.mr;
-            if (_wgAQ && _wgAQ.ignMrPct > 0) qEffMr = (typeof applySpellIgnoreMr === 'function') ? applySpellIgnoreMr(qEffMr, _wgAQ.ignMrPct) : Math.floor(qEffMr * (1 - Math.min(50, _wgAQ.ignMrPct) / 100));
-            let qDmg = Math.max(1, Math.floor(qRaw * (ignoreMr ? 1 : mrMult(qEffMr))));
-            qDmg = Math.max(1, Math.floor(qDmg * wpnEnFinalMult(ally.eq.wpn)));
-            if (_wgAQ && _wgAQ.magicDmgPct > 0) qDmg = Math.max(1, Math.floor(qDmg * (1 + _wgAQ.magicDmgPct / 100)));
-            qDmg = Math.max(1, Math.floor(qDmg * allyRlFuryMult(ally)));
-            qDmg = Math.max(1, Math.floor(qDmg * fragileMult(qt) * illuLvMult(ally)));
-            qDmg = Math.max(1, Math.floor(qDmg * elementCounterMult(ele, qt.e)));
-            if (_ocAQ.dmgMult > 1) qDmg = Math.max(1, Math.floor(qDmg * _ocAQ.dmgMult));
-            if (typeof egSquadApplyIncomingDmg === 'function') qDmg = egSquadApplyIncomingDmg(qt, qDmg, ele, true);   // 👥 v4.50 傭兵奇古獸追擊同套組隊四屬抗＋獨立魔傷減免
-            let _qDisp = Math.max(1, Math.floor(qDmg * royalAllyMult()));
-            logCombat(`<span class="font-bold" style="color:#38bdf8;text-shadow:0 0 6px #0284c7;">⚡【協力·${ally._allyName}·極速追擊】</span>奇古獸殘影轟擊 <span class="${getMobColor(qt.lv)}">${qt.n}</span>，造成 ${_qDisp} 點魔法傷害${_ocAQ.dmgMult > 1 ? ` [超頻×${_ocAQ.dmgMult.toFixed(2)}]` : ''}。`, 'magic');
-            _allyDamageMob(ally, qt, qDmg, (ele !== 'none') ? ele : 'magic', 'magic');
-        }
-    }
 }
 function allyAttackOnce(ally, _arrowDelay) {   // 🏹 v3.2.14 _arrowDelay(選用·ms)：三重矢連發時逐箭錯開（未傳＝0 立即發射）
     if (!ally || !ally.d) return;
@@ -1198,7 +1181,7 @@ function allyAttackOnce(ally, _arrowDelay) {   // 🏹 v3.2.14 _arrowDelay(選�
             if (ally.statuses.blind > 0) hitB -= 6;
         }
         if ((ally._sandstormBlindUntil || 0) > state.ticks) hitB -= 6;
-        if (wpn && wpn.hasteStrike && ally.buffs && ally.buffs.haste > 0) { hitB += 30; dmgB += 30; }   // 🏺 v3.1.76 殺人蜂的尾刺（傭兵）：加速狀態時額外傷害/命中 +30（命中後於下方清除加速·鏡像玩家 js/03:823）
+        if (ally.buffs && ally.buffs.haste > 0) { let _aHsB = (wpn && wpn.hasteStrike) ? 30 : ((typeof rsGetNum === 'function') ? rsGetNum(ally, 'hasteStrikeBonus', 0) : 0); if (_aHsB > 0) { hitB += _aHsB; dmgB += _aHsB; } }   // 🏺 v3.1.76/v4.65.10 殺人蜂的尾刺（傭兵／遺物石）：加速狀態時額外傷害/命中（命中後清除加速）
         let critR = isRanged ? (d.rangedCrit||0) : (d.meleeCrit||0);
         let critD = isRanged ? (d.rangedCritDmg||0) : (d.meleeCritDmg||0);
         if (!isRanged && d.critDmgLowHp && (ally.curHp||0) < d.critDmgLowHp.hp) critD += (d.critDmgLowHp.add || 0);   // 🏺 鬥士的決戰服裝（傭兵）：戰鬥HP<門檻時近爆傷+add%
@@ -1231,7 +1214,7 @@ function allyAttackOnce(ally, _arrowDelay) {   // 🏹 v3.2.14 _arrowDelay(選�
         if (!_normA) {   // 🥊 v2.6.20 骰19：擦傷(50%·不爆)；其餘未命中（鏡像玩家 getPhysicalDmg 782/785）
             if (r === 19) _grazeA = true;
             else if (((wpn && wpn.missGrazeRate) || (ally._rsCombat && ally._rsCombat.missGrazeRate)) && Math.random() * 100 < Math.max((wpn && wpn.missGrazeRate) || 0, (ally._rsCombat && ally._rsCombat.missGrazeRate) || 0)) _grazeA = true;   // 🏺 水精靈王的撫摸（傭兵）：未命中時改判擦傷
-            else { if (typeof vfxMiss === 'function') vfxMiss(t); logCombat(`<span class="text-sky-300 font-bold">【協力·${ally._allyName}】</span>的攻擊未命中。`, 'miss'); allyWeaponProcs(ally, t, { hit: false, dmg: 0 }); if (typeof rsOnAttackAttempt === 'function') rsOnAttackAttempt(ally, t, false); if (wpn && Math.random() * 100 < (ally._forceComboRate != null ? ally._forceComboRate : comboTriggerChance(ally, wpn, ally.eq && ally.eq.wpn))) allyComboAttack(ally, t, true); if (_ocA && _ocA.pursuitChance > 0) allyOverclockPursuit(ally, t, false, _ocA); return; }   // 🔧 未命中也判定共鳴/魔擊/月光爆裂/連擊/極速追擊（⚔️ v3.5.100 迅猛雙斧副手已改獨立計時器·不再跟主手觸發）
+            else { if (typeof vfxMiss === 'function') vfxMiss(t); logCombat(`<span class="text-sky-300 font-bold">【協力·${ally._allyName}】</span>的攻擊未命中。`, 'miss'); allyWeaponProcs(ally, t, { hit: false, dmg: 0 }); if (typeof rsOnAttackAttempt === 'function') rsOnAttackAttempt(ally, t, false); if (wpn && Math.random() * 100 < (ally._forceComboRate != null ? ally._forceComboRate : comboTriggerChance(ally, wpn, ally.eq && ally.eq.wpn))) allyComboAttack(ally, t, true); return; }   // 🔧 未命中也判定共鳴/魔擊/月光爆裂/連擊（⚔️ v3.5.100 迅猛雙斧副手已改獨立計時器·不再跟主手觸發）
         }
         let heavy = (r === 20) || _crushA || (allyHasMastery(ally, 'k_cleave') && wpn && wpn.eff === 'cleave' && !ally.classicMode && r >= 18);   // 🥊 v2.6.20 粉碎：骰19重擊；⚔️ patch 23：切割精通骰 18~20 皆重擊（鏡像主角 js/03）
         if (!heavy && !_grazeA && !ally.classicMode && ally.eq && ally.eq.wpn && getWeaponTags(ally.eq.wpn.id).includes('鋼爪') && Math.random() < 0.05) heavy = true;   // ⚔️ 鋼爪內建特性（傭兵·鏡像玩家 getPhysicalDmg）：一般攻擊命中(非擦傷)額外 5% 重擊·經典停用
@@ -1296,8 +1279,8 @@ function allyAttackOnce(ally, _arrowDelay) {   // 🏹 v3.2.14 _arrowDelay(選�
         if (typeof rsGetTargetDmgMult === 'function') { let _rsAA = rsGetTargetDmgMult(ally, t); if (_rsAA !== 1) dmg = Math.max(1, Math.floor(dmg * _rsAA)); }   // 💎 patch 23：遺物石種族/屬性/專屬增傷（鏡像主角 js/03:2615）
         {   // ⚔️ 武器屬性剋制倍率（物理普攻）；不定形的變幻劍對四大屬性一律視為剋制
             let _ecmA = elementCounterMult(getWpnEle(ally.eq ? ally.eq.wpn : null, wpn, ally), t.e);
-            if (wpn && wpn.counterAllEle && t.e && t.e !== 'none') _ecmA = Math.max(_ecmA, 1.4);
-            if (wpn && wpn.counterEles && t.e && wpn.counterEles.includes(t.e)) _ecmA = Math.max(_ecmA, 1.4);   // 🌑 v3.4.67 冥皇執行劍：一般攻擊對指定屬性(地/風)敵人 ×1.4（傭兵鏡像玩家）
+            if (((wpn && wpn.counterAllEle) || (typeof rsHasFlag === 'function' && rsHasFlag(ally, 'counterAllEle'))) && t.e && t.e !== 'none') _ecmA = Math.max(_ecmA, 1.4);
+            if (((wpn && wpn.counterEles && wpn.counterEles.includes(t.e)) || (ally._rsCombat && Array.isArray(ally._rsCombat.counterEles) && ally._rsCombat.counterEles.includes(t.e))) && t.e) _ecmA = Math.max(_ecmA, 1.4);   // 🌑 v3.4.67 冥皇執行劍＋💎遺物石：一般攻擊對指定屬性敵人 ×1.4（傭兵鏡像玩家）
             dmg = Math.max(1, Math.floor(dmg * _ecmA));
         }
         dmg = Math.max(1, Math.floor(dmg * consumeWetMult(t, getWpnEle(ally.eq ? ally.eq.wpn : null, wpn, ally))));   // 🏺 海洋水晶球（傭兵受益端）：潮濕目標受風屬性物理傷害 ×2 並解除
@@ -1311,7 +1294,7 @@ function allyAttackOnce(ally, _arrowDelay) {   // 🏹 v3.2.14 _arrowDelay(選�
         if (!_grazeA && wpn && wpn.dblStrikeRate && Math.random() * 100 < wpn.dblStrikeRate) { _dualX2A = true; dmg = Math.max(1, dmg * 2); }   // 🏺 v3.7.20 艾爾摩古戰場巨劍（傭兵）：3% 機率 2 倍傷害
         if (wpn && wpn.hardSkinMult && _hsT > 0) dmg = Math.max(1, Math.floor(dmg * wpn.hardSkinMult));   // 🦀 目標有硬皮→一般攻擊傷害×1.5（傭兵鏡像玩家）
         if (wpn && wpn.softMult && _hsT <= 0) dmg = Math.max(1, Math.floor(dmg * wpn.softMult));   // 🏺 不死將軍的珍愛巨劍：對「無硬皮」敵人傷害×1.3（傭兵鏡像玩家）
-        { let _fhmA = wpn && (_allyInTriple ? (!_allyTripleFhmUsed ? wpn.fullHpMultTriple : null) : wpn.fullHpMult); if (_fhmA && t.curHp === t.hp) { dmg = Math.max(1, Math.floor(dmg * _fhmA)); if (_allyInTriple) _allyTripleFhmUsed = true; } }   // 🏺 遺忘者的狙擊弓：三重矢對滿血×2（每次施放最多 1 箭·對齊玩家「僅第一箭」·防第1箭擊殺滿血怪後轉目標再吃×2）／一般攻擊對滿血×3（傭兵鏡像玩家·_allyInTriple 區分兩者）
+        { let _rsTri = (_allyInTriple && !_allyTripleFhmUsed && typeof rsGetTripleFullHpMult === 'function') ? (rsGetTripleFullHpMult(ally) || 1) : 1; let _fhmA = _allyInTriple ? (!_allyTripleFhmUsed ? Math.max((wpn && wpn.fullHpMultTriple) || 1, _rsTri) : 1) : ((wpn && wpn.fullHpMult) || 1); if (_fhmA > 1 && t.curHp === t.hp) { dmg = Math.max(1, Math.floor(dmg * _fhmA)); if (_allyInTriple) _allyTripleFhmUsed = true; } }   // 🏺 遺忘者的狙擊弓／遺物石：三重矢對滿血×N（每次施放最多 1 箭）／一般攻擊對滿血×3（傭兵鏡像玩家）
         if (wpn && wpn.silencedBonusDmg && t.st && t.st.magicseal > 0) dmg += wpn.silencedBonusDmg;   // 🏺 沉默的毒液：對沉默(magicseal)敵人額外固定傷害 +20（傭兵鏡像玩家）
         if (wpn && wpn.poisonedBonusDmg && t.st && t.st.poison > 0) dmg += wpn.poisonedBonusDmg;   // 🐍 艾庫卡伊拉的毒牙：對中毒敵人額外固定傷害 +15（傭兵鏡像玩家）
         if (wpn && wpn.slowedBonusDmg && t.st && t.st.slow > 0) dmg += wpn.slowedBonusDmg;   // 🐍 艾庫艾托的鞭笞藤：對緩速敵人額外固定傷害 +10（傭兵鏡像玩家）
@@ -1321,14 +1304,14 @@ function allyAttackOnce(ally, _arrowDelay) {   // 🏹 v3.2.14 _arrowDelay(選�
         if (wpn && wpn.immParalyzeBonusDmg && (t.boss || t.immParalyze || t.immStun)) dmg += wpn.immParalyzeBonusDmg;   // 🏺 屍毒之針：對免疫麻痺目標額外固定傷害 +N（傭兵鏡像玩家）
         if (wpn && wpn.slowScaleDmg) dmg += Math.max(0, Math.floor((((ally.d && ally.d.aspd) || 0) - 0.10) / 0.05));   // 🏺 v3.6.44 大地碎裂劍（傭兵鏡像）：攻擊間隔每慢 0.05 秒近傷 +1
         if (_ocA && _ocA.dmgMult > 1) dmg = Math.max(1, Math.floor(dmg * _ocA.dmgMult));   // ⚡ v4.5 傭兵主手超頻第二段最終傷害
-        if (wpn && wpn.pierceMainMult) dmg = Math.max(1, Math.floor(dmg * wpn.pierceMainMult));   // 🏺 v3.6.44 艾爾摩尖頭槍（傭兵鏡像）：一般攻擊主目標傷害 ×1.3
+        { let _aRsPM = (typeof rsGetPierceConfig === 'function') ? rsGetPierceConfig(ally) : null; let _aPmm = Math.max((wpn && wpn.pierceMainMult) || 1, (_aRsPM && _aRsPM.mainMult) || 1); if (_aPmm > 1) dmg = Math.max(1, Math.floor(dmg * _aPmm)); }   // 🏺 v3.6.44+v4.65 艾爾摩尖頭槍／遺物石（傭兵鏡像）：一般攻擊主目標傷害 ×N
         if (wpn && wpn.selfBreakProc && Math.random() < 0.03) { dmg = Math.max(1, Math.floor(dmg * 1.5)); if (!ally.statuses) ally.statuses = {}; ally.statuses.broken = (wpn.selfBreakProc.dur || 5) * 10; }   // 🐍 v3.1.76 特產易碎泥偶（傭兵）：3% 傷害×1.5＋自身壞物術（期間傷害-20%·鏡像玩家 js/04:122）
         if (ally.d && ally.d.instakillFull && t.curHp === t.hp) { let _rif = mapState.mobs.findIndex(m => m && m.uid === t.uid); if (_rif !== -1 && tryInstakill(t, { p: ally.d.instakillFull, tag: null }, `【協力·${ally._allyName}】隱蔽的死亡草葉`, _rif)) return; }   // 🏺 v3.1.76 隱蔽的死亡草葉（傭兵）：命中滿血非BOSS怪機率即死（鏡像玩家 js/04:72）
         markBossPhysicalHit(t);
         if (typeof egProcessMobIncomingDmg === 'function') dmg = egProcessMobIncomingDmg(t, dmg, ally, !isRanged, getWpnEle(ally.eq ? ally.eq.wpn : null, wpn, ally));
         else if (typeof bossApplyResilienceCap === 'function') dmg = bossApplyResilienceCap(t, dmg);
         t.curHp -= dmg; t.justHit = getWpnEle(ally.eq ? ally.eq.wpn : null, wpn, ally); if (typeof moonShatterOnDamage === 'function') moonShatterOnDamage(ally, t, dmg); mobWake(t);
-        if (wpn && wpn.bonespike && (t._bonespike || 0) > 0 && t.curHp > 0) { let _bs = t._bonespike * 20; t._bonespike = 0; t.curHp -= _bs; t._spellHurt = true; mobWake(t); logCombat(`<span class="font-bold" style="color:#e5e7eb;text-shadow:0 0 6px #6b7280;">【協力·${ally._allyName}·骨刺爆裂】</span>引爆目標身上的骨刺，額外造成 ${_bs} 點固定傷害。`, 'player-special'); }   // 🏺 骸骨意志之弓（傭兵）：一般攻擊引爆所有骨刺（每層 20 固定傷害）
+        if (((wpn && wpn.bonespike) || (typeof rsHasFlag === 'function' && rsHasFlag(ally, 'bonespike'))) && (t._bonespike || 0) > 0 && t.curHp > 0) { let _bs = t._bonespike * 20; t._bonespike = 0; t.curHp -= _bs; t._spellHurt = true; mobWake(t); logCombat(`<span class="font-bold" style="color:#e5e7eb;text-shadow:0 0 6px #6b7280;">【協力·${ally._allyName}·骨刺爆裂】</span>引爆目標身上的骨刺，額外造成 ${_bs} 點固定傷害。`, 'player-special'); }   // 🏺 骸骨意志之弓＋💎遺物石（傭兵）：一般攻擊引爆所有骨刺（每層 20 固定傷害）
         if (typeof reflectWallOnDamage === 'function') reflectWallOnDamage(t, dmg, isRanged ? 'ranged' : 'melee', ally);   // 🌑 v3.4.14 血壁空間：傭兵物理普攻主擊反射（鏡像玩家 js/04:132）
         // ☠️ v3.5.90 反彈可能當場把傭兵打成倒地（reflectWallOnDamage 內設 _downed＋_reviveCd）：不早退的話會繼續跑所有命中特效，
         //    其中龍血2/5 吸血會把已倒地傭兵的 curHp 從 0 拉回正值 → 面板顯示有血、卻仍被 !a._downed 的治癒/受害者池判定為倒地（要等返生/回村才解）。
@@ -1369,7 +1352,7 @@ function allyAttackOnce(ally, _arrowDelay) {   // 🏹 v3.2.14 _arrowDelay(選�
         allyOnHitEffects(ally, t, { dmg: dmg, heavy: heavy, hardSkin: _hsRefundCapA, hsDeducted: _hsSub, hsRefundCap: _hsRefundCapA });        // 🔧 命中後特效：穿透/即死/出血/鈍擊/切割（套用硬皮 2.0 強韌底線上限 _hsRefundCapA，防事後補傷繞過底線）
         let _vampPctAlly = (wpn && wpn.vampPct || 0) + ((ally.eq && ally.eq.wpn && ally.eq.wpn.reforgeVampPct) || 0) + (typeof rsGetVampPct === 'function' ? rsGetVampPct(ally) : 0);   // 💰 v3.8.34 奇岩重鑄「嗜血獠牙」＋💎 v7.0 遺物石吸血
         if (_vampPctAlly > 0 && dmg > 0) ally.curHp = Math.min(ally.mhp || 1, (ally.curHp || 0) + Math.floor(dmg * _vampPctAlly));   // 🐉 嗜血者鎖鏈劍（傭兵）·v2.6.9 修：回復戰鬥HP(curHp) 非快照 hp
-        if (t.curHp > 0 && typeof rsOnBasicHit === 'function') rsOnBasicHit(ally, t, dmg, isRanged);   // 💎 v7.0 遺物石傭兵命中觸發
+        if (t.curHp > 0 && typeof rsOnBasicHit === 'function') rsOnBasicHit(ally, t, dmg, isRanged, { heavy: heavy, crit: isCrit, graze: _grazeA });   // 💎 v7.0+v4.65.10 遺物石傭兵命中觸發（含重擊/爆擊/擦傷上下文）
         if (wpn && wpn.procHealFlat && dmg > 0 && Math.random() * 100 < wpn.procHealFlat.rate) { ally.curHp = Math.min(ally.mhp || 1, (ally.curHp || 0) + wpn.procHealFlat.hp); logCombat(`<span class="text-emerald-300 font-bold">【協力·${ally._allyName}·${wpn.n}】</span>恢復了 ${wpn.procHealFlat.hp} 點 HP。`, 'heal', 'mercenary'); }   // 🏺 v3.1.80 處刑人的護身斧（傭兵）：一般攻擊命中 3% 恢復 10 HP（鏡像玩家 js/04）
         if (t.curHp > 0 && !isRanged && wpn && (wpn.weakExpose || allyHasMastery(ally, 'k_weakness'))) {   // 🐉 弱點曝光（傭兵）：鎖鏈劍/弱點精通
             let _always = allyHasMastery(ally, 'k_chainblade') || allyHasMastery(ally, 'k_weakness');
@@ -1421,11 +1404,6 @@ function allyAttackOnce(ally, _arrowDelay) {   // 🏹 v3.2.14 _arrowDelay(選�
     }
     let ri = mapState.mobs.findIndex(m => m && m.uid === t.uid);
     if (t.curHp <= 0) { if (ri !== -1) killMob(ri); } else renderMobs();
-    // ⚡ v4.5 傭兵主手極速超頻・第一段輕量追擊（於擊殺結算後執行，若主目標已亡自動轉移下個活目標；排除法師與三重矢）
-    if (ally.cls !== 'mage' && !_allyInTriple && !ally._downed && (ally.curHp || 0) > 0 && typeof allyAspdOverclock === 'function') {
-        let _ocAPost = allyAspdOverclock(ally, false);
-        if (_ocAPost && _ocAPost.pursuitChance > 0) allyOverclockPursuit(ally, t, false, _ocAPost);
-    }
     // 👑 v2.7.94 王族魔法精通（傭兵）：一般攻擊命中(到此=已命中·未命中提早 return)10% 免MP額外施放選定攻擊魔法。gate cls==='royal'(法師分支非王族不觸發)＋精通＋非免費施放中(防連擊/副手子攻擊重複 roll·免費施放本身不再遞迴)
     if (ally.cls === 'royal' && !_allyRoyalFreeCast && allyHasMastery(ally, 'k_royal_magic') && Math.random() < 0.1) allyRoyalFreeCast(ally);
     return;
@@ -1439,7 +1417,7 @@ function allyComboAttack(ally, t, fullDmg) {
     let r;
     if (fullDmg) ally._comboShadowPierce = true;
     try {
-        r = allyStrikeRoll(ally, t, { forceCrit: !!(fullDmg && wo && wo.comboForceCrit) });   // 獨立命中判定；🏺 v3.7.52 邪惡利牙：雙擊追加攻擊必定爆擊（爆擊精通 legacy(!fullDmg) 不套·鏡像玩家）
+        r = allyStrikeRoll(ally, t, { forceCrit: !!(fullDmg && ((wo && wo.comboForceCrit) || (typeof rsRollSpecialChance === 'function' && rsRollSpecialChance(ally, 'comboForceCritChance')))) });   // 獨立命中判定；🏺 v3.7.52 邪惡利牙＋💎遺物石：雙擊追加攻擊必定爆擊（爆擊精通 legacy(!fullDmg) 不套·鏡像玩家）
     } finally {
         ally._comboShadowPierce = false;
     }
@@ -1448,6 +1426,7 @@ function allyComboAttack(ally, t, fullDmg) {
     let dmg = Math.max(1, Math.floor(r.dmg * (fullDmg ? (ally._setShadow5 ? 2.0 : 1.0) : (ally._setShadow5 ? 1.0 : 0.5))));   // 🔧 雙擊(fullDmg)：完整一般攻擊·暗影5/5傷害加倍(×2)；爆擊精通(legacy)×0.5
     dmg = Math.max(1, Math.floor(dmg * elementCounterMult(getWpnEle(wi, wo, ally), t.e)));   // ⚔️ 武器屬性剋制倍率（雙擊）
     if (t.curHp > 0) wearHardSkin(t, wi ? wi.id : null, r.heavy, false, true, ally.classicMode, ally, wi);
+    if (fullDmg) { let _ampCombo = ((wo && wo.mpOnComboHit) || 0) + (typeof rsGetNum === 'function' ? rsGetNum(ally, 'mpOnComboHit', 0) : 0); if (_ampCombo > 0) ally.mp = Math.min((ally.d && ally.d.mmp) || ally.mmp || ally.mp || 0, (ally.mp || 0) + _ampCombo); }   // 🏺 v3.6.44 嗜血騎士的雙刀＋💎遺物石（傭兵）：雙擊追擊命中恢復 MP
     logCombat(`<span class="font-bold" style="color:#c4b5fd;text-shadow:0 0 6px #8b5cf6;">【協力·${ally._allyName}·雙擊】</span>追擊 <span class="${getMobColor(t.lv)}">${t.n}</span>，造成 ${dmg} 點傷害。`, 'player');
     _allyDamageMob(ally, t, dmg, getWpnEle(wi, wo, ally), 'melee');
 }
@@ -1506,7 +1485,6 @@ function allyDualWieldOffhandAttack(ally, t) {
         logCombat(`<span class="font-bold" style="color:#fbbf24;">【協力·${ally._allyName}·迅猛雙斧】</span>副手追擊 <span class="${getMobColor(t.lv)}">${t.n}</span> 未命中。`, 'miss');
         // 僅新遺物補攻擊觸發；false 保留命中特效條件，副手實例避免娃娃重複觸發。
         if (owpn && owpn.relicBaseId) allyWeaponProcs(ally, t, { hit: false, dmg: 0 }, ally.eq.offwpn);
-        if (_ocAOff && _ocAOff.pursuitChance > 0) allyOverclockPursuit(ally, t, true, _ocAOff);
         return;
     }
     if (allyOffhandInstakillProc(ally, ally.eq.offwpn, owpn, t)) return;   // ⚔️ v3.5.97 副手即死 proc（鏡像玩家：成功則不再跑一般扣血）
@@ -1514,7 +1492,7 @@ function allyDualWieldOffhandAttack(ally, t) {
     if (ally.skills.includes('sk_warrior_berserk') && Math.random() < 0.05) dmg = Math.max(1, dmg * 2);   // ⚔️ 狂暴：副手亦為一般攻擊
     dmg = Math.max(1, Math.floor(dmg * elementCounterMult(getWpnEle(ally.eq.offwpn, owpn, ally), t.e)));   // ⚔️ 副手武器屬性剋制倍率
     dmg = allyOffhandDmgMods(ally, owpn, t, dmg);   // ⚔️ v3.5.97 副手扣血前的傷害修飾（selfBreakProc／eleBonusDmg）
-    if (_ocAOff && _ocAOff.dmgMult > 1) dmg = Math.max(1, Math.floor(dmg * _ocAOff.dmgMult));   // ⚡ v4.5 傭兵副手超頻第二段最終傷害
+    if (_ocAOff && _ocAOff.dmgMult > 1) dmg = Math.max(1, Math.floor(dmg * _ocAOff.dmgMult));   // ⚡ v4.65.8 傭兵副手超頻最終傷害倍率（方案 A）
     dmg = Math.max(1, dmg);
     if (t.curHp > 0) wearHardSkin(t, ally.eq.offwpn.id, r.heavy, false, true, ally.classicMode, ally, ally.eq.offwpn);
     let mark = (r.heavy && r.crit) ? '會心一擊' : (r.crit ? '爆擊' : (r.heavy ? '重擊' : ''));
@@ -1524,47 +1502,16 @@ function allyDualWieldOffhandAttack(ally, t) {
     // ⚔️ v3.5.97 副手扣血後的 proc ＋ 附魔施放（鏡像玩家 dualWieldOffhandAttack 尾端；擺在 _allyDamageMob 之後＝擊殺已結算）
     allyOffhandAfterHit(ally, ally.eq.offwpn, owpn, t, dmg);
     allyWeaponProcs(ally, t, { hit: true, dmg: dmg }, ally.eq.offwpn);
-    if (_ocAOff && _ocAOff.pursuitChance > 0) allyOverclockPursuit(ally, t, true, _ocAOff);
-}
-// ⚡ v4.5 傭兵極速超頻・第一段輕量追擊（主手近戰／遠程與副手雙斧共用；不遞迴附魔施放／連擊／即死）
-function allyOverclockPursuit(ally, t, isOffhand, oc) {
-    if (!ally || ally._downed || (ally.curHp || 0) <= 0 || !oc || !(oc.pursuitChance > 0)) return;
-    if (Math.random() >= oc.pursuitChance) return;
-    let tgt = (t && t.curHp > 0 && !t._dead) ? t : getTarget();
-    if (!tgt || tgt.curHp <= 0) return;
-    let wi = isOffhand ? (ally.eq && ally.eq.offwpn) : (ally.eq && ally.eq.wpn);
-    let wo = wi ? DB.items[wi.id] : null;
-    if (isOffhand && (!allyDualWieldOffhandOk(ally) || !wi || !allyWarriorDualWieldWpnOk(ally, wi.id))) return;
-    let isRanged = !isOffhand && !!(wo && wo.ranged);
-    if (!isOffhand && wo && wo.isBow && typeof playArrowFx === 'function') playArrowFx(ally, tgt, 45);
-    let r = allyStrikeRoll(ally, tgt, isOffhand ? { wpnInst: wi } : {});
-    let tagLabel = isOffhand ? '雙斧極速追擊' : '極速追擊';
-    if (!r.hit) {
-        if (typeof vfxMiss === 'function') vfxMiss(tgt);
-        logCombat(`<span class="font-bold" style="color:#38bdf8;">⚡【協力·${ally._allyName}·${tagLabel}】</span>對 <span class="${getMobColor(tgt.lv)}">${tgt.n}</span> 未命中。`, 'miss');
-        return;
-    }
-    let dmg = Math.max(1, Math.floor(r.dmg * elementCounterMult(getWpnEle(wi, wo, ally), tgt.e)));
-    if (oc.dmgMult > 1) dmg = Math.max(1, Math.floor(dmg * oc.dmgMult));
-    if (tgt.curHp > 0) wearHardSkin(tgt, wi ? wi.id : null, r.heavy, false, true, ally.classicMode, ally, wi);
-    let _dispDmg = Math.max(1, Math.floor(dmg * royalAllyMult()));
-    if (ally._setDragonblood2 && _dispDmg > 0) ally.curHp = Math.min(ally.mhp || 1, (ally.curHp || 0) + Math.max(1, Math.floor(_dispDmg * ((ally.curHp < (ally.mhp || 1) * 0.5) ? 0.06 : 0.02))));
-    let _vamp = ((wo && wo.vampPct) || 0) + ((wi && wi.reforgeVampPct) || 0);
-    if (_vamp > 0 && _dispDmg > 0) ally.curHp = Math.min(ally.mhp || 1, (ally.curHp || 0) + Math.floor(_dispDmg * _vamp));
-    let mark = (r.heavy && r.crit) ? '會心一擊' : (r.crit ? '爆擊' : (r.heavy ? '重擊' : ''));
-    let ocTag = oc.dmgMult > 1 ? ` [超頻×${oc.dmgMult.toFixed(2)}]` : '';
-    logCombat(`<span class="font-bold" style="color:#38bdf8;text-shadow:0 0 6px #0284c7;">⚡【協力·${ally._allyName}·${tagLabel}】</span>殘影追擊 <span class="${getMobColor(tgt.lv)}">${tgt.n}</span>，造成 ${_dispDmg} 點傷害${mark ? '（' + mark + '!）' : ''}${ocTag}。`, 'player');
-    _allyDamageMob(ally, tgt, dmg, getWpnEle(wi, wo, ally), isRanged ? 'ranged' : 'melee');
 }
 // 法師協力：依其選定攻擊魔法施放（手動重現 castSkill 魔法傷害公式：單體/全體、魔攻係數、法師倍率、魔暴、MR減免、剋屬性固定加值）
 function allyCastMagic(ally, sk) {
     // 🏺 遺物 烈焰巫師的正式長袍（傭兵）：裝備者施放「燃燒的火球」時化為「爆裂的火球」（傭兵施放此技即視為已習得·MP 差額由外層 inline cost 承擔·忽略 4 點微差）
     if (sk === DB.skills.sk_fireball && ally && ally.eq && ally.eq.armor && DB.items[ally.eq.armor.id] && DB.items[ally.eq.armor.id].fireballBurst) sk = DB.skills.sk_fireball_burst;
     if (typeof _allySpriteTrigger === 'function') _allySpriteTrigger(ally, 'skill', sk && sk.n);   // 🤝 v3.0.70 隊員戰場 sprite：施法動作
-    // 🏺 v3.7.54 專精劍術的魔劍士之刀（傭兵鏡像）：施放傷害法術後 10 秒依階級提升近傷/近命，並記錄最後施放法術屬性供 getWpnEle 使用。
-    if (sk && sk.type === 'atk' && ally && ally.eq && ally.eq.wpn) {
-        let _sbw = DB.items[ally.eq.wpn.id];
-        if (_sbw && _sbw.spellbladeBuff) {
+    // 🏺 v3.7.54 專精劍術的魔劍士之刀（傭兵鏡像＋遺物石串聯）：施放傷害法術後 10 秒依階級提升近傷/近命，並記錄最後施放法術屬性供 getWpnEle 使用。
+    if (sk && sk.type === 'atk' && ally) {
+        let _sbw = (ally.eq && ally.eq.wpn) ? DB.items[ally.eq.wpn.id] : null;
+        if ((_sbw && _sbw.spellbladeBuff) || (typeof rsHasFlag === 'function' && rsHasFlag(ally, 'spellbladeBuff'))) {
             let _sbEle = spellbladeSkillElement(sk.ele) || null;
             let _sbwWas = (ally._spellbladeUntil || 0) > state.ticks && ally._spellbladeTier === (sk.tier || 1) && ally._spellbladeEle === _sbEle;
             ally._spellbladeUntil = state.ticks + spellbladeDurationTicks(); ally._spellbladeTier = sk.tier || 1; ally._spellbladeEle = _sbEle;
@@ -1962,7 +1909,7 @@ function allyRapidfire(ally, forceProc, classicOk) {
         if (typeof rsGetTargetDmgMult === 'function') { let _rsAR = rsGetTargetDmgMult(ally, mt); if (_rsAR !== 1) dmg = Math.max(1, Math.floor(dmg * _rsAR)); }   // 💎 patch 23：遺物石種族/屬性/專屬增傷（連射箭亦吃·主角走 getPhysicalDmg）
         dmg = Math.max(1, Math.floor(dmg * royalAllyMult()));   // 👑 王族魅力加成：傭兵造成傷害 ×(1+魅力/200)
         mt.curHp -= dmg; if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(mt, dmg, 'ranged'); mt.justHit = getWpnEle(ally.eq ? ally.eq.wpn : null, wpn, ally); mobWake(mt);   // 🌅 巨大骷髏：傭兵連射視為遠距離
-        if (wpn && wpn.bonespike && mt.curHp > 0) mt._bonespike = Math.min(10, (mt._bonespike || 0) + 1);   // 🏺 骸骨意志之弓（傭兵）：連射額外箭矢命中→累積 1 層骨刺（上限 10）
+        if (((wpn && wpn.bonespike) || (typeof rsHasFlag === 'function' && rsHasFlag(ally, 'bonespike'))) && mt.curHp > 0) mt._bonespike = Math.min(10, (mt._bonespike || 0) + 1);   // 🏺 骸骨意志之弓＋💎遺物石（傭兵）：連射額外箭矢命中→累積 1 層骨刺（上限 10）
         logCombat(`<span class="text-amber-300 font-bold">【協力·${ally._allyName}·連射】</span>箭矢命中 <span class="${getMobColor(mt.lv)}">${mt.n}</span>，造成 ${dmg} 點傷害。`, 'player');
         if (mt.curHp <= 0) killMob(ti);
         if (wpn && wpn.eff === 'moonburst' && Math.random() < 0.08) { let _mb = _allyProcTarget(mt); if (_mb) allyProcMoonburst(ally, _mb); }   // 🔧 熾炎天使弓：每支連射箭也可觸發月光爆裂（與玩家一致）
@@ -2034,7 +1981,10 @@ function allyStrikeRoll(ally, t, opts) {
         if (ally.statuses.disease > 0) hitB -= 4;
         if (ally.statuses.blind > 0) hitB -= 6;
     }
-    if (wpn && wpn.hasteStrike && ally.buffs && ally.buffs.haste > 0) { hitB += 30; dmgB += 30; }   // 🏺 v3.1.76 殺人蜂的尾刺（傭兵·連擊/反擊/居合/副手共用）：加速時 +30/+30（鏡像玩家 js/03:823·加速清除只在主攻擊命中）
+    if (ally.buffs && ally.buffs.haste > 0) {
+        let _hsBonusA = ((wpn && wpn.hasteStrike) ? 30 : 0) + (typeof rsGetNum === 'function' ? rsGetNum(ally, 'hasteStrikeBonus', 0) : 0);
+        if (_hsBonusA > 0) { hitB += _hsBonusA; dmgB += _hsBonusA; }
+    }   // 🏺 v3.1.76+v4.65.10 殺人蜂的尾刺＋💎遺物石（傭兵·連擊/反擊/居合/副手共用）：加速時命中與傷害提升
     let critR = isRanged ? (d.rangedCrit||0) : (d.meleeCrit||0);
     let critD = isRanged ? (d.rangedCritDmg||0) : (d.meleeCritDmg||0);
     if (!isRanged && d.critDmgLowHp && (ally.curHp||0) < d.critDmgLowHp.hp) critD += (d.critDmgLowHp.add || 0);   // 🏺 鬥士的決戰服裝（傭兵·連擊/穿透/副手等）：戰鬥HP<門檻時近爆傷+add%
@@ -2533,6 +2483,7 @@ function allyOnHitEffects(ally, t, res) {
             let _pT = _allyPierce ? others : [others[Math.floor(Math.random() * others.length)]];
             let _pd = res.dmg;
             if (wpn.pierceSubMult) _pd = Math.max(1, Math.floor(_pd * wpn.pierceSubMult));   // 🏺 v3.6.44 艾爾摩尖頭槍（傭兵鏡像）：穿透波及目標傷害 −10%（res.dmg 未含主目標 ×1.3 加成）
+            else if (_aRsP && _aRsP.subMult < 1) _pd = Math.max(1, Math.floor(_pd * _aRsP.subMult));
             if (_allyPierce) {
                 let _pRef = (typeof consumeHardSkinRefund === 'function')
                     ? consumeHardSkinRefund(res, mobHardSkin(t), 1.0, true)
@@ -2647,7 +2598,7 @@ function allyReactCounter(mob, blocked) {
         if (!_ctr && Math.random() >= (blocked ? 1 : 0.50)) return;
         let res = _allyStrikeWithIllu(ally, mob, { forceHit: true, noHeavy: true, mult: _ctr ? 0.65 : 0.50, forceCrit: _ctr });   // 🔮 v2.6.7：反擊也吃幻覺全隊光環
         if (ally.buffs && ally.buffs.sk_counter_barrier > 0 && getWeaponTags(ally.eq.wpn.id).includes('單手劍')) res.dmg = Math.max(1, Math.floor(res.dmg * 2));   // 🛡️ v2.6.22 反擊屏障：原生反擊(單手劍)武器最終傷害×2（鏡像玩家 js/03:1059）
-        if (ally.buffs && ally.buffs.sk_counter_barrier > 0 && DB.items[ally.eq.wpn.id] && DB.items[ally.eq.wpn.id].counterBarrierX2) res.dmg = Math.max(1, Math.floor(res.dmg * 2));   // 🏺 資深殘兵的重型劍：反擊屏障觸發的反擊傷害×2（傭兵鏡像玩家 js/03）
+        if (ally.buffs && ally.buffs.sk_counter_barrier > 0 && ((DB.items[ally.eq.wpn.id] && DB.items[ally.eq.wpn.id].counterBarrierX2) || (typeof rsRollSpecialChance === 'function' && rsRollSpecialChance(ally, 'counterBarrierX2Chance')))) res.dmg = Math.max(1, Math.floor(res.dmg * 2));   // 🏺 資深殘兵的重型劍＋💎遺物石：反擊屏障觸發的反擊傷害×2（傭兵鏡像玩家 js/03）
         logCombat(`<span class="font-bold" style="color:#fbbf24;text-shadow:0 0 6px #f59e0b;">【協力·${ally._allyName}·反擊】</span>對 <span class="${getMobColor(mob.lv)}">${mob.n}</span> 造成 ${res.dmg} 點傷害${res.crit?'（爆擊!）':''}。`, 'player');
         if (_ctr) wearHardSkin(mob, null, false, false, true, ally.classicMode, ally, null);   // 🏅 傭兵反擊精通：反擊命中施加碎甲
         _allyDamageMob(ally, mob, res.dmg, getWpnEle(ally.eq.wpn, DB.items[ally.eq.wpn.id], ally));
@@ -2663,7 +2614,7 @@ function allyReactIai(mob) {
         if (!getWeaponTags(ally.eq.wpn.id).includes('武士刀')) return;
         let _iai = allyHasMastery(ally, 'k_counter');   // 🔧 傭兵反擊精通：居合必定發動、傷害+30%
         if (!_iai && Math.random() >= 0.50) return;
-        let _wIaiCrit = !!(DB.items[ally.eq.wpn.id] && DB.items[ally.eq.wpn.id].iaiCrit);   // 🌅 遺物 鐮鼬的尾刃（傭兵鏡像）：居合必定爆擊
+        let _wIaiCrit = !!((DB.items[ally.eq.wpn.id] && DB.items[ally.eq.wpn.id].iaiCrit) || (typeof rsRollSpecialChance === 'function' && rsRollSpecialChance(ally, 'iaiCritChance')));   // 🌅 遺物 鐮鼬的尾刃＋💎遺物石（傭兵鏡像）：居合必定爆擊
         let res = _allyStrikeWithIllu(ally, mob, { forceHit: true, forceCrit: _iai || _wIaiCrit });   // 🔮 v2.6.7：居合也吃幻覺全隊光環
         if (_iai) res.dmg = Math.max(1, Math.floor(res.dmg * 1.3));
         if (ally.buffs && ally.buffs.sk_counter_barrier > 0 && getWeaponTags(ally.eq.wpn.id).includes('武士刀')) res.dmg = Math.max(1, Math.floor(res.dmg * 2));   // 🛡️ v2.6.22 反擊屏障：原生居合(武士刀)武器最終傷害×2（鏡像玩家 js/03:1079）
@@ -2735,7 +2686,7 @@ function allyDarkAct(ally) {
     } else if (ally._atkSkill === 'sk_dark_crit') {
         // 🔧 會心一擊（傭兵版）：只有 MP 滿才施放，且只消耗 MP（不扣 HP）
         let _dcWpn = (ally.eq && ally.eq.wpn) ? DB.items[ally.eq.wpn.id] : null;
-        let _wingDouble = !!(_dcWpn && _dcWpn.darkCritMorph === 'flywing_double');
+        let _wingDouble = !!((_dcWpn && _dcWpn.darkCritMorph === 'flywing_double') || (ally._rsCombat && ally._rsCombat.darkCritMorph === 'flywing_double'));
         if ((_wingDouble && (ally.mp || 0) >= 12) || (!_wingDouble && (ally.mmp || 0) > 0 && (ally.mp || 0) >= (ally.mmp || 0))) return allyDarkCrit(ally, t) !== false;
     } else {
         let _sk = DB.skills[ally._atkSkill]; let d = ally.d || {};
@@ -2820,20 +2771,18 @@ function allyWarriorAct(ally) {
 function allyFencerAct(ally) {
     let t = getTarget(); if (!t || t.curHp <= 0) { allyAttackOnce(ally); return false; }
     let skId = ally._atkSkill, sk = DB.skills[skId], d = ally.d || {};
-    let _fCds = (ally._fencerSkCds = ally._fencerSkCds || {});
     let wpn = (ally.eq && ally.eq.wpn) ? DB.items[ally.eq.wpn.id] : null;
-    if (sk && sk.type === 'atk' && sk.fencerAtk && wpn && !wpn.isBow && !wpn.ranged && (_fCds[skId] || 0) <= state.ticks) {
+    let _fCdOk = (typeof getSkillCdLeft !== 'function') || getSkillCdLeft(ally, skId) <= 0;
+    if (sk && sk.type === 'atk' && sk.fencerAtk && wpn && !wpn.isBow && !wpn.ranged && _fCdOk) {
         let cost = Math.max(1, Math.ceil((sk.mp || 0) * (1 - (d.mpReduce || 0) / 100)));
         cost = _allyWpnFullHpMpHalf(ally, cost);
         if ((ally.mp || 0) >= cost) {
-            let _cdTicks = sk.cdTicks || 40;
             let _fxKey = sk.fxKey || sk.n;
             if (typeof _allySpriteTrigger === 'function') { try { _allySpriteTrigger(ally, 'skill', skId); } catch(e){} }
             if (sk.fencerAtk === 'hellfire' || sk.fencerAtk === 'espada') {
                 let targets = mapState.mobs.filter(m => m && m.curHp > 0 && !m._dead);
                 if (targets.length) {
-                    if (allyHasMastery(ally, 'f_flame')) _cdTicks = Math.max(20, Math.floor(_cdTicks * 0.70));
-                    ally.mp -= cost; allyManaMasteryRefund(ally, cost); _fCds[skId] = state.ticks + _cdTicks;
+                    ally.mp -= cost; allyManaMasteryRefund(ally, cost);
                     let _base = sk.fencerAtk === 'espada'
                         ? (85 + (ally.lv || 1) * 1.8 + ((d.meleeDmg || 0) + (d.extraDmg || 0)) * 2.0) * (allyHasMastery(ally, 'f_blade') ? 1.20 : 1.0)
                         : (65 + (ally.lv || 1) * 1.4 + ((d.meleeDmg || 0) + (d.extraDmg || 0)) * 1.5) * (allyHasMastery(ally, 'f_flame') ? 1.45 : 1.0);
@@ -2857,8 +2806,7 @@ function allyFencerAct(ally) {
                     return true;
                 }
             } else {
-                if (allyHasMastery(ally, 'f_blade')) _cdTicks = Math.max(15, Math.floor(_cdTicks * 0.75));
-                ally.mp -= cost; allyManaMasteryRefund(ally, cost); _fCds[skId] = state.ticks + _cdTicks;
+                ally.mp -= cost; allyManaMasteryRefund(ally, cost);
                 let _hits = sk.hits || 1, _tot = 0;
                 for (let _h = 0; _h < _hits; _h++) {
                     if (!t || t.curHp <= 0) break;
@@ -2924,13 +2872,24 @@ function allyFencerAct(ally) {
 //    只放魔法類（傷害 dmgDice/multiDmg→allyCastMagic 本就不扣MP＝免費；狀態/即死→allyCastNonDamage 由 _allyRoyalFreeCast 旗標令 cost=0）；呼喚盟友(callAllies)/物理技不走此免費加放。
 let _allyRoyalFreeCast = false;
 function allyRoyalFreeCast(ally) {
-    let sk = DB.skills[ally && ally._atkSkill];
-    if (!sk || sk.type !== 'atk') return;
-    _allyRoyalFreeCast = true;
-    try {
-        if (sk.dmgType !== 'physical' && (sk.dmgDice || sk.multiDmg)) allyCastMagic(ally, sk);   // 傷害魔法（allyCastMagic 不扣 MP＝免費）
-        else if (sk.status || sk.instakill) allyCastNonDamage(ally, sk);                          // 狀態/即死（_allyRoyalFreeCast→cost=0）
-    } finally { _allyRoyalFreeCast = false; }
+    if (!ally) return;
+    let _t = (typeof getTarget === 'function') ? getTarget() : null;
+    let _slots = [ally._atkSkill, ally._atkSkill2, ally._atkSkill3];
+    for (let _sid of _slots) {
+        let sk = _sid && DB.skills[_sid];
+        if (!sk || sk.type !== 'atk' || sk.healSlot) continue;
+        if (typeof allySkillElementOk === 'function' && !allySkillElementOk(ally, _sid)) continue;
+        let _rcKey = (typeof getSkillNoRecastStatusKey === 'function') ? getSkillNoRecastStatusKey(sk) : sk.noRecastStatus;
+        if (_rcKey && _t && _t.st && _t.st[_rcKey] > 0) continue;
+        if (sk.dmgType !== 'physical' && (sk.dmgDice || sk.multiDmg)) {
+            _allyRoyalFreeCast = true;
+            try { allyCastMagic(ally, sk); } finally { _allyRoyalFreeCast = false; }
+            return;
+        } else if (sk.status || sk.instakill) {
+            _allyRoyalFreeCast = true;
+            try { if (allyCastNonDamage(ally, sk)) return; } finally { _allyRoyalFreeCast = false; }
+        }
+    }
 }
 // 👑 王族協力一次行動：依設定攻擊技能施放——呼喚盟友（callAllies・所有上場傭兵立即各發動一次額外一般攻擊）、傷害魔法（v2.7.92·王族 Lv10/20 可學一二階＋魔法精通三~五階·比照騎士走 allyCastMagic）、非傷害狀態/即死技（allyCastNonDamage）；皆不適用則退回一般攻擊（王者加護被動由 recomputeStats 已套）
 function allyRoyalAct(ally) {
@@ -3282,7 +3241,7 @@ function allyFlywingDouble(ally, t) {
 // 🔧 會心一擊（傭兵版）：必定命中、套用物理傷害公式、固定 ×10（需 MP 滿）；只消耗全部 MP，不扣 HP
 function allyDarkCrit(ally, t) {
     let wpn = (ally.eq && ally.eq.wpn) ? DB.items[ally.eq.wpn.id] : null;
-    if (wpn && wpn.darkCritMorph === 'flywing_double') return allyFlywingDouble(ally, t);
+    if ((wpn && wpn.darkCritMorph === 'flywing_double') || (ally._rsCombat && ally._rsCombat.darkCritMorph === 'flywing_double')) return allyFlywingDouble(ally, t);
     let dice = wpn ? (t.s === 'L' ? wpn.dmgL : wpn.dmgS) : 2;
     ally.buffs = ally.buffs || {}; ally.statuses = ally.statuses || {}; ally.eq = ally.eq || {};   // 安全：getPhysicalDmg 會取用 player.buffs/statuses/eq
     let _sv = player; player = ally; let base;
@@ -3325,24 +3284,55 @@ function processAllyStatusTick(ally) {
 function allyAtkSkillInterval(ally, support, current) {
     return arguments.length >= 3 ? nextCastCooldown(current, ally, !!support) : castIntervalTicks(ally, !!support);
 }
-// 以「攻擊技能冷卻(_atkSkillCd)」閘門包住職業 act：冷卻好且有攻擊技→本回合施放該技並重設冷卻；否則暫時清空 _atkSkill 讓職業 act 走各自「普攻」路徑(保留妖精連射/黑妖連擊/法師光箭/幻術奇古獸等)。
+// ⏱️ v4.65.5 傭兵 3 欄攻擊技能優先輪轉（主攻 1 → 次攻 2 → 填充 3）：每回合只挑出第一招「已就緒且條件合法」的技能，只呼叫一次 actFn（絕不雙重普攻）。
+//    若職業 act 因武器/MP/HP 不足退回普攻（回傳 false），將該招短暫退避 2 秒（_atkBackoff），下一回合自動切換下欄！
+const ALLY_ATK_SLOT_FIELDS = ['_atkSkill', '_atkSkill2', '_atkSkill3'];
+function allyPickAtkSkill(ally) {
+    if (!ally) return '';
+    let t = (typeof getTarget === 'function') ? getTarget() : null;
+    if (!t || t.curHp <= 0 || t._dead) return '';
+    let _mpPct = allyCastMpPct(ally);
+    if (_mpPct > 0 && (ally.mp || 0) < (ally.mmp || 0) * _mpPct / 100) return '';
+    let _align = (typeof pvpClampAlignment === 'function') ? pvpClampAlignment(ally.alignmentValue) : (Number(ally.alignmentValue) || 0);
+    let _justMin = (typeof PVP_ALIGN_JUSTICE !== 'undefined') ? PVP_ALIGN_JUSTICE : 1000;
+    for (let i = 0; i < ALLY_ATK_SLOT_FIELDS.length; i++) {
+        let sid = ally[ALLY_ATK_SLOT_FIELDS[i]];
+        if (!sid) continue;
+        let sk = DB.skills[sid];
+        if (!sk || sk.type !== 'atk' || sk.healSlot) continue;
+        if (ally._atkBackoff && (ally._atkBackoff[sid] || 0) > 0) continue;
+        if (typeof allySkillElementOk === 'function' && !allySkillElementOk(ally, sid)) continue;
+        if (sk.reqJustice && _align < _justMin) continue;
+        if (typeof getSkillCdLeft === 'function' && getSkillCdLeft(ally, sid) > 0) continue;
+        let rcKey = (typeof getSkillNoRecastStatusKey === 'function') ? getSkillNoRecastStatusKey(sk) : sk.noRecastStatus;
+        if (rcKey && t.st && t.st[rcKey] > 0) continue;
+        let ikTag = (sk.instakill && sk.instakill.tag) || null;
+        if (ikTag && (t.boss || (typeof mobHasTag === 'function' && !mobHasTag(t, ikTag)))) continue;
+        if (sk.tagReq && typeof mobHasTag === 'function' && !mobHasTag(t, sk.tagReq)) continue;
+        return sid;
+    }
+    return '';
+}
 function allyActWithSkillGate(ally, actFn) {
-    let _sk = ally._atkSkill ? DB.skills[ally._atkSkill] : null;
-    if (_sk && !allySkillElementOk(ally, ally._atkSkill)) _sk = null;   // 🧝 v3.8.5 換屬性後不可用的屬性攻擊技（地面障礙/封印禁地/污濁之水）→視同未設定，走下方普攻分支（會暫清 _atkSkill·職業 act 內部一律退普攻）
-    let _mpPct = allyCastMpPct(ally);   // 🆕 v2.6.27 施法MP門檻：MP% 高於此值才施放攻擊技（0=不限）；未達→退回普攻·且不重設冷卻(MP 回滿即施放)
-    let _mpOk = (_mpPct <= 0) || ((ally.mp || 0) >= (ally.mmp || 0) * _mpPct / 100);
-    // 💙 v3.5.76 究極光裂術（reqJustice）：傭兵以「招募時記錄的來源存檔性向值」判定·非正義（<1000）→本回合退普攻（不設冷卻·同 MP 未達行為）
-    let _justOk = !_sk || !_sk.reqJustice || ((typeof pvpClampAlignment === 'function' ? pvpClampAlignment(ally.alignmentValue) : (Number(ally.alignmentValue) || 0)) >= ((typeof PVP_ALIGN_JUSTICE !== 'undefined') ? PVP_ALIGN_JUSTICE : 1000));
-    if ((ally._atkSkillCd || 0) <= 0 && _sk && _sk.type === 'atk' && _mpOk && _justOk) {   // 技能回合（且 MP 達門檻＋性向門檻）
-        ally._atkSkillCd = allyAtkSkillInterval(ally, false, ally._atkSkillCd); // 設攻擊施法冷卻（即使資源不足也等下一次嘗試）
-        let _didSkill = actFn(ally);
-        if (_didSkill !== true) { ally._atkSkillCd = 0; return false; }   // 資源不足／武器或目標條件不符時，已退回普攻：不誤套施法間隔
-        return true;
-    } else {                                                            // 普攻回合(或 MP 未達門檻)：暫清 _atkSkill→職業 act 內部退回普攻(同步·try/finally 還原)
-        let _save = ally._atkSkill; ally._atkSkill = '';
-        try { actFn(ally); } finally { ally._atkSkill = _save; }
+    let pick = ((ally._atkSkillCd || 0) <= 0) ? allyPickAtkSkill(ally) : '';
+    let _save = ally._atkSkill;
+    if (pick) ally._atkSkillCd = allyAtkSkillInterval(ally, false, ally._atkSkillCd);
+    let _didSkill = false;
+    ally._atkSkill = pick;
+    try {
+        _didSkill = (actFn(ally) === true);
+    } finally {
+        ally._atkSkill = _save;
+    }
+    if (!pick) return false;
+    if (!_didSkill) {
+        ally._atkSkillCd = 0;
+        if (!ally._atkBackoff || typeof ally._atkBackoff !== 'object') ally._atkBackoff = {};
+        ally._atkBackoff[pick] = 20;   // 資源/武器不符退避 2 秒，下回合自動嘗試次攻／填充欄
         return false;
     }
+    if (typeof startSkillCd === 'function') startSkillCd(ally, pick);
+    return true;
 }
 // 🔮 v2.6.4 立方：和諧＝回「全隊」MP（玩家＋全體非倒地傭兵各回 amount·夾各自上限）。玩家 cubeTick(js/07)與傭兵 allyCubeTick 共用。
 function teamRecoverMp(amount) {
@@ -3697,46 +3687,52 @@ function allyTryDispel(ally) {
     logCombat(`<span class="text-emerald-300 font-bold">協力·${ally._allyName}</span> 施放 ${skd.n}，解除了 ${_dispelTargetName(_tgt)} 的負面狀態。`, 'heal', 'mercenary');
     return true;
 }
-// 傭兵一般行動間隔：使用完整 ally.d.aspd（職業/性別/武器＋常駐藥水＋變身/精通/負重），暫態切割與緩速在此補入。
+// ⚡ v4.65.8 傭兵未截斷理論攻速（集中套用切割／粉碎鎚／邪惡利牙三種暫態加速；主副手與超頻共用單一真相）
+function allyHasteRaw(ally, isOffhand) {
+    if (!ally) return 0;
+    let raw = isOffhand
+        ? ((ally.d && Number(ally.d.aspdOffRaw || ally.d.aspdOff)) || 0)
+        : ((ally.d && Number(ally.d.aspdRaw || ally.d.aspd)) || atkSpdBaseItv(ally));
+    if (!Number.isFinite(raw) || raw <= 0) return 0;
+    if (!ally.classicMode && ally._cleaveTicks > 0 && !allyHasMastery(ally, 'k_cleave')) raw *= (1 / 1.2);
+    if (ally._crushFuryTicks > 0) raw *= (1 / 1.2);   // 🔨 v3.6.47 粉碎鎚即死觸發：攻速+20%（經典亦生效·比照即死本體）
+    if (ally._fangFuryTicks > 0) raw *= (1 / 1.3);   // 🏺 v3.7.52 邪惡利牙（傭兵）：爆擊觸發攻速+30%（5秒·鏡像玩家 _fangFuryUntil）
+    return raw;
+}
+// 傭兵一般行動間隔：先以 allyHasteRaw 套用 240 APM（0.25s）硬上限，再乘上負重懲罰 d.aspdPen、緩速與壓制場。
 function allyAttackIntervalTicks(ally, st) {
-    let itv = Math.max(1, ((ally.d && ally.d.aspd) ? ally.d.aspd : atkSpdBaseItv(ally)) * 10);
-    if (!ally.classicMode && ally._cleaveTicks > 0 && !allyHasMastery(ally, 'k_cleave')) itv = Math.max(1, itv * (1/1.2));
-    if (ally._crushFuryTicks > 0) itv = Math.max(1, itv * (1/1.2));   // 🔨 v3.6.47 粉碎鎚即死觸發：攻速+20%（經典亦生效·比照即死本體）
-    if (ally._fangFuryTicks > 0) itv = Math.max(1, itv * (1/1.3));   // 🏺 v3.7.52 邪惡利牙（傭兵）：爆擊觸發攻速+30%（5秒·鏡像玩家 _fangFuryUntil）
+    let cap = (typeof ASPD_OVERCLOCK_CFG !== 'undefined' && ASPD_OVERCLOCK_CFG.floorSec > 0) ? ASPD_OVERCLOCK_CFG.floorSec : 0.25;
+    let raw = allyHasteRaw(ally, false);
+    if (!Number.isFinite(raw) || raw <= 0) raw = cap;
+    let pen = (ally && ally.d && Number.isFinite(ally.d.aspdPen) && ally.d.aspdPen > 0) ? ally.d.aspdPen : 1;
+    let itv = Math.max(cap, raw) * pen * 10;
     if (st && st.slowAtk > 0) itv *= 2;
     if (typeof egHasSuppressFieldMob === 'function' && egHasSuppressFieldMob()) itv *= (1 / 0.85);
     return itv;
 }
-// ⚔️ v3.5.100 傭兵副手攻擊間隔（鏡像玩家 playerOffhandIntervalTicks）。回傳 0＝沒有可用副手。
-//   ally.d.aspdOff 由 recomputeStats 產出（buildAlly 換身共用同一函式），已含全部速度修正。
+// ⚔️ v3.5.100 / v4.65.8 傭兵副手攻擊間隔（鏡像玩家 playerOffhandIntervalTicks）。回傳 0＝沒有可用副手。
 function allyOffhandIntervalTicks(ally, st) {
     if (!ally || !ally.eq || !ally.eq.offwpn) return 0;
-    let a = (ally.d) ? Number(ally.d.aspdOff) : 0;
-    if (!Number.isFinite(a) || a <= 0) return 0;
-    let itv = Math.max(1, a * 10);
-    if (!ally.classicMode && ally._cleaveTicks > 0 && !allyHasMastery(ally, 'k_cleave')) itv = Math.max(1, itv * (1/1.2));
-    if (ally._crushFuryTicks > 0) itv = Math.max(1, itv * (1/1.2));   // 🔨 v3.6.47 粉碎鎚即死觸發：副手揮擊同吃攻速+20%（比照切割雙掛點）
-    if (ally._fangFuryTicks > 0) itv = Math.max(1, itv * (1/1.3));   // 🏺 v3.7.52 邪惡利牙（傭兵）：副手揮擊同吃攻速+30%（比照粉碎鎚雙掛點）
+    let cap = (typeof ASPD_OVERCLOCK_CFG !== 'undefined' && ASPD_OVERCLOCK_CFG.floorSec > 0) ? ASPD_OVERCLOCK_CFG.floorSec : 0.25;
+    let raw = allyHasteRaw(ally, true);
+    if (!Number.isFinite(raw) || raw <= 0) return 0;
+    let pen = (ally.d && Number.isFinite(ally.d.aspdPen) && ally.d.aspdPen > 0) ? ally.d.aspdPen : 1;
+    let itv = Math.max(cap, raw) * pen * 10;
     if (st && st.slowAtk > 0) itv *= 2;
     if (typeof egHasSuppressFieldMob === 'function' && egHasSuppressFieldMob()) itv *= (1 / 0.85);
     return itv;
 }
-// ⚡ v4.5 極速超頻（傭兵執行期查詢：同步反映切割／粉碎鎚／邪惡利牙暫態加速與緩速）
+// ⚡ v4.65.8 極速超頻（傭兵執行期查詢：以 allyHasteRaw 計算，不再與 slowAtk 重複扣減）
 function allyAspdOverclock(ally, isOffhand) {
+    let cap = (typeof ASPD_OVERCLOCK_CFG !== 'undefined' && ASPD_OVERCLOCK_CFG.floorSec > 0) ? ASPD_OVERCLOCK_CFG.floorSec : 0.25;
     if (typeof computeAspdOverclock !== 'function' || !ally) {
-        return { rawAspd: 0.1, overMult: 1, pursuitChance: 0, dmgMult: 1, magicDmgMult: 1, castCdMult: 1, active: false };
+        return { rawAspd: cap, overMult: 1, overRatio: 0, pursuitChance: 0, dmgMult: 1, magicDmgMult: 1, castCdMult: 1, active: false };
     }
-    let raw = isOffhand
-        ? ((ally.d && Number(ally.d.aspdOff)) || 0)
-        : ((ally.d && ally.d.aspd) ? Number(ally.d.aspd) : atkSpdBaseItv(ally));
+    let raw = allyHasteRaw(ally, isOffhand);
     if (isOffhand && (!Number.isFinite(raw) || raw <= 0)) {
-        return { rawAspd: 1, overMult: 1, pursuitChance: 0, dmgMult: 1, magicDmgMult: 1, castCdMult: 1, active: false };
+        return { rawAspd: cap, overMult: 1, overRatio: 0, pursuitChance: 0, dmgMult: 1, magicDmgMult: 1, castCdMult: 1, active: false };
     }
-    if (!ally.classicMode && ally._cleaveTicks > 0 && !allyHasMastery(ally, 'k_cleave')) raw *= (1 / 1.2);
-    if (ally._crushFuryTicks > 0) raw *= (1 / 1.2);
-    if (ally._fangFuryTicks > 0) raw *= (1 / 1.3);
-    let slow = !!(ally.statuses && ally.statuses.slowAtk > 0);
-    return computeAspdOverclock(raw, slow);
+    return computeAspdOverclock(raw);
 }
 function alliesTick() {
     if (!player.allies || !player.allies.length) return;
@@ -3761,6 +3757,8 @@ function _alliesTickInner() {
         allyMaintainBuffs(ally);   // 🆕 v2.6.8 #1a：每秒自動維持傭兵自我增益 buff（覺醒/加速/狂暴術/神聖武器/屬性buff…）·重算 ally.d 使其生效（須在幻覺 _iRn 擷取前）
         allyTryBluePotion(ally);   // 🔵 隊長勾選自動藍水時，每名傭兵各自消耗隊長庫存並維持藍水
         if ((ally._atkSkillCd || 0) > 0) ally._atkSkillCd--;   // 🔮 攻擊施法冷卻（職業／變身 cast）
+        if (ally.cds && ally.cds.atkSkillCds) for (let _ak in ally.cds.atkSkillCds) { if (ally.cds.atkSkillCds[_ak] > 0) ally.cds.atkSkillCds[_ak]--; }   // ⏱️ v4.65.5 傭兵高階／削弱攻擊技獨立冷卻
+        if (ally._atkBackoff) for (let _bk in ally._atkBackoff) { if (ally._atkBackoff[_bk] > 0) ally._atkBackoff[_bk]--; }   // ⏱️ v4.65.5 傭兵輪轉失敗退避倒數
         if ((ally._healCastCd || 0) > 0) ally._healCastCd--;   // 🔮 治癒施法冷卻（同一速度公式）
         if ((ally._convertSkillCd || 0) > 0) ally._convertSkillCd--;   // 🔮 轉換施法冷卻（同一速度公式）
         if ((ally._purifySkillCd || 0) > 0) ally._purifySkillCd--;   // 🔮 淨化施法冷卻（同一速度公式）
@@ -5442,11 +5440,13 @@ function hasSummonCtrlRing(owner) {
     let r1 = eq.ring1, r2 = eq.ring2, r3 = eq.ring3, r4 = eq.ring4;
     if ((r1 && r1.id === 'acc_summon_ctrl') || (r2 && r2.id === 'acc_summon_ctrl') || (r3 && r3.id === 'acc_summon_ctrl') || (r4 && r4.id === 'acc_summon_ctrl')) return true;
     if (eq.shin && DB.items[eq.shin.id] && DB.items[eq.shin.id].summonCtrl) return true;   // 🏺 遺物 召喚儀式的魔術布（脛甲）：等同召喚控制戒指
+    if (typeof rsHasFlag === 'function' && rsHasFlag(owner, 'summonCtrl')) return true;   // 💎 遺物石（召喚儀式的魔術布）：等同召喚控制戒指
     return false;
 }
-// 🏺 遺物 巨靈的承諾（耳環）：裝備於耳飾欄時，傭兵/寵物死亡立即自動使用復活卷軸（跳過復活冷卻·仍消耗卷軸）。純看玩家裝備。
+// 🏺 遺物 巨靈的承諾（耳環／遺物石）：裝備於耳飾欄或鑲嵌遺物石時，傭兵/寵物死亡立即自動使用復活卷軸（跳過復活冷卻·仍消耗卷軸，不重複消耗）。
 function playerHasAutoReviveEarring() {
     let eq = (player && player.eq) || {};
     let e1 = eq.ear1, e2 = eq.ear2;
-    return !!((e1 && DB.items[e1.id] && DB.items[e1.id].autoReviveScroll) || (e2 && DB.items[e2.id] && DB.items[e2.id].autoReviveScroll));
+    if ((e1 && DB.items[e1.id] && DB.items[e1.id].autoReviveScroll) || (e2 && DB.items[e2.id] && DB.items[e2.id].autoReviveScroll)) return true;
+    return !!(typeof rsHasFlag === 'function' && rsHasFlag(player, 'autoReviveScroll'));
 }

@@ -545,38 +545,46 @@ function _initMobListGuard() {   // 在 #mob-list(穩定父節點·只換其 inn
     document.addEventListener('pointerup', release);
     document.addEventListener('pointercancel', release);
 }
-// 玩家一般攻擊間隔保留小數 tick，避免 0.19 秒被向下取整成 0.1 秒。
-// 0.1 秒主迴圈仍維持每 tick 最多攻擊一次，因此技術上限為 600 次／分鐘。
+// 玩家一般攻擊間隔保留小數 tick，維持 240 APM（最小基礎間隔 2.5 tick = 0.25 秒）；緩速與壓制場於執行期疊乘。
 function playerAttackIntervalTicks(includeTemporarySlow) {
-    let aspd = (player && player.d) ? Number(player.d.aspd) : 0.1;
-    if (!Number.isFinite(aspd) || aspd <= 0) aspd = 0.1;
-    let ticks = Math.max(1, aspd * 10);
+    let cap = (typeof ASPD_OVERCLOCK_CFG !== 'undefined' && ASPD_OVERCLOCK_CFG.floorSec > 0) ? ASPD_OVERCLOCK_CFG.floorSec : 0.25;
+    let aspd = (player && player.d) ? Number(player.d.aspd) : cap;
+    if (!Number.isFinite(aspd) || aspd <= 0) aspd = cap;
+    let ticks = Math.max(cap * 10, aspd * 10);
     if (includeTemporarySlow !== false && player.statuses && player.statuses.slowAtk > 0) ticks *= 2;
     if (typeof egHasSuppressFieldMob === 'function' && egHasSuppressFieldMob()) ticks *= (1 / 0.85);
     return ticks;
 }
-// ⚔️ v3.5.100 副手攻擊間隔（tick）：與主手同公式，只是讀 d.aspdOff（js/02 以「副手/主手 基礎間隔比」推導）。
+// ⚔️ v3.5.100 副手攻擊間隔（tick）：與主手同公式，只是讀 d.aspdOff（js/02 以「副手/主手 基礎間隔比」× d.aspdRaw 推導）。
 //   回傳 0＝沒有可用副手 → 呼叫端不跑副手計時器。
 function playerOffhandIntervalTicks(includeTemporarySlow) {
     if (!player || !player.eq || !player.eq.offwpn) return 0;
+    let cap = (typeof ASPD_OVERCLOCK_CFG !== 'undefined' && ASPD_OVERCLOCK_CFG.floorSec > 0) ? ASPD_OVERCLOCK_CFG.floorSec : 0.25;
     let aspd = (player.d) ? Number(player.d.aspdOff) : 0;
     if (!Number.isFinite(aspd) || aspd <= 0) return 0;
-    let ticks = Math.max(1, aspd * 10);
+    let ticks = Math.max(cap * 10, aspd * 10);
     if (includeTemporarySlow !== false && player.statuses && player.statuses.slowAtk > 0) ticks *= 2;   // 寒冰吐息等減速：兩手同步吃
     if (typeof egHasSuppressFieldMob === 'function' && egHasSuppressFieldMob()) ticks *= (1 / 0.85);
     return ticks;
 }
-// ⚡ v4.5 極速超頻（玩家執行期查詢：即時反映緩速 slowAtk）
+// ⚡ v4.65.8 極速超頻（玩家執行期查詢：直接回傳未截斷 aspdRaw 快照，不與 slowAtk 重複扣減）
 function playerAspdOverclock(isOffhand) {
-    if (typeof computeAspdOverclock !== 'function' || !player || !player.d) {
-        return { rawAspd: 0.1, overMult: 1, pursuitChance: 0, dmgMult: 1, magicDmgMult: 1, castCdMult: 1, active: false };
+    let cap = (typeof ASPD_OVERCLOCK_CFG !== 'undefined' && ASPD_OVERCLOCK_CFG.floorSec > 0) ? ASPD_OVERCLOCK_CFG.floorSec : 0.25;
+    if (!player || !player.d) {
+        return { rawAspd: cap, overMult: 1, overRatio: 0, pursuitChance: 0, dmgMult: 1, magicDmgMult: 1, castCdMult: 1, active: false };
     }
-    let raw = isOffhand ? Number(player.d.aspdOff) : Number(player.d.aspd);
-    if (isOffhand && (!Number.isFinite(raw) || raw <= 0)) {
-        return { rawAspd: 1, overMult: 1, pursuitChance: 0, dmgMult: 1, magicDmgMult: 1, castCdMult: 1, active: false };
+    if (isOffhand) {
+        if (player.d.aspdOffOverclock) return player.d.aspdOffOverclock;
+        let rawOff = Number(player.d.aspdOffRaw || player.d.aspdOff);
+        return (typeof computeAspdOverclock === 'function' && Number.isFinite(rawOff) && rawOff > 0)
+            ? computeAspdOverclock(rawOff)
+            : { rawAspd: cap, overMult: 1, overRatio: 0, pursuitChance: 0, dmgMult: 1, magicDmgMult: 1, castCdMult: 1, active: false };
     }
-    let slow = !!(player.statuses && player.statuses.slowAtk > 0);
-    return computeAspdOverclock(raw, slow);
+    if (player.d.aspdOverclock) return player.d.aspdOverclock;
+    let raw = Number(player.d.aspdRaw || player.d.aspd);
+    return (typeof computeAspdOverclock === 'function')
+        ? computeAspdOverclock(raw)
+        : { rawAspd: cap, overMult: 1, overRatio: 0, pursuitChance: 0, dmgMult: 1, magicDmgMult: 1, castCdMult: 1, active: false };
 }
 // ⚔️ 天堂職業硬直：玩家被「直接命中」（物理/魔法·非 DoT）時，延遲下次一般攻擊 d.hitstun 個 tick。每個攻擊週期最多硬直一次（不無限疊加·避免被群毆時完全鎖死）。
 function applyPlayerHitstun() {
@@ -723,6 +731,8 @@ function tick() {
     if(player.cds.healSk > 0) player.cds.healSk--;
     if(player.cds.healSkillCds) for (let _hk in player.cds.healSkillCds) { if (player.cds.healSkillCds[_hk] > 0) player.cds.healSkillCds[_hk]--; }
     if(player.cds.buffSkillCds) for (let _bk in player.cds.buffSkillCds) { if (player.cds.buffSkillCds[_bk] > 0) player.cds.buffSkillCds[_bk]--; }   // ⚔️👑 v5.9 爆發增益獨立冷卻（權威／十字軍）
+    if(player.cds.atkSkillCds) for (let _ak in player.cds.atkSkillCds) { if (player.cds.atkSkillCds[_ak] > 0) player.cds.atkSkillCds[_ak]--; }   // ⏱️ v4.65.5 高階攻擊／削弱魔法獨立冷卻
+    if(!state.ff && state.ticks % 5 === 0 && typeof renderAtkCdStatusBar === 'function') renderAtkCdStatusBar();
     if((player.cds.purifySk || 0) > 0) player.cds.purifySk--;   // 🔧 淨化技獨立冷卻
     if((player.cds.convertSk || 0) > 0) player.cds.convertSk--;   // 🔄 轉換技獨立冷卻（與攻擊／治癒共用相同施法速度公式）
     if((player.cds.castLock || 0) > 0) player.cds.castLock--;   // 🔮 天堂職業施法冷卻下限（法師快·王族/黑妖慢）·autoCastSpells 依此節流攻擊魔法
@@ -2517,7 +2527,10 @@ function getPhysicalDmg(diceStr, target, wpn, arrowData, forceHeavy, forceHit, f
         if (player.statuses.blind > 0) hitBonus -= 6;
     }
     if ((player._sandstormBlindUntil || 0) > state.ticks) hitBonus -= 6;
-    if (player.buffs && player.buffs.haste > 0 && wpn && wpn.hasteStrike) { hitBonus += 30; dmgBonus += 30; }   // 🏺 遺物 殺人蜂的尾刺：加速狀態時額外傷害/命中 +30（命中後於 playerAttack 清除加速）
+    if (player.buffs && player.buffs.haste > 0) {
+        let _hsB = (wpn && wpn.hasteStrike) ? 30 : ((typeof rsGetNum === 'function') ? rsGetNum(player, 'hasteStrikeBonus', 0) : 0);
+        if (_hsB > 0) { hitBonus += _hsB; dmgBonus += _hsB; }
+    }   // 🏺 遺物 殺人蜂的尾刺／遺物石：加速狀態時額外傷害/命中（命中後清除加速）
     let critRate = (isRanged ? player.d.rangedCrit : player.d.meleeCrit) + ((typeof lrP10MobCritBonus === 'function') ? lrP10MobCritBonus(target) : 0);
     let critDmg  = isRanged ? player.d.rangedCritDmg : player.d.meleeCritDmg;
     if (!isRanged && player.d.critDmgLowHp && player.hp < player.d.critDmgLowHp.hp) critDmg += (player.d.critDmgLowHp.add || 0);   // 🏺 鬥士的決戰服裝：剩餘 HP 低於門檻時近距離爆擊傷害 +add%
@@ -2669,7 +2682,7 @@ function getPhysicalDmg(diceStr, target, wpn, arrowData, forceHeavy, forceHit, f
     _outDmg = Math.max(1, Math.floor(_outDmg * rlFuryMult()));   // 🔮 紅獅5/5(×1.1)＋😡狂怒5/5：最終傷害（普攻及所有走本函式的物理攻擊：反擊/居合/看破/連擊/連射/穿透/魔擊/物理技能）
     { let _ecm = elementCounterMult(_wAff ? _wAff.ele : getWpnEle(null, DB.items[_swingId]), target.e);
       if (((wpn && wpn.counterAllEle) || (typeof rsHasFlag === 'function' && rsHasFlag(player, 'counterAllEle'))) && target.e && target.e !== 'none') _ecm = Math.max(_ecm, 1.4);   // 🏺 不定形的變幻劍：一般攻擊剋制地/水/火/風一切屬性之敵（強制 ≥×1.4）
-      if (wpn && wpn.counterEles && target.e && wpn.counterEles.includes(target.e)) _ecm = Math.max(_ecm, 1.4);   // 🌑 v3.4.67 冥皇執行劍：一般攻擊對指定屬性(地/風)敵人 ×1.4（與屬性剋制取大）
+      if (((wpn && wpn.counterEles && wpn.counterEles.includes(target.e)) || (player._rsCombat && Array.isArray(player._rsCombat.counterEles) && player._rsCombat.counterEles.includes(target.e))) && target.e) _ecm = Math.max(_ecm, 1.4);   // 🌑 v3.4.67 冥皇執行劍＋💎遺物石：一般攻擊對指定屬性敵人 ×1.4（與屬性剋制取大）
       _outDmg = Math.max(1, Math.floor(_outDmg * _ecm)); }   // ⚔️ 屬性剋制：屬性詞綴優先，否則取揮擊武器基底 ele（「一般攻擊轉為X屬性」遺物·與傭兵路徑 js/06 getWpnEle 對齊·v3.1.33 稽核修）剋怪 ×1.4、被剋 ×0.6（無屬性→×1）
     _outDmg = Math.max(1, Math.floor(_outDmg * (probe ? 1 : consumeWetMult(target, _wAff ? _wAff.ele : getWpnEle(null, DB.items[_swingId])))));   // 🏺 海洋水晶球：潮濕目標受風屬性物理傷害 ×2 並解除（🔎 探測不白耗潮濕狀態）
     if (target && target._fireVulnUntil > state.ticks && (_wAff ? _wAff.ele : getWpnEle(null, DB.items[_swingId])) === 'fire') _outDmg = Math.max(1, Math.floor(_outDmg * 1.3));   // 🏺 遺物 灼熱蜥蜴長舌：目標帶火屬性弱點時受火屬性攻擊 +30%
@@ -3058,7 +3071,7 @@ function rapidfireProc(arrowData, forceProc, classicOk) {
         let _rfDmg = Math.max(1, Math.floor(_res.dmg * _rfMult));
         _t.curHp -= _rfDmg;
         if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(_t, _rfDmg, 'ranged');   // 🌅 巨大骷髏：連射視為遠距離
-        if (wpn.bonespike && _t.curHp > 0) _t._bonespike = Math.min(10, (_t._bonespike || 0) + 1);   // 🏺 骸骨意志之弓：連射額外箭矢命中→累積 1 層骨刺（上限 10·普攻引爆）
+        if ((wpn.bonespike || (typeof rsHasFlag === 'function' && rsHasFlag(player, 'bonespike'))) && _t.curHp > 0) _t._bonespike = Math.min(10, (_t._bonespike || 0) + 1);   // 🏺 骸骨意志之弓＋💎遺物石：連射額外箭矢命中→累積 1 層骨刺（上限 10·普攻引爆）
         _t.justHit = getWpnEle(player.eq.wpn, wpn);
         mobWake(_t);
         // 🗑️ v3.5.87 移除死呼叫 wearHardSkin(_t, null, true, false)：連射箭不削減硬皮（同魔擊·wpnId=null 時 dec 恆 0）
@@ -3161,7 +3174,7 @@ function weakExposeMaxLayers() { return hasMastery('k_chainblade') ? 5 : 3; }   
 function playerCanWeakExpose() {
     let wpn = player.eq.wpn ? DB.items[player.eq.wpn.id] : null;
     if (!wpn || wpn.isBow || wpn.ranged) return false;   // 近距離武器專用
-    return !!wpn.weakExpose || hasMastery('k_weakness');   // 鎖鏈劍 或 🏅 弱點精通（任意近戰武器）
+    return !!wpn.weakExpose || hasMastery('k_weakness') || (typeof rsHasFlag === 'function' && rsHasFlag(player, 'weakExpose'));   // 鎖鏈劍 或 🏅 弱點精通 或 💎 鎖鏈劍遺物石
 }
 function applyPlayerWeakExpose(target) {
     if (!target || target.curHp <= 0) return;
@@ -3210,44 +3223,6 @@ function dragonExtraAttackProc(target) {
         else renderMobs();
     }
 }
-// ⚡ v4.5 極速超頻・第一段追擊（主手近戰／遠程通用）：單 tick 最多追加 1 次輕量普攻，不耗額外箭矢、不遞迴觸發全套武器法術與雙擊
-function overclockPursuitProc(target, arrowData, oc) {
-    if (!oc || !(oc.pursuitChance > 0) || player.dead) return;
-    if (Math.random() >= oc.pursuitChance) return;
-    let t = (target && target.curHp > 0 && !target._dead) ? target : getTarget();
-    if (!t || t.curHp <= 0) return;
-    let wpn = player.eq.wpn ? DB.items[player.eq.wpn.id] : null;
-    if (wpn && wpn.isBow && !arrowData) return;
-    if (wpn && wpn.isBow && typeof playArrowFx === 'function') playArrowFx(player, t, 45);
-    let dice = wpn ? (t.s === 'L' ? wpn.dmgL : wpn.dmgS) : 2;
-    if (arrowData && wpn) dice = (t.s === 'L') ? (wpn.dmgL + arrowData.dmgL) : (wpn.dmgS + arrowData.dmgS);
-    let res = getPhysicalDmg(dice, t, wpn, arrowData, false, false, false);
-    if (!res.hit) {
-        if (typeof vfxMiss === 'function') vfxMiss(t);
-        logCombat(`<span class="font-bold" style="color:#38bdf8;">⚡【極速追擊】</span>對 <span class="${getMobColor(t.lv)}">${t.n}</span> 未命中。`, 'miss');
-        return;
-    }
-    let dmg = res.dmg;
-    if (oc.dmgMult > 1) dmg = Math.max(1, Math.floor(dmg * oc.dmgMult));
-    t.curHp -= dmg;
-    if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(t, dmg, res.ranged ? 'ranged' : 'melee');
-    t.justHit = getWpnEle(player.eq.wpn, wpn);
-    if (typeof moonShatterOnDamage === 'function') moonShatterOnDamage(player, t, dmg);
-    mobWake(t);
-    if (t.curHp > 0) {
-        wearHardSkin(t, player.eq.wpn ? player.eq.wpn.id : null, res.heavy, false, true, player.classicMode);
-        if (!res.ranged) applyPlayerWeakExpose(t);
-    }
-    if (player._setDragonblood2 && dmg > 0) player.hp = Math.min(player.mhp, player.hp + Math.max(1, Math.floor(dmg * (player.hp < player.mhp * 0.5 ? 0.06 : 0.02))));
-    let _vampPct = ((wpn && wpn.vampPct) || 0) + ((player.eq.wpn && player.eq.wpn.reforgeVampPct) || 0) + ((!res.ranged && hasMastery('k_dragonblood')) ? 0.03 : 0);
-    if (_vampPct > 0 && dmg > 0) player.hp = Math.min(player.mhp, player.hp + Math.floor(dmg * _vampPct));
-    let mark = (res.heavy && res.crit) ? '會心一擊' : (res.crit ? '爆擊' : (res.heavy ? '重擊' : ''));
-    let ocTag = oc.dmgMult > 1 ? ` [超頻×${oc.dmgMult.toFixed(2)}]` : '';
-    logCombat(`<span class="font-bold" style="color:#38bdf8;text-shadow:0 0 6px #0284c7;">⚡【極速追擊】</span>殘影追擊 <span class="${getMobColor(t.lv)}">${t.n}</span>，造成 ${dmg} 點傷害${mark ? '（' + mark + '!）' : ''}${ocTag}。`, 'player');
-    let idx = mapState.mobs.findIndex(m => m && m.uid === t.uid);
-    if (t.curHp <= 0) { if (idx !== -1) killMob(idx); }
-    else renderMobs();
-}
 function procCombo(t, fullDmg) {
     if (!t || t.curHp <= 0 || t._dead) return;
     let wpn = player.eq.wpn ? DB.items[player.eq.wpn.id] : null;
@@ -3278,7 +3253,7 @@ function procCombo(t, fullDmg) {
     t.justHit = getWpnEle(player.eq.wpn, wpn);
     mobWake(t);
     if (t.curHp > 0) wearHardSkin(t, player.eq.wpn ? player.eq.wpn.id : null, res.heavy, false, true, player.classicMode);   // 連擊亦為一般攻擊：依武器消磨硬皮
-    if (fullDmg && wpn && wpn.mpOnComboHit && player.d) player.mp = Math.min(player.d.mmp || player.mmp || player.mp, player.mp + wpn.mpOnComboHit);   // 🏺 v3.6.44 嗜血騎士的雙刀：雙擊追擊命中恢復 MP
+    if (fullDmg && player.d) { let _mpCombo = ((wpn && wpn.mpOnComboHit) || 0) + (typeof rsGetNum === 'function' ? rsGetNum(player, 'mpOnComboHit', 0) : 0); if (_mpCombo > 0) player.mp = Math.min(player.d.mmp || player.mmp || player.mp, player.mp + _mpCombo); }   // 🏺 v3.6.44 嗜血騎士的雙刀＋💎遺物石：雙擊追擊命中恢復 MP
     let mark = (res.heavy && res.crit) ? '會心一擊' : (res.crit ? '爆擊' : (res.heavy ? '重擊' : ''));
     logCombat(`<span class="font-bold" style="color:#c4b5fd;text-shadow:0 0 6px #8b5cf6;">【雙擊】</span>追擊 <span class="${getMobColor(t.lv)}">${t.n}</span>，造成 ${dmg} 點傷害${mark?'（'+mark+'!）':''}。`, 'player');
     let idx = mapState.mobs.findIndex(m => m && m.uid === t.uid);
@@ -3308,41 +3283,6 @@ function dualWieldOffhandOk() {
     return player.cls === 'warrior' && player.skills.includes('sk_warrior_dualaxe')
         && player.eq.wpn && warriorDualWieldWpnOk(player.eq.wpn.id);
 }
-// ⚡ v4.5 迅猛雙斧副手極速追擊（單 tick 最多追加 1 次輕量副手普攻，不遞迴副手附魔施放／即死）
-function dualWieldOffhandOverclockPursuit(t, oc) {
-    if (!oc || !(oc.pursuitChance > 0) || player.dead) return;
-    if (!dualWieldOffhandOk() || !player.eq.offwpn) return;
-    if (Math.random() >= oc.pursuitChance) return;
-    let ot = (t && t.curHp > 0 && !t._dead) ? t : getTarget();
-    if (!ot || ot.curHp <= 0) return;
-    let owpn = DB.items[player.eq.offwpn.id];
-    let dice = owpn ? (ot.s === 'L' ? owpn.dmgL : owpn.dmgS) : 2;
-    let res = getPhysicalDmg(dice, ot, owpn, null, false, false, false, false, player.eq.offwpn);
-    if (!res.hit) {
-        if (typeof vfxMiss === 'function') vfxMiss(ot);
-        logCombat(`<span class="font-bold" style="color:#38bdf8;">⚡【雙斧極速追擊】</span>副手對 <span class="${getMobColor(ot.lv)}">${ot.n}</span> 未命中。`, 'miss');
-        return;
-    }
-    let dmg = res.dmg;
-    if (typeof lrHasSkill === 'function' && lrHasSkill(player, 'sk_warrior_dualaxe_fury')) dmg = Math.max(1, Math.floor(dmg * 1.25));   // 🪓 v6.1 迅猛雙斧：狂暴 副手係數 +25%
-    if (player.skills.includes('sk_warrior_berserk') && Math.random() < 0.05) dmg *= 2;
-    if (oc.dmgMult > 1) dmg = Math.max(1, Math.floor(dmg * oc.dmgMult));
-    dmg = Math.max(1, dmg);
-    ot.curHp -= dmg;
-    if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(ot, dmg, 'melee');
-    ot.justHit = getWpnEle(player.eq.offwpn, owpn);
-    if (typeof moonShatterOnDamage === 'function') moonShatterOnDamage(player, ot, dmg);
-    mobWake(ot);
-    if (ot.curHp > 0) wearHardSkin(ot, player.eq.offwpn.id, res.heavy, false, true, player.classicMode);
-    let _vampPct = ((owpn && owpn.vampPct) || 0) + ((player.eq.offwpn && player.eq.offwpn.reforgeVampPct) || 0);
-    if (_vampPct > 0 && dmg > 0) player.hp = Math.min(player.mhp, player.hp + Math.floor(dmg * _vampPct));
-    let mark = (res.heavy && res.crit) ? '會心一擊' : (res.crit ? '爆擊' : (res.heavy ? '重擊' : ''));
-    let ocTag = oc.dmgMult > 1 ? ` [超頻×${oc.dmgMult.toFixed(2)}]` : '';
-    logCombat(`<span class="font-bold" style="color:#38bdf8;text-shadow:0 0 6px #0284c7;">⚡【雙斧極速追擊】</span>副手 ${owpn ? owpn.n : ''} 殘影追擊 <span class="${getMobColor(ot.lv)}">${ot.n}</span>，造成 ${dmg} 點傷害${mark ? '（' + mark + '!）' : ''}${ocTag}。`, 'player');
-    let idx = mapState.mobs.findIndex(m => m && m.uid === ot.uid);
-    if (ot.curHp <= 0) { if (idx !== -1) killMob(idx); }
-    else renderMobs();
-}
 // ⚔️ 迅猛雙斧：副手單手鈍器追加一次完整一般攻擊（第二攻擊來源·獨立命中·吃狂暴；副手不重複觸發出血/弱點等主手特效）
 function dualWieldOffhandAttack(t, skipOverclock) {
     if (!t || t.curHp <= 0 || t._dead) return;
@@ -3356,7 +3296,6 @@ function dualWieldOffhandAttack(t, skipOverclock) {
         logCombat(`<span class="font-bold" style="color:#fbbf24;">【迅猛雙斧】</span>副手追擊 <span class="${getMobColor(t.lv)}">${t.n}</span> 未命中。`, 'miss');
         // 新遺物的攻擊觸發不要求命中；指定副手避免重複判定娃娃，舊武器維持原頻率。
         if (owpn && owpn.relicBaseId && typeof weaponSpellProc === 'function') weaponSpellProc(t, false, player.eq.offwpn);
-        if (_ocOff && _ocOff.pursuitChance > 0) dualWieldOffhandOverclockPursuit(t, _ocOff);
         return;
     }
     // ⚔️ v3.5.97 副手武器自身的即死 proc（比照主手 js/04 命中後先判即死→成功則不再跑一般扣血）
@@ -3365,7 +3304,7 @@ function dualWieldOffhandAttack(t, skipOverclock) {
     if (typeof lrHasSkill === 'function' && lrHasSkill(player, 'sk_warrior_dualaxe_fury')) dmg = Math.max(1, Math.floor(dmg * 1.25));   // 🪓 v6.1 迅猛雙斧：狂暴 副手係數 +25%
     if (player.skills.includes('sk_warrior_berserk') && Math.random() < 0.05) dmg *= 2;   // ⚔️ 狂暴：副手亦為一般攻擊
     if (typeof offhandDmgMods === 'function') dmg = offhandDmgMods(owpn, t, dmg);   // ⚔️ v3.5.97 副手扣血前的傷害修飾（selfBreakProc／eleBonusDmg）
-    if (_ocOff && _ocOff.dmgMult > 1) dmg = Math.max(1, Math.floor(dmg * _ocOff.dmgMult));   // ⚡ v4.5 副手超頻第二段最終傷害
+    if (_ocOff && _ocOff.dmgMult > 1) dmg = Math.max(1, Math.floor(dmg * _ocOff.dmgMult));   // ⚡ v4.65.8 副手超頻最終傷害倍率（方案 A）
     dmg = Math.max(1, dmg);
     t.curHp -= dmg; if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(t, dmg, 'melee'); t.justHit = getWpnEle(player.eq.offwpn, owpn); mobWake(t);   // 🌅 巨大骷髏：副手視為近距離
     if (t.curHp > 0) wearHardSkin(t, player.eq.offwpn.id, res.heavy, false, true, player.classicMode);
@@ -3379,7 +3318,6 @@ function dualWieldOffhandAttack(t, skipOverclock) {
     // ⚔️ v3.5.97 副手武器的附魔施放（procSkill／spellProc／procStatusSkill／procFireSkillRate 家族）。
     //   ⚠️ 擺在擊殺結算「之後」＝比照主手（playerAttack 先 killMob 再呼叫 weaponSpellProc），該函式內部自帶目標死亡處理與轉移。
     if (typeof weaponSpellProc === 'function') weaponSpellProc(t, true, player.eq.offwpn);
-    if (_ocOff && _ocOff.pursuitChance > 0) dualWieldOffhandOverclockPursuit(t, _ocOff);
 }
 // ⚔️ 迅猛雙斧：副手武器有效性同步——主手不再可雙持／失去迅猛雙斧／副手武器不合格時，退回背包
 function syncDualWield() {
@@ -3566,36 +3504,6 @@ function qiguPlayerAttack(target, wpn) {
     magicStrikeProc(target);            // 魔擊（力量魔法杖）
     weaponSpellProc(target);            // 附魔施放：spellProc/procSkill/procPoison/procStatusSkill（巴風特魔杖/冰之女王魔杖/死亡之指等）
     if (target.curHp > 0 && typeof rsOnBasicHit === 'function') rsOnBasicHit(player, target, dmg, false);   // 💎 v7.0 遺物石奇古獸命中觸發
-    // ⚡ v4.5 奇古獸極速超頻・第一段輕量追擊（不遞迴觸發奇古獸特效／武器附魔／龍息）
-    if (!player.dead && _ocQ && _ocQ.pursuitChance > 0 && Math.random() < _ocQ.pursuitChance) {
-        let qt = (target && target.curHp > 0 && !target._dead) ? target : getTarget();
-        if (qt && qt.curHp > 0) {
-            let qDice = (qt.s === 'L') ? wpn.dmgL : wpn.dmgS;
-            let qRaw = magicBaseDamage(roll(1, qDice), d, d.extraDmg || 0, true) * weaponMagicDamageCoef(d, wpn, qt, ele);
-            let qEffMr = (qt.st && qt.st.mrhalf > 0) ? (qt.mr / 2) : qt.mr;
-            if (qt.st && (qt.st.confuse > 0 || qt.st.panic > 0)) qEffMr = Math.max(0, qEffMr - 10);
-            { let _qmr2 = (typeof bossRelicIgnoreMrPct === 'function' ? bossRelicIgnoreMrPct(player) : 0) + ((_wgQigu && _wgQigu.ignMrPct) || 0) + (typeof rsGetSpellIgnoreMrPct === 'function' ? rsGetSpellIgnoreMrPct(player) : 0);
-              if (_qmr2 > 0) qEffMr = (typeof applySpellIgnoreMr === 'function') ? applySpellIgnoreMr(qEffMr, _qmr2) : Math.floor(qEffMr * (1 - Math.min(50, _qmr2) / 100)); }
-            let qDmg = Math.max(1, Math.floor(qRaw * (ignoreMr ? 1 : mrMult(qEffMr))));
-            qDmg = Math.max(1, Math.floor(qDmg * elementCounterMult(ele, qt.e)));
-            qDmg = Math.max(1, Math.floor(qDmg * wpnEnFinalMult(player.eq.wpn)));
-            if (_wgQigu && _wgQigu.magicDmgPct > 0) qDmg = Math.max(1, Math.floor(qDmg * (1 + _wgQigu.magicDmgPct / 100)));
-            qDmg = Math.max(1, Math.floor(qDmg * rlFuryMult()));
-            qDmg = Math.max(1, Math.floor(qDmg * fragileMult(qt) * illuLvMult(player)));
-            if (_qBpKey === 'valakas_resonance' && qt._burnDot && qt._burnDot.left > 0) qDmg = Math.max(1, Math.floor(qDmg * 1.30));
-            if (typeof bossRelicAllDmgMult === 'function') { let _qbm2 = bossRelicAllDmgMult(player, qt, true); if (_qbm2 !== 1) qDmg = Math.max(1, Math.floor(qDmg * _qbm2)); }
-            if (_ocQ.dmgMult > 1) qDmg = Math.max(1, Math.floor(qDmg * _ocQ.dmgMult));
-            if (typeof egSquadApplyIncomingDmg === 'function') qDmg = egSquadApplyIncomingDmg(qt, qDmg, ele, true);   // 👥 v4.50 奇古獸超頻追擊同套組隊四屬抗＋獨立魔傷減免
-            qt.curHp -= qDmg;
-            if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(qt, qDmg, 'magic');
-            qt.justHit = (ele !== 'none') ? ele : 'magic';
-            if (typeof moonShatterOnDamage === 'function') moonShatterOnDamage(player, qt, qDmg);
-            mobWake(qt);
-            logCombat(`<span class="font-bold" style="color:#38bdf8;text-shadow:0 0 6px #0284c7;">⚡【極速追擊】</span>奇古獸殘影轟擊 <span class="${getMobColor(qt.lv)}">${qt.n}</span>，造成 ${qDmg} 點魔法傷害${_ocQ.dmgMult > 1 ? ` [超頻×${_ocQ.dmgMult.toFixed(2)}]` : ''}。`, 'magic');
-            let qIdx = mapState.mobs.findIndex(m => m && m.uid === qt.uid);
-            if (qt.curHp <= 0) { if (qIdx !== -1) killMob(qIdx); } else renderMobs();
-        }
-    }
 }
 // 奇古獸武器特效（隨強化提升機率）：共鳴=幻影衝擊(80~160無屬性固定)、寒冰=心靈破壞(玩家最大MP5%、不耗MP)
 function qiguWeaponProc(target, wpn) {
