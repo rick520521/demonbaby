@@ -113,13 +113,13 @@ const SPELL_FX = {
     '煉獄火': { dir:'大地崩裂', prefix:'dk', n:9, fps:14, w:0.95, ax:0.50, ay:0.68, targetVc:0.85, blend:'screen' },   // 🔥 v3.7.52 烈焰的死亡騎士之劍 25% proc：套死亡騎士技能特效（同 地獄火/大地崩裂 借用 dk 幀）
     '地面障礙': { dir:'地面障礙', prefix:'2250-0', n:13, fps:14, blend:'screen', w:0.9, ax:0.50, ay:0.82, targetVc:0.9 },
     '壞物術': { dir:'壞物術', prefix:'172-0', n:15, fps:14, blend:'screen', h:1, ax:0.50, ay:0.55 },
-    '寒冰氣息': { dir:'寒冰氣息', prefix:'1804-0', n:21, fps:16, blend:'screen', h:1.2, ax:0.50, ay:0.55 },
+    '寒冰氣息': { dir:'lr_寒冰氣息', prefix:'lr', n:14, fps:15, blend:'screen', h:1.30, ax:0.50, ay:0.55 },
     // 🧊 v3.7.43 寒冰尖刺（遺物 古代法師的隨手小抄 grantSkills·sk_frost_spike）：gfx3687 冰刺＋gfx3688 地面影子（單向·無方向組）。同為實體型→不 luma、不 screen。
     '寒冰尖刺': { dir:'寒冰尖刺', prefix:'3687-0', shadowPrefix:'3688-0', n:12, fps:14, w:0.95, ax:0.366, ay:0.651, targetVc:0.90 },
     '寒冷戰慄': { dir:'寒冷戰慄', dirPrefix:'252-', dirs:8, n:6, fps:12, blend:'screen', proj:true, nw:63, nh:96, ax:0.50, ay:0.50 },
     '封印禁地': { dir:'封印禁地', prefix:'2241-0', n:13, fps:14, blend:'screen', h:1, ax:0.50, ay:0.55 },
     '岩牢': { dir:'岩牢', prefix:'1805-0', n:17, fps:14, blend:'screen', h:1.2, ax:0.50, ay:0.55 },
-    '弱化術': { dir:'弱化術', prefix:'2228-0', n:9, fps:14, blend:'screen', h:1, ax:0.50, ay:0.55 },
+    '弱化術': { dir:'lr_弱化術', prefix:'lr', n:13, fps:15, blend:'screen', h:1.10, ax:0.50, ay:0.65 },
     '會心一擊': { dir:'會心一擊', prefix:'2952-0', n:16, fps:14, blend:'screen', h:1, ax:0.50, ay:0.55 },
     '木乃伊的詛咒': { dir:'木乃伊的詛咒', prefix:'2229-0', n:18, fps:14, blend:'screen', h:0.85, ax:0.50, ay:0.58 },
     '極光雷電': { dir:'極光雷電', dirPrefix:'170-', dirs:8, n:6, fps:12, blend:'screen', proj:true, nw:122, nh:255, projScale:0.5, ax:0.50, ay:0.50 },
@@ -131,9 +131,9 @@ const SPELL_FX = {
     '致命落雷': { dir:'審判落雷', prefix:'jl', n:12, fps:14, blend:'screen', h:2, ax:0.413, ay:0.762 },
     '毒咒': { dir:'毒咒', prefix:'745-0', n:8, fps:14, blend:'screen', h:0.8, ax:0.50, ay:0.55 },
     '沉睡之霧': { dir:'沉睡之霧', prefix:'760-0', n:21, fps:16, blend:'screen', h:0.9, ax:0.50, ay:0.55 },
-    '流星雨': { dir:'流星雨', prefix:'762-0', n:20, fps:16, blend:'screen', h:1.9, ax:0.50, ay:0.88 },
+    '流星雨': { dir:'lr_流星雨', prefix:'lr', n:14, fps:15, blend:'screen', h:1.95, ax:0.50, ay:0.75 },
     '火箭': { dir:'火箭', dirPrefix:'1583-', dirs:4, n:4, fps:12, blend:'screen', proj:true, nw:31, nh:40, ax:0.50, ay:0.50 },
-    '火風暴': { dir:'火風暴', prefix:'1819-0', n:14, fps:14, blend:'screen', h:1.3, ax:0.50, ay:0.55 },
+    '火風暴': { dir:'lr_火風暴', prefix:'lr', n:16, fps:16, blend:'screen', h:1.45, ax:0.50, ay:0.72 },
     '烈炎術': { dir:'烈炎術', prefix:'1811-0', n:19, fps:16, blend:'screen', h:1.2, ax:0.50, ay:0.55 },
     // 🔥 v3.7.44 熾焰地裂術（遺物 解除封印的巴風特魔杖 procDualSkill 25%）：gfx1783 八方向·發光型→luma＋screen。
     //    ⚠️此素材原生是「以施法者為原點、往目標方向一格外噴發」（實測 8 向內容偏移隨方向旋轉 ±66px），
@@ -149,12 +149,12 @@ const SPELL_FX = {
     '起死回生術': { dir:'起死回生術', prefix:'754-0', n:21, fps:16, blend:'screen', h:1.3, ax:0.50, ay:0.55 },
     '迷魅術': { dir:'迷魅術', prefix:'228-0', n:7, fps:14, blend:'screen', h:1, ax:0.50, ay:0.55 },
     '闇盲咒術': { dir:'闇盲咒術', prefix:'746-0', n:8, fps:14, blend:'screen', h:1, ax:0.50, ay:0.55 },
-    '雷霆風暴': { dir:'雷霆風暴', prefix:'3924-0', n:13, fps:14, blend:'screen', h:1.3, ax:0.50, ay:0.55 },
+    '雷霆風暴': { dir:'lr_雷霆風暴', prefix:'lr', n:17, fps:16, blend:'screen', h:1.50, ax:0.50, ay:0.72 },
     '震裂術': { dir:'震裂術', prefix:'1812-0', n:16, fps:14, blend:'screen', h:1.25, ax:0.50, ay:0.6 },
     '風刃': { dir:'風刃', prefix:'1799-0', n:5, fps:14, blend:'screen', h:1, ax:0.50, ay:0.55 },
     '魔法封印': { dir:'魔法封印', prefix:'2177-0', n:17, fps:14, blend:'screen', h:1, ax:0.50, ay:0.55 },
     '魔法消除': { dir:'魔法消除', prefix:'2181-0', n:19, fps:16, blend:'screen', h:1, ax:0.50, ay:0.55 },
-    '黑闇之影': { dir:'黑闇之影', prefix:'2175-0', n:8, fps:14, blend:'screen', h:1, ax:0.50, ay:0.55 },
+    '黑闇之影': { dir:'lr_黑闇之影', prefix:'lr', n:14, fps:15, blend:'screen', h:1.15, ax:0.50, ay:0.65 },
     '龍捲風': { dir:'龍捲風', prefix:'758-0', n:20, fps:16, h:1.5, ax:0.50, ay:0.82, targetVc:0.9 },   // 🌪️ v3.4.1 補回註冊（v2.7.39 曾註冊·v3.0.101 全量重生時漏列＝施放無動畫）·幾何沿 v2.7.39 拍板「自腳底」·幀重轉原色 20 幀（原部署 luma 淡化版已替換）·塵土實體不加 screen（比照地裂術）
     // 🔮 保留：能量感測(byEle 屬性變體·手動 sense 掛點)
     '能量感測':   { dir: '能量感測',   n: 8, fps: 12, blend: 'screen', h: 0.85, ax: 0.50, ay: 0.55,
@@ -183,8 +183,8 @@ const SPELL_FX = {
     '暴君':           { dir: 'lr_暴君',         prefix: 'lr', n: 9,  fps: 15, blend: 'screen', h: 1.25, ax: 0.50, ay: 0.72 },
     '帝國':           { dir: 'lr_帝國',         prefix: 'lr', n: 21, fps: 16, blend: 'screen', h: 1.80, ax: 0.50, ay: 0.72 },
     '精準射擊：箭':   { dir: 'lr_精準射擊箭',   prefix: 'lr', n: 14, fps: 16, blend: 'screen', h: 1.75, ax: 0.50, ay: 0.80 },
-    // 🏹 v4.12 天堂R 三重矢命中爆發特效（搭配既有三連矢飛箭動畫）
-    '三重矢':         { dir: 'lr_精準射擊箭',   prefix: 'lr', n: 14, fps: 20, blend: 'screen', h: 1.25, ax: 0.50, ay: 0.50 },
+    // 🏹 v4.65.3 天堂R 三重矢命中藍箭星芒爆發特效（E:\LineageS #12557·9幀·搭配既有三連矢飛箭動畫）
+    '三重矢':         { dir: 'lr_三重矢',       prefix: 'lr', n: 9,  fps: 18, blend: 'screen', h: 1.15, ax: 0.50, ay: 0.50 },
     '空靈之圈':       { dir: 'lr_空靈之圈',     prefix: 'lr', n: 20, fps: 16, blend: 'screen', h: 1.35, ax: 0.50, ay: 0.55 },
     '永恆':           { dir: 'lr_永恆',         prefix: 'lr', n: 14, fps: 16, blend: 'screen', h: 1.95, ax: 0.50, ay: 0.85 },
     '復仇':           { dir: 'lr_復仇',         prefix: 'lr', n: 22, fps: 18, blend: 'screen', h: 1.75, ax: 0.50, ay: 0.75 },
@@ -233,26 +233,26 @@ const SPELL_FX = {
     // ✨ v5.8 補齊既有經典職業主動技能書特效（零空白施法）
     '破壞盔甲':       { dir: 'lr_破壞盔甲',     prefix: 'lr', n: 17, fps: 16, blend: 'screen', h: 1.25, ax: 0.50, ay: 0.82 },
     '屠宰者':         { dir: 'lr_屠宰者',       prefix: 'lr', n: 19, fps: 18, blend: 'screen', h: 1.60, ax: 0.50, ay: 0.85 },
-    '奪命之雷':       { dir: '雷霆風暴',         prefix: '3924-0', n: 13, fps: 15, blend: 'screen', h: 1.40, ax: 0.50, ay: 0.55 },
+    // ✨ v4.65.3 第一批對齊天堂R原廠特效（直接自 E:\LineageS sprite00~15.pak 抽取並打包無損 WebP 圖集）
+    '奪命之雷':       { dir: 'lr_奪命之雷',     prefix: 'lr', n: 8,  fps: 14, blend: 'screen', w: 1.35, ax: 0.50, ay: 0.55, targetVc: 0.88 },
     '護衛毀滅':       { dir: 'lr_撕裂護甲',     prefix: 'lr', n: 15, fps: 16, blend: 'screen', h: 1.30, ax: 0.50, ay: 0.62 },
-    '岩漿噴吐':       { dir: '火風暴',           prefix: '1819-0', n: 14, fps: 15, blend: 'screen', h: 1.35, ax: 0.50, ay: 0.55 },
-    '岩漿之箭':       { dir: '燃燒的火球',       dirPrefix: '171-', dirs: 8, n: 5, fps: 12, blend: 'screen', proj: true, nw: 43, nh: 49, ax: 0.50, ay: 0.50 },
+    '岩漿噴吐':       { dir: 'lr_岩漿噴吐',     prefix: 'lr', n: 21, fps: 16, blend: 'screen', h: 1.40, ax: 0.50, ay: 0.58, targetVc: 0.82 },
+    '岩漿之箭':       { dir: 'lr_岩漿之箭',     dirPrefix: '6516-', dirs: 8, n: 5, fps: 14, blend: 'screen', proj: true, nw: 141, nh: 93, projScale: 0.55, ax: 0.50, ay: 0.50 },
     '恐懼無助':       { dir: '黑闇之影',         prefix: '2175-0', n: 8,  fps: 14, blend: 'screen', h: 1.15, ax: 0.50, ay: 0.55 },
     '驚悚死神':       { dir: '幻影死亡',         prefix: 'fc', n: 20, fps: 16, blend: 'screen', h: 1.40, ax: 0.50, ay: 0.72 },
-    '混亂':           { dir: '沉睡之霧',         prefix: '760-0',  n: 21, fps: 16, blend: 'screen', h: 1.00, ax: 0.50, ay: 0.55 },
-    '粉碎能量':       { dir: '劍士劍殺',         prefix: 'fc', n: 7,  fps: 15, blend: 'screen', h: 1.05, ax: 0.50, ay: 0.55 },
-    '心靈破壞':       { dir: '魔法消除',         prefix: '2181-0', n: 19, fps: 16, blend: 'screen', h: 1.10, ax: 0.50, ay: 0.55 },
-    '骷髏毀壞':       { dir: 'lr_骷髏毀壞延續', prefix: 'lr', n: 16, fps: 16, blend: 'screen', h: 1.35, ax: 0.50, ay: 0.72 },
-    '幻想':           { dir: '幻影挽歌',         prefix: 'fc', n: 15, fps: 15, blend: 'screen', h: 1.20, ax: 0.50, ay: 0.75 },
-    '恐慌':           { dir: '魔法封印',         prefix: '2177-0', n: 17, fps: 15, blend: 'screen', h: 1.10, ax: 0.50, ay: 0.55 },
-    '咆哮':           { dir: '震裂術',           prefix: '1812-0', n: 16, fps: 15, blend: 'screen', h: 1.35, ax: 0.50, ay: 0.60 },
-    '釋放元素':       { dir: '魔法消除',         prefix: '2181-0', n: 19, fps: 16, blend: 'screen', h: 1.10, ax: 0.50, ay: 0.55 },
+    '混亂':           { dir: 'lr_混亂',         prefix: 'lr', n: 13, fps: 15, blend: 'screen', h: 1.25, ax: 0.50, ay: 0.68 },
+    '粉碎能量':       { dir: 'lr_粉碎能量',     prefix: 'lr', n: 16, fps: 16, blend: 'screen', h: 1.30, ax: 0.50, ay: 0.68 },
+    '心靈破壞':       { dir: 'lr_心靈破壞',     prefix: 'lr', n: 17, fps: 16, blend: 'screen', h: 1.40, ax: 0.50, ay: 0.65 },
+    '骷髏毀壞':       { dir: 'lr_骷髏毀壞',     prefix: 'lr', n: 15, fps: 16, blend: 'screen', h: 1.30, ax: 0.50, ay: 0.78 },
+    '幻想':           { dir: 'lr_幻想',         prefix: 'lr', n: 21, fps: 16, blend: 'screen', h: 1.25, ax: 0.50, ay: 0.52 },
+    '恐慌':           { dir: 'lr_恐慌',         prefix: 'lr', n: 9,  fps: 14, blend: 'screen', h: 1.30, ax: 0.50, ay: 0.56, targetVc: 0.85 },
+    '咆哮':           { dir: 'lr_咆哮',         prefix: 'lr', n: 9,  fps: 14, blend: 'screen', h: 1.45, ax: 0.50, ay: 0.75 },
+    '釋放元素':       { dir: 'lr_釋放元素',     prefix: 'lr', n: 20, fps: 16, blend: 'screen', h: 1.35, ax: 0.50, ay: 0.64 },
     '惡魔之吻':       { dir: '吸血鬼之吻',       dirPrefix: '236-', dirs: 8, n: 6, fps: 12, blend: 'screen', proj: true, nw: 63, nh: 96, ax: 0.50, ay: 0.50 },
     '闇黑波動':       { dir: 'lr_破壞盔甲',     prefix: 'lr', n: 17, fps: 16, blend: 'screen', h: 1.30, ax: 0.50, ay: 0.80 },
     '弱化屬性':       { dir: 'lr_弱化屬性',     prefix: 'lr', n: 13, fps: 16, blend: 'screen', h: 1.15, ax: 0.50, ay: 0.65 },
     '精靈打擊':       { dir: 'lr_精靈打擊',     prefix: 'lr', n: 13, fps: 16, blend: 'screen', h: 1.30, ax: 0.305, ay: 0.74 },
-    // ☄️ v4.18n 冰霜彗星＝流星雨冰霜異變版（原 lr_冰霜彗星 誤用屏障護罩球體圖，不改動原圖改複用流星雨＋冰藍濾鏡＋落地寒冰尖刺碎冰爆裂）
-    //    實測像素對齊：流星雨 762-0_3/4 爆心在 (0.472, 0.60)；寒冰尖刺 3687-0 冰柱群中心在 (0.52, 0.66) → 兩者共用 targetVc:0.72 精準疊合於同一落點，190ms 對應第 3 幀撞擊
+    // ☄️ v4.18n 冰霜彗星＝流星雨冰霜異變版（流星雨藍化濾鏡＋落地寒冰尖刺碎冰爆裂；使用者確認偏好此版表現，天堂R #18930 已另存於 assets/fx/lr_冰霜彗星 備用）
     '冰霜彗星':       { dir: '流星雨',         prefix: '762-0', n: 20, fps: 16, blend: 'screen', h: 1.95, nw: 375, nh: 463, ax: 0.472, ay: 0.60, targetVc: 0.72,
                         filter: 'hue-rotate(160deg) saturate(1.45) brightness(1.16) drop-shadow(0 0 8px rgba(56,189,248,0.65))',
                         afterBurst: { dir: '寒冰尖刺', prefix: '3687-0', shadowPrefix: '3688-0', n: 12, fps: 16, w: 1.25, nw: 134, nh: 109, ax: 0.52, ay: 0.66, targetVc: 0.72, delay: 190,
@@ -266,6 +266,15 @@ const SPELL_FX = {
     '暗黑盲咒':       { dir: 'lr_暗黑盲咒',     prefix: 'lr', n: 13, fps: 16, blend: 'screen', h: 1.35, ax: 0.215, ay: 0.95 },
     '隱身破壞者':     { dir: 'lr_隱身破壞者',   prefix: 'lr', n: 24, fps: 17, blend: 'screen', h: 1.75, ax: 0.411, ay: 0.88 },
     '拘束移動':       { dir: 'lr_拘束移動',     prefix: 'lr', n: 13, fps: 16, blend: 'screen', h: 1.45, ax: 0.288, ay: 0.80 },
+};
+// 📌 冰霜彗星舊版顯示方式完整備份（v4.18n 流星雨藍化濾鏡＋落地寒冰尖刺碎冰爆裂）：如需切回舊版可直接把 SPELL_FX['冰霜彗星'] 改回此設定
+const ICE_COMET_LEGACY_FX = {
+    dir: '流星雨', prefix: '762-0', n: 20, fps: 16, blend: 'screen', h: 1.95, nw: 375, nh: 463, ax: 0.472, ay: 0.60, targetVc: 0.72,
+    filter: 'hue-rotate(160deg) saturate(1.45) brightness(1.16) drop-shadow(0 0 8px rgba(56,189,248,0.65))',
+    afterBurst: {
+        dir: '寒冰尖刺', prefix: '3687-0', shadowPrefix: '3688-0', n: 12, fps: 16, w: 1.25, nw: 134, nh: 109, ax: 0.52, ay: 0.66, targetVc: 0.72, delay: 190,
+        filter: 'saturate(1.25) brightness(1.12) drop-shadow(0 0 6px rgba(125,211,252,0.75))'
+    }
 };
 const _SPELL_FX_CACHE_MAX = 40;
 const _spellFxCache = new Map();    // dir/prefix → [Image]（LRU 上限 40 組·避免長期多技能掛機無限成長）
@@ -444,10 +453,15 @@ function _preloadDeathFx(name, n) {
 //    WAAPI onfinish 暫停、保險 setTimeout 被 Chrome 節流到每分鐘 1 次 → 特效元素「只進不出」越積越多。
 //    隱藏時本來就看不見，跳過生成對特效表現零影響；配合檔尾 visibilitychange→_vfxClearAll() 立即釋放已存在的。
 function isAfkDimmed() { return !!(typeof document !== 'undefined' && document.body && document.body.classList.contains('mob-ps-dimmed')); }
-function isRenderSuppressed() { return !!(typeof state !== 'undefined' && state.ff) || (typeof document !== 'undefined' && document.hidden) || isAfkDimmed(); }
+function isMobileBattlePaused() {
+    const b = typeof document !== 'undefined' && document.body;
+    return !!(b && b.classList.contains('ui-mobile') && b.classList.contains('mob-battle-paused'));
+}
+function isRenderSuppressed() { return !!(typeof state !== 'undefined' && state.ff) || (typeof document !== 'undefined' && document.hidden) || isAfkDimmed() || isMobileBattlePaused(); }
 window.isAfkDimmed = isAfkDimmed;
+window.isMobileBattlePaused = isMobileBattlePaused;
 window.isRenderSuppressed = isRenderSuppressed;
-function _vfxMute() { return !!(window.__vfxOff || (typeof document !== 'undefined' && (document.hidden || isAfkDimmed())) || (typeof state !== 'undefined' && state.ff)); }
+function _vfxMute() { return !!(window.__vfxOff || (typeof document !== 'undefined' && (document.hidden || isAfkDimmed() || isMobileBattlePaused())) || (typeof state !== 'undefined' && state.ff)); }
 // ⚡ v4.59d / v4.61.09 滿團特效節流與 DOM 併發上限（PC 80、一般手機 60、iOS 30 防 WebKit Jetsam OOM）
 const _spellFxCooldownAt = Object.create(null);
 let _spellFxCooldownSize = 0;
@@ -759,7 +773,7 @@ const SELF_FX = {
     '心靈轉換': { dir:'心靈轉換', prefix:'2179-0', n:19, fps:14, blend:'screen', h:0.50, overHead:true },
     '擬似魔法武器': { dir:'擬似魔法武器', prefix:'747-0', n:19, fps:14, blend:'screen', h:0.50, overHead:true },
     '敏捷提升': { dir:'敏捷提升', prefix:'3910-0', n:18, fps:14, blend:'screen', h:0.50, overHead:true },
-    '暗影之牙': { dir:'暗影之牙', prefix:'2951-0', n:13, fps:14, blend:'screen', h:0.50, overHead:true },
+    '暗影之牙': { dir:'lr_暗影之牙', prefix:'lr', n:20, fps:16, blend:'screen', h:0.56, overHead:true },
     '暗影閃避': { dir:'暗影閃避', prefix:'2950-0', n:15, fps:14, blend:'screen', h:0.50, overHead:true },
     '暗隱術': { dir:'暗隱術', prefix:'2944-0', n:9, fps:14, blend:'screen', h:0.50, overHead:true },
     '暴風之眼': { dir:'暴風之眼', prefix:'2288-0', n:13, fps:14, blend:'screen', h:0.50, overHead:true },
@@ -774,7 +788,7 @@ const SELF_FX = {
     '烈焰之魂': { dir:'烈焰之魂', prefix:'5833-0', n:13, fps:14, blend:'screen', h:0.50, overHead:true },
     '無所遁形術': { dir:'無所遁形術', prefix:'749-0', n:23, fps:14, blend:'screen', h:0.50, overHead:true },
     '燃燒鬥志': { dir:'燃燒鬥志', prefix:'2946-0', n:9, fps:14, blend:'screen', h:0.50, overHead:true },
-    '狂暴術': { dir:'狂暴術', prefix:'3943-0', n:27, fps:14, blend:'screen', h:0.50, overHead:true },
+    '狂暴術': { dir:'lr_狂暴術', prefix:'lr', n:19, fps:16, blend:'screen', h:0.60, overHead:true },
     '生命之泉': { dir:'生命之泉', prefix:'2243-0', n:16, fps:16, blend:'screen', h:0.5 },
     '生命的祝福': { dir:'生命的祝福', prefix:'2244-0', n:16, fps:16, blend:'screen', h:0.5 },
     '祝福魔法武器': { dir:'祝福魔法武器', prefix:'2176-0', n:17, fps:14, blend:'screen', h:0.50, overHead:true },
@@ -788,7 +802,7 @@ const SELF_FX = {
     '能量激發': { dir:'能量激發', prefix:'5825-0', n:16, fps:14, blend:'screen', h:0.50, overHead:true },
     '行走加速': { dir:'行走加速', prefix:'2945-0', n:6, fps:14, blend:'screen', h:0.50, overHead:true },
     '負重強化': { dir:'負重強化', prefix:'2170-0', n:13, fps:14, blend:'screen', h:0.50, overHead:true },
-    '返生術': { dir:'返生術', prefix:'3944-0', n:24, fps:14, blend:'screen', h:0.55 },
+    '返生術': { dir:'lr_返生術', prefix:'lr', n:21, fps:16, blend:'screen', h:0.64 },
     '通暢氣脈術': { dir:'通暢氣脈術', prefix:'750-0', n:11, fps:14, blend:'screen', h:0.50, overHead:true },
     '造屍術': { dir:'造屍術', prefix:'226-0', n:7, fps:14, blend:'screen', h:0.50, overHead:true },
     '鋼鐵防護': { dir:'鋼鐵防護', prefix:'2252-0', n:15, fps:14, blend:'screen', h:0.50, overHead:true },
@@ -799,7 +813,7 @@ const SELF_FX = {
     '靈魂昇華': { dir:'靈魂昇華', prefix:'3935-0', n:19, fps:14, blend:'screen', h:0.50, overHead:true },
     '風之疾走': { dir:'風之疾走', prefix:'2247-0', n:14, fps:14, blend:'screen', h:0.50, overHead:true },
     '風之神射': { dir:'風之神射', prefix:'2246-0', n:13, fps:14, blend:'screen', h:0.50, overHead:true },
-    '體力回復術': { dir:'體力回復術', prefix:'759-0', n:10, fps:16, blend:'screen', h:0.5 },
+    '體力回復術': { dir:'lr_體力回復術', prefix:'lr', n:17, fps:16, blend:'screen', h:0.58 },
     '體能激發': { dir:'體能激發', prefix:'4400-0', n:16, fps:14, blend:'screen', h:0.50, overHead:true },
     '體魄強健術': { dir:'體魄強健術', prefix:'751-0', n:11, fps:14, blend:'screen', h:0.50, overHead:true },
     '高級治癒術': { dir:'高級治癒術', prefix:'744-0', n:21, fps:16, blend:'screen', h:0.58 },
@@ -813,7 +827,7 @@ const SELF_FX = {
     // ⚔️ v3.9 劍士增益／轉換／領域原版特效
     '大馬士革':     { dir: '大馬士革',     prefix: 'fc', n: 12, fps: 14, blend: 'screen', h: 0.55, overHead: true },
     '肆虐':         { dir: '劍士肆虐',     prefix: 'fc', n: 14, fps: 15, blend: 'screen', h: 0.58, overHead: true },
-    '幻影':         { dir: '劍士悖論',     prefix: 'fc', n: 7,  fps: 14, blend: 'screen', h: 0.52, overHead: true },
+    '幻影':         { dir: '劍士幻影',     prefix: 'fc', n: 8,  fps: 15, blend: 'screen', h: 0.56, overHead: true },
     '生存：生命':   { dir: '劍士血魂',     prefix: 'fc', n: 12, fps: 14, blend: 'screen', h: 0.52, overHead: true },
     '阿修羅':       { dir: '劍士阿修羅',   prefix: 'fc', n: 12, fps: 15, blend: 'screen', h: 0.58, overHead: true },
     '艾斯帕達領域': { dir: '艾斯帕達領域', prefix: 'fc', n: 21, fps: 16, blend: 'screen', h: 0.60, overHead: true },
@@ -842,7 +856,7 @@ const SELF_FX = {
     // ✨ v6.2 Phase 8 黑妖／龍騎／幻術專屬增益原廠特效（提取自 E:\LineageS）
     '熾烈鬥志':     { dir: 'lr_熾烈鬥志',   prefix: 'lr', n: 16, fps: 16, blend: 'screen', h: 0.56, overHead: true },
     '覺醒：林德拜爾': { dir: 'lr_林德拜爾覺醒', prefix: 'lr', n: 14, fps: 16, blend: 'screen', h: 0.66, overHead: true },
-    '降低負重':     { dir: '負重強化',      prefix: '2170-0', n: 13, fps: 14, blend: 'screen', h: 0.50, overHead: true },
+    '降低負重':     { dir: 'lr_降低負重',    prefix: 'lr', n: 9,  fps: 14, blend: 'screen', h: 0.56, overHead: true },
     // ✨ v7.9.20 天堂R 原廠變形術 21 幀爆裂變身光柱（切換變身立即播放）
     '變形術':       { dir: 'lr_變形術',     prefix: 'lr', n: 21, fps: 16, blend: 'screen', h: 0.72, overHead: true },
     // ✨ v5.8 補齊既有經典職業增益／頭盔施法特效（全覆蓋）
@@ -852,34 +866,35 @@ const SELF_FX = {
     '召喚術':         { dir: '召喚術',       prefix: '229-0',  n: 8,  fps: 14, blend: 'screen', h: 0.72, overHead: true },
     '召喚屬性精靈':   { dir: '召喚術',       prefix: '229-0',  n: 8,  fps: 14, blend: 'screen', h: 0.72, overHead: true },
     '召喚強力屬性精靈': { dir: '召喚術',     prefix: '229-0',  n: 8,  fps: 14, blend: 'screen', h: 0.85, overHead: true },
-    '舞躍之火':       { dir: '火焰武器',     prefix: '2182-0', n: 11, fps: 14, blend: 'screen', h: 0.50, overHead: true },
-    '迴避提升':       { dir: '暗影閃避',     prefix: '2950-0', n: 15, fps: 14, blend: 'screen', h: 0.50, overHead: true },
-    '幻覺：歐吉':     { dir: '體魄強健術',   prefix: '751-0',  n: 11, fps: 14, blend: 'screen', h: 0.50, overHead: true },
-    '幻覺：巫妖':     { dir: '冥想術',       prefix: '2173-0', n: 17, fps: 14, blend: 'screen', h: 0.50, overHead: true },
-    '幻覺：鑽石高崙': { dir: '鋼鐵防護',     prefix: '2252-0', n: 15, fps: 14, blend: 'screen', h: 0.50, overHead: true },
-    '幻覺：化身':     { dir: '靈魂昇華',     prefix: '3935-0', n: 19, fps: 14, blend: 'screen', h: 0.54, overHead: true },
-    '鏡像':           { dir: '鏡反射',       prefix: '4395-0', n: 13, fps: 14, blend: 'screen', h: 0.50, overHead: true },
-    '專注':           { dir: '淨化精神',     prefix: '2180-0', n: 11, fps: 14, blend: 'screen', h: 0.50, overHead: true },
-    '耐力':           { dir: '堅固防護',     prefix: '5831-0', n: 14, fps: 14, blend: 'screen', h: 0.50, overHead: true },
-    '洞察':           { dir: '通暢氣脈術',   prefix: '750-0',  n: 11, fps: 14, blend: 'screen', h: 0.50, overHead: true },
-    '疼痛的歡愉':     { dir: '反擊屏障',     prefix: '5832-0', n: 17, fps: 14, blend: 'screen', h: 0.50, overHead: true },
-    '立方：燃燒':     { dir: '烈焰之魂',     prefix: '5833-0', n: 13, fps: 14, blend: 'screen', h: 0.50, overHead: true },
-    '立方：地裂':     { dir: '大地屏障',     prefix: '2251-0', n: 21, fps: 14, blend: 'screen', h: 0.50, overHead: true },
-    '立方：衝擊':     { dir: '能量激發',     prefix: '5825-0', n: 16, fps: 14, blend: 'screen', h: 0.50, overHead: true },
-    '立方：和諧':     { dir: '水之元氣',     prefix: '4401-0', n: 21, fps: 14, blend: 'screen', h: 0.50, overHead: true },
-    '龍之護鎧':       { dir: '鎧甲護持',     prefix: '748-0',  n: 20, fps: 14, blend: 'screen', h: 0.50, overHead: true },
-    '燃燒擊砍':       { dir: '烈炎武器',     prefix: '2242-0', n: 13, fps: 14, blend: 'screen', h: 0.50, overHead: true },
-    '血之渴望':       { dir: '狂暴術',       prefix: '3943-0', n: 27, fps: 14, blend: 'screen', h: 0.50, overHead: true },
-    '致命身軀':       { dir: '尖刺盔甲',     prefix: '4648-0', n: 22, fps: 14, blend: 'screen', h: 0.50, overHead: true },
-    '覺醒：安塔瑞斯': { dir: '鋼鐵防護',     prefix: '2252-0', n: 15, fps: 14, blend: 'screen', h: 0.52, overHead: true },
-    '覺醒：法利昂':   { dir: '水之元氣',     prefix: '4401-0', n: 21, fps: 14, blend: 'screen', h: 0.52, overHead: true },
-    '覺醒：巴拉卡斯': { dir: '烈焰之魂',     prefix: '5833-0', n: 13, fps: 14, blend: 'screen', h: 0.52, overHead: true },
-    '戰斧投擲':       { dir: '力量提升',     prefix: '3909-0', n: 18, fps: 14, blend: 'screen', h: 0.50, overHead: true },
-    '體能強化':       { dir: '體能激發',     prefix: '4400-0', n: 16, fps: 14, blend: 'screen', h: 0.50, overHead: true },
-    '亡命之徒':       { dir: '狂暴術',       prefix: '3943-0', n: 27, fps: 14, blend: 'screen', h: 0.52, overHead: true },
-    '灼熱武器':       { dir: '祝福魔法武器', prefix: '2176-0', n: 17, fps: 14, blend: 'screen', h: 0.50, overHead: true },
-    '勇猛意志':       { dir: '力量提升',     prefix: '3909-0', n: 18, fps: 14, blend: 'screen', h: 0.50, overHead: true },
-    '閃亮之盾':       { dir: '保護罩',       prefix: '221-0',  n: 5,  fps: 14, blend: 'screen', h: 0.52, overHead: true },
+    // ✨ v4.65.3 第二批對齊天堂R原廠職業增益特效（提取自 E:\LineageS sprite00~15.pak，王族／妖精／黑妖／龍騎士／幻術士／戰士）
+    '舞躍之火':       { dir: 'lr_舞躍之火',     prefix: 'lr', n: 13, fps: 15, blend: 'screen', h: 0.58, overHead: true },
+    '迴避提升':       { dir: 'lr_迴避提升',     prefix: 'lr', n: 15, fps: 16, blend: 'screen', h: 0.62, overHead: true },
+    '幻覺：歐吉':     { dir: 'lr_幻覺歐吉',     prefix: 'lr', n: 14, fps: 15, blend: 'screen', h: 0.58, overHead: true },
+    '幻覺：巫妖':     { dir: 'lr_幻覺巫妖',     prefix: 'lr', n: 17, fps: 16, blend: 'screen', h: 0.62, overHead: true },
+    '幻覺：鑽石高崙': { dir: 'lr_幻覺鑽石高崙', prefix: 'lr', n: 21, fps: 16, blend: 'screen', h: 0.60, overHead: true },
+    '幻覺：化身':     { dir: 'lr_幻覺化身',     prefix: 'lr', n: 21, fps: 16, blend: 'screen', h: 0.62, overHead: true },
+    '鏡像':           { dir: 'lr_鏡像',         prefix: 'lr', n: 11, fps: 15, blend: 'screen', h: 0.54, overHead: true },
+    '專注':           { dir: 'lr_專注',         prefix: 'lr', n: 13, fps: 15, blend: 'screen', h: 0.60, overHead: true },
+    '耐力':           { dir: 'lr_耐力',         prefix: 'lr', n: 15, fps: 15, blend: 'screen', h: 0.56, overHead: true },
+    '洞察':           { dir: 'lr_洞察',         prefix: 'lr', n: 11, fps: 15, blend: 'screen', h: 0.56, overHead: true },
+    '疼痛的歡愉':     { dir: 'lr_疼痛的歡愉',   prefix: 'lr', n: 20, fps: 16, blend: 'screen', h: 0.56, overHead: true },
+    '立方：燃燒':     { dir: 'lr_立方燃燒',     prefix: 'lr', n: 22, fps: 16, blend: 'screen', h: 0.58, overHead: true },
+    '立方：地裂':     { dir: 'lr_立方地裂',     prefix: 'lr', n: 18, fps: 16, blend: 'screen', h: 0.58, overHead: true },
+    '立方：衝擊':     { dir: 'lr_立方衝擊',     prefix: 'lr', n: 13, fps: 15, blend: 'screen', h: 0.58, overHead: true },
+    '立方：和諧':     { dir: 'lr_立方和諧',     prefix: 'lr', n: 17, fps: 16, blend: 'screen', h: 0.60, overHead: true },
+    '龍之護鎧':       { dir: 'lr_龍之護鎧',     prefix: 'lr', n: 13, fps: 15, blend: 'screen', h: 0.56, overHead: true },
+    '燃燒擊砍':       { dir: 'lr_燃燒擊砍',     prefix: 'lr', n: 13, fps: 15, blend: 'screen', h: 0.56, overHead: true },
+    '血之渴望':       { dir: 'lr_血之渴望',     prefix: 'lr', n: 12, fps: 15, blend: 'screen', h: 0.58, overHead: true },
+    '致命身軀':       { dir: 'lr_致命身軀',     prefix: 'lr', n: 20, fps: 16, blend: 'screen', h: 0.56, overHead: true },
+    '覺醒：安塔瑞斯': { dir: 'lr_安塔瑞斯覺醒', prefix: 'lr', n: 16, fps: 16, blend: 'screen', h: 0.64, overHead: true },
+    '覺醒：法利昂':   { dir: 'lr_法利昂覺醒',   prefix: 'lr', n: 16, fps: 16, blend: 'screen', h: 0.64, overHead: true },
+    '覺醒：巴拉卡斯': { dir: 'lr_巴拉卡斯覺醒', prefix: 'lr', n: 16, fps: 16, blend: 'screen', h: 0.64, overHead: true },
+    '戰斧投擲':       { dir: 'lr_戰斧投擲',     prefix: 'lr', n: 11, fps: 15, blend: 'screen', h: 0.54, overHead: true },
+    '體能強化':       { dir: 'lr_體能強化',     prefix: 'lr', n: 16, fps: 16, blend: 'screen', h: 0.62, overHead: true },
+    '亡命之徒':       { dir: 'lr_亡命之徒',     prefix: 'lr', n: 13, fps: 15, blend: 'screen', h: 0.60, overHead: true },
+    '灼熱武器':       { dir: 'lr_灼熱武器',     prefix: 'lr', n: 9,  fps: 14, blend: 'screen', h: 0.58, overHead: true },
+    '勇猛意志':       { dir: 'lr_勇猛意志',     prefix: 'lr', n: 15, fps: 16, blend: 'screen', h: 0.62, overHead: true },
+    '閃亮之盾':       { dir: 'lr_閃亮之盾',     prefix: 'lr', n: 16, fps: 16, blend: 'screen', h: 0.62, overHead: true },
     '治盔：初級治癒術': { dir: '初級治癒術', prefix: '744-0',  n: 21, fps: 16, blend: 'screen', h: 0.42 },
     '治盔：中級治癒術': { dir: '中級治癒術', prefix: '744-0',  n: 21, fps: 16, blend: 'screen', h: 0.50 },
     '敏盔：通暢氣脈術': { dir: '通暢氣脈術', prefix: '750-0',  n: 11, fps: 14, blend: 'screen', h: 0.50, overHead: true },
@@ -1125,14 +1140,14 @@ function _vfxQueueDmg(m) {
     let d = prev - m.curHp;
     m._vfxHp = m.curHp;
     let big = m._vfxBig; m._vfxBig = false;   // 'crit' | 'heavy' | undefined（只有爆擊/重擊才放大上色，不再用傷害量門檻）
-    if (d > 0 && m.curHp > 0 && !document.hidden && !isAfkDimmed()) {   // 致命一擊交給 vfxKill 的粒子，這裡只顯示非致命傷害數字；🌙 分頁隱藏／黑屏省電不入佇列（_vfxHp 已於上方消化差值→恢復畫面不會補噴舊傷害）
+    if (d > 0 && m.curHp > 0 && !document.hidden && !isAfkDimmed() && !isMobileBattlePaused()) {   // 致命一擊交給 vfxKill 的粒子，這裡只顯示非致命傷害數字；🌙 分頁隱藏／黑屏省電／手機切頁暫停不入佇列（_vfxHp 已於上方消化差值→恢復畫面不會補噴舊傷害）
         let ele = (m.justHit && m.justHit !== true) ? m.justHit : 'normal';
         _vfxPending.push({ uid: m.uid, dmg: d, ele: ele, big: big });
     }
 }
 // innerHTML 重建後呼叫：此時格子已布局，可取螢幕座標生成飄字
 function _vfxFlush() {
-    if (document.hidden || isAfkDimmed()) { _vfxPending = []; return; }   // 🌙 分頁隱藏／黑屏省電：丟棄佇列不生成
+    if (document.hidden || isAfkDimmed() || isMobileBattlePaused()) { _vfxPending = []; return; }   // 🌙 分頁隱藏／黑屏省電／手機切頁暫停：丟棄佇列不生成
     if (window.__vfxOff && window.__vfxNumOff) { _vfxPending = []; return; }   // 🔢 v3.0.9 特效關但數字開→仍走 flush 顯示數字（粒子/impact 於下方另由 __vfxOff 個別關）
     if (!_vfxPending.length) return;
     let layer = _vfxLayer();
@@ -1163,7 +1178,7 @@ function _vfxFlush() {
 }
 // 未命中沒有 HP 差值，無法走 _vfxQueueDmg；直接依目標目前的畫面位置顯示淡灰提示。
 function vfxMiss(mob) {
-    if (window.__vfxNumOff || !mob || document.hidden || isAfkDimmed() || (typeof state !== 'undefined' && state.ff)) return;   // 🌙 分頁隱藏／黑屏省電不生成
+    if (window.__vfxNumOff || !mob || document.hidden || isAfkDimmed() || isMobileBattlePaused() || (typeof state !== 'undefined' && state.ff)) return;   // 🌙 分頁隱藏／黑屏省電／手機切頁暫停不生成
     let ml = document.getElementById('mob-list');
     let slot = ml && ml.querySelector('.mob-target[data-uid="' + mob.uid + '"]');
     if (!slot) return;
@@ -1457,7 +1472,7 @@ function _mobImgAnchor(imgEl) {
 function vfxKill(mob) {
     try {
         if (!mob) return;
-        if (document.hidden || isAfkDimmed()) return;   // 🌙 v3.6.03 / v4.63.3 (P-5) 分頁隱藏或黑屏省電：死亡殘影/粒子/致命數字全跳過
+        if (document.hidden || isAfkDimmed() || isMobileBattlePaused()) return;   // 🌙 v3.6.03 / v4.63.3 (P-5) 分頁隱藏／黑屏省電／手機切頁暫停：死亡殘影/粒子/致命數字全跳過
         if (typeof state !== 'undefined' && state.ff && !state.ffSmall) return;   // 🚀 v3.2.65 背景補跑不播擊殺特效 → 🩹 v3.4.49 小補跑(≤2秒·前景微卡頓 GC/存檔造成)放行：死亡殘影仍受 _deathGhostCount 節流·長補跑維持靜音免回前景爆量
         // 🎚️ v3.0.1 關閉特效時「保留死亡動畫」：不再整個 return，改為只擋「傷害數字/頭目閃光」等純裝飾（見下），死亡序列殘影(death_*.png)＋死亡特效層(death_effect)照播＝怪物死亡畫面不消失
         let ml = document.getElementById('mob-list');
@@ -1872,7 +1887,7 @@ const _BOSS_ENTRANCE_ELE = {
 let _bossEntranceLast = {};
 function vfxBossEntrance(mob, opts) {
     try {
-        if (!mob || window.__vfxOff || document.hidden || isAfkDimmed()) return;   // 🌙 v3.6.03 / v4.63.3 (P-5) 分頁隱藏或黑屏省電不播出場特效
+        if (!mob || window.__vfxOff || document.hidden || isAfkDimmed() || isMobileBattlePaused()) return;   // 🌙 v3.6.03 / v4.63.3 (P-5) 分頁隱藏／黑屏省電／手機切頁暫停不播出場特效
         if (typeof state !== 'undefined' && state.ff && !state.ffSmall) return;   // 🩹 v3.4.97 比照 vfxKill(v3.4.49)：前景微卡頓的小補跑(≤2秒)放行——變身/出怪常落在補跑批次·原 _vfxMute 一律靜音＝「變身名條有時不出現」主因；長背景補跑維持靜音（2 秒同名去重防爆量）
         let cfg = BOSS_ENTRANCE_FX[mob.n];
         if (!cfg) {
@@ -1940,7 +1955,7 @@ function vfxBossEntrance(mob, opts) {
 let _bossRageLast = new WeakMap();   // 怪物離場後不保留每次重生的 uid。
 function vfxBossRage(mob, forceRegenRage) {
     try {
-        if (!mob || window.__vfxOff || document.hidden || isAfkDimmed()) return;
+        if (!mob || window.__vfxOff || document.hidden || isAfkDimmed() || isMobileBattlePaused()) return;
         if (typeof state !== 'undefined' && state.ff && !state.ffSmall) return;   // 🩹 v3.4.97 同 vfxBossEntrance：狂暴也是傷害觸發·小補跑放行
         let cfg = BOSS_ENTRANCE_FX[mob.n];
         if (!forceRegenRage && (!cfg || !(Number(mob.rageHpPct) > 0))) return;
@@ -2065,7 +2080,7 @@ if (typeof castSkill === 'function' && !castSkill._vfxWrapped) {
 }
 
 function _renderMobsImpl() {
-    if(state.ff || isAfkDimmed()) return; // 補跑／黑屏省電期間不刷新畫面
+    if(state.ff || isAfkDimmed() || isMobileBattlePaused()) return; // 補跑／黑屏省電／手機切頁暫停期間不刷新戰場 DOM
     _initMobListGuard();
     if(_mobPointerDown) { _mobRebuildPending = true; return; }   // 🚀 按住怪物卡期間延後重繪→點擊切換目標不被中斷
     let _slotHtmls = [], _slotMeta = [], _rageTransitions = [];   // 🚀 改差異更新：先各格產生 html 字串與局部更新鍵，同隻怪僅掉血／改狀態時就地更新不拆重蓋 DOM；狂暴只記錄「未啟用→啟用」轉場
@@ -2149,6 +2164,7 @@ function _renderMobsImpl() {
             }
 
             let _badgeTags = '';
+            // 🏺 巨大螞蟻的複眼：僅配戴複眼遺物時顯示屬性徽章（戰鬥畫面不常駐顯示種族標籤以維持視覺整潔）
             let _eleBadge = (_showMobEleFlag && m.e && m.e !== 'none')
                 ? `<span class="px-1 rounded text-[10px] font-bold border" style="color:${(typeof RELIC_ELE_COLOR !== 'undefined' && RELIC_ELE_COLOR[m.e]) || '#cbd5e1'};background:rgba(15,23,42,.72);border-color:${(typeof RELIC_ELE_COLOR !== 'undefined' && RELIC_ELE_COLOR[m.e]) || '#cbd5e1'};" title="敵人屬性（巨大螞蟻的複眼）">${(typeof RELIC_ELE_LABEL !== 'undefined' && RELIC_ELE_LABEL[m.e]) || ''}屬性</span>`
                 : '';
@@ -2163,7 +2179,7 @@ function _renderMobsImpl() {
             if(_showMobStatus && m._grace) _badgeTags = `<span class="px-1 rounded bg-red-950/80 grace-badge text-[10px] font-bold">席琳恩賜</span>` + (_badgeTags ? ' ' + _badgeTags : '');
             if(_showMobStatus && m._reflectWallWarn && state.ticks < m._reflectWallWarn.activateTick) { let _rwWK = { melee: '近距離', ranged: '遠距離', magic: '魔法' }[m._reflectWallWarn.kind] || ''; let _rwWSec = Math.max(1, Math.ceil((m._reflectWallWarn.activateTick - state.ticks) / 10)); _badgeTags = `<span class="px-1 rounded bg-amber-950/90 text-amber-300 border border-amber-400/75 text-[10px] font-bold">⏳將反射${_rwWK} ${_rwWSec}s</span>` + (_badgeTags ? ' ' + _badgeTags : ''); }
             if(_showMobStatus && m._reflectWall && state.ticks <= m._reflectWall.until) { let _rwK = { melee: '近距離', ranged: '遠距離', magic: '魔法' }[m._reflectWall.kind] || ''; _badgeTags = `<span class="px-1 rounded ${m._reflectWall.block ? 'bg-violet-950/80 text-violet-300' : 'bg-red-950/80 text-red-300'} text-[10px] font-bold">${m._reflectWall.block ? '免疫' : '反射'}${_rwK}</span>` + (_badgeTags ? ' ' + _badgeTags : ''); }   // 🌅 恐怖的面貌（免疫·紫）／血壁空間（反射·紅）自增益徽章
-            // 🔧 頭目標籤：BOSS 名字下方常駐金色「頭目」標籤（置於最前）；🩹 狀態開關關閉時亦隱藏
+            // 🔧 頭目標籤：BOSS 名字下方常駐金色「頭目」標籤（置於最前）；戰鬥畫面依用戶指示撤除常駐種族標籤以維持乾淨視覺（底層統一標籤增傷系統照常運作）
             if(_showMobStatus && m.boss) _badgeTags = `<span class="px-1 rounded bg-amber-900/80 text-amber-200 text-[10px] font-bold border border-amber-500/60">頭目</span>` + (_badgeTags ? ' ' + _badgeTags : '');
             if(_showMobStatus && m._squadP > 1) { let _sqTip = `多角色組隊縮放：有效人數 ×${m._squadP}（HP ×${m._squadHpMult || m._squadP}${m._squadDrAdd ? `・DR +${m._squadDrAdd}` : ''}${m._squadDmgMult > 1 ? `・傷害 +${Math.round((m._squadDmgMult - 1) * 100)}%` : ''}${m._squadAcAdd < 0 ? `・AC ${m._squadAcAdd}` : ''}${m._squadMrAdd > 0 ? `・MR +${m._squadMrAdd}` : ''}${m._squadEleResPct > 0 ? `・四屬抗 +${m._squadEleResPct}%` : ''}${m._squadMagicDrPct > 0 ? `・魔減 ${m._squadMagicDrPct}%` : ''}）`; _badgeTags = (_badgeTags ? _badgeTags + ' ' : '') + `<span class="px-1 rounded bg-sky-950/85 text-sky-200 border border-sky-500/50 text-[10px] font-bold" title="${_sqTip}">${m.boss ? '👑' : '👥'}隊伍×${m._squadP}</span>`; }
             if(_showMobStatus && m._egSpecial && m._egBadge) _badgeTags = (_badgeTags ? _badgeTags + ' ' : '') + `<span class="px-1 rounded bg-amber-950/90 text-yellow-200 border border-yellow-400/75 text-[10px] font-bold">${m._egBadge}</span>`;
@@ -2254,7 +2270,7 @@ function _renderMobsImpl() {
             if (m._npcClanLeader && m._npcClanConflict && m._npcClanHasCastle && !m._dead && m.curHp > 0) {
                 let _crownAvatar = m._pvpAvatar === '公主' ? '公主' : '王子';
                 let _crownAnchor = _crownAvatar === '公主' ? [33, 82] : [58, 87];
-                _npcClanCrown = `<img class="npc-clan-castle-crown" src="assets/ui/castle-crown.gif?v=v3.6.22" alt="" aria-hidden="true" draggable="false" style="left:${_crownAnchor[0]}px;bottom:${_crownAnchor[1]}px;">`;
+                _npcClanCrown = `<img class="npc-clan-castle-crown" src="assets/ui/castle-crown.gif?v=v3.6.36" alt="" aria-hidden="true" draggable="false" style="left:${_crownAnchor[0]}px;bottom:${_crownAnchor[1]}px;">`;
             }
             let _npcClanNameTag = m._npcClanName
                 ? `<span class="text-[10px] font-bold text-cyan-200 whitespace-nowrap">［${m._npcClanLeader ? '盟主・' : ''}${m._npcClanName}］</span>`
@@ -2268,7 +2284,7 @@ function _renderMobsImpl() {
                         <div class="flex flex-wrap justify-center items-center gap-1 text-sm mb-1 mob-name">
                             ${_abyssTag}<span class="${getMobNameClass(m)}" title="${m.n}${m._npcClanName ? '・' + m._npcClanName : ''}"${(typeof pvpNameStyle === 'function') ? pvpNameStyle(m) : ''}>${m.n}</span>${_npcClanNameTag}
                         </div>
-                        <div class="mob-badge-row">`;
+                        <div class="mob-badge-row" style="position:relative;z-index:6;">`;
             let _shellMid = `</div>
                         <div class="flex justify-center mb-1 mob-img-wrap">
                             <span class="mob-img-inner${_innerAnimCls}${_mobNormCls}"${_mobNormStyle}>${_shadowLayer}<img src="${_mi.src}" data-fb="${_mi.fb.concat(['https://placehold.co/100x100/1e293b/ffffff?text=?']).join('|')}" alt="${m.n}" onerror="_mobImgErr(this)" class="w-24 h-24 p-1 object-contain pointer-events-none${m._grace ? ' grace-glow' : ''}">${_weaponLayer}${_weaponLayer2}${_npcClanCrown}</span>
@@ -3221,7 +3237,7 @@ function _mobAnimProbe(name) {
 // 🎬 觸發單次動作（js/04 攻擊/技能掛點呼叫）：鎖定動作（登場/技能）播放中→忽略新觸發（強制放完）
 function _mobAnimTrigger(m, k) {
     if (!m) return;
-    if ((typeof state !== 'undefined' && state.ff) || isAfkDimmed()) return;   // 🎬 v3.2.72 / v4.63.3 (P-5) 背景補跑與黑屏省電期間不觸發怪物動作動畫/技能特效登記
+    if ((typeof state !== 'undefined' && state.ff) || isAfkDimmed() || isMobileBattlePaused()) return;   // 🎬 v3.2.72 / v4.63.3 (P-5) 背景補跑／黑屏省電／手機切頁暫停期間不觸發怪物動作動畫/技能特效登記
     let cur = m._animAct;
     let _ak0 = _mobAnimKey(m);
     if (cur && cur.lock) {   // 鎖定動作播放中？（以快取序列長度判斷是否還沒播完）
@@ -3596,7 +3612,7 @@ function _pmCurActivePrio() {   // 目前「仍在播放中」動作的權重（
     return ((Date.now() - st.t) < seq.length * fms) ? (_PM_PRIO[st.act] || 0) : 0;   // 仍在播→其權重·已播完→0(idle)
 }
 function _playerMorphTrigger(k, skId) {   // js/04 attack／castSkill·manualCast 包裝 skill／HP-delta hurt 呼叫（🗡️ v3.0.67 職業形態亦適用·呼叫端零改動）
-    if (isAfkDimmed()) return;
+    if (isAfkDimmed() || isMobileBattlePaused()) return;
     if (k === 'attack' && typeof player !== 'undefined' && player) {
         if (player._polyWeaponBlocked) return;   // 🦋 v7.9.15 武器不符變身限制（如絲莉安未持弓）不播放變身攻擊動作
         let _pfAtk = player._setPoly || ((player.buffs && player.buffs.poly > 0 && player.poly) ? player.poly : null);
@@ -3888,7 +3904,7 @@ function _playerMorphApply() {   // 8fps ticker 驅動（🗡️ v3.0.67 形態�
         let sh = document.createElement('img'); sh.className = 'pm-shadow';
         let bd = document.createElement('img'); bd.className = 'pm-body' + (form.aura ? ' ' + form.aura : '');
         let wp = document.createElement('img'); wp.className = 'pm-weapon';
-        let cr = document.createElement('img'); cr.className = 'pm-castle-crown'; cr.src = 'assets/ui/castle-crown.gif?v=v3.6.22'; cr.style.visibility = 'hidden';
+        let cr = document.createElement('img'); cr.className = 'pm-castle-crown'; cr.src = 'assets/ui/castle-crown.gif?v=v3.6.36'; cr.style.visibility = 'hidden';
         [sh, bd, wp, cr].forEach(i => { i.alt = ''; i.draggable = false; });
         el.append(sh, bd, wp, cr);
         bv.appendChild(el);
@@ -3952,7 +3968,7 @@ function _playerMorphApply() {   // 8fps ticker 驅動（🗡️ v3.0.67 形態�
     let seq = (act === 'skill' && _useW) ? a.wskill : a[act]; if (!seq || !seq[f]) return;
     let I = _pmState.imgs;
     if (!I.cr && _pmState.el) {
-        let cr = document.createElement('img'); cr.className = 'pm-castle-crown'; cr.src = 'assets/ui/castle-crown.gif?v=v3.6.22'; cr.alt = ''; cr.draggable = false; cr.style.visibility = 'hidden';
+        let cr = document.createElement('img'); cr.className = 'pm-castle-crown'; cr.src = 'assets/ui/castle-crown.gif?v=v3.6.36'; cr.alt = ''; cr.draggable = false; cr.style.visibility = 'hidden';
         _pmState.el.appendChild(cr); I.cr = cr;
     }
     if (I.bd.src !== seq[f].src) I.bd.src = seq[f].src;
@@ -4007,7 +4023,7 @@ function _partySpritePos() {
 let _allySpriteStates = {};   // slot → { act, t, prevHp, el, imgs, key, skGen }
 function _allySpriteTrigger(ally, k, skId) {   // js/06 掛點：allyAttackOnce→'attack'·三施法函式→'skill'
     try {
-        if (!ally || ally._slot == null || isAfkDimmed()) return;
+        if (!ally || ally._slot == null || isAfkDimmed() || isMobileBattlePaused()) return;
         let st = _allySpriteStates[String(ally._slot)];
         if (!st || st.act === 'death') return;
         if (st.act === 'skill' && k === 'attack') {   // 🔮 v3.0.96 鏡像玩家(v3.0.94)：技能動畫優先——攻擊排隊(pendAtk)到技能播完才播（傭兵受擊走 HP-delta 本就不打斷施法）
@@ -4023,8 +4039,11 @@ function _allySpriteTrigger(ally, k, skId) {   // js/06 掛點：allyAttackOnce�
 function _syncVfxBaselinesAfterDim() {
     try {
         if (typeof mapState !== 'undefined' && mapState && Array.isArray(mapState.mobs)) {
-            mapState.mobs.forEach(m => { if (m) { m._vfxHp = m.curHp; m._animAct = null; } });
+            mapState.mobs.forEach(m => { if (m) { m._vfxHp = m.curHp; m._vfxBig = false; m.justHit = false; m._animAct = null; } });
         }
+        _vfxPending = [];
+        if (typeof _mobPointerDown !== 'undefined') _mobPointerDown = false;
+        if (typeof _mobRebuildPending !== 'undefined') _mobRebuildPending = false;
         if (typeof _pmState !== 'undefined' && _pmState && typeof player !== 'undefined' && player) {
             _pmState.prevHp = player.hp;
             _pmState.pendAtk = false;
@@ -4142,7 +4161,7 @@ function _allySpritesApply() {   // 8fps ticker 驅動
         }
     });
 }
-setInterval(() => { if (!document.hidden && !isAfkDimmed() && !(typeof catchupActive === 'function' && catchupActive())) { try { _mobAnimApply(); } catch (e) {} try { _updateFreezeFx(); } catch (e) {} try { _updateMobSkillFx(); } catch (e) {} try { _allySpritesApply(); } catch (e) {} try { _playerMorphApply(); } catch (e) {} } }, Math.floor(1000 / MOB_ANIM_FPS));
+setInterval(() => { if (!document.hidden && !isAfkDimmed() && !isMobileBattlePaused() && !(typeof catchupActive === 'function' && catchupActive())) { try { _mobAnimApply(); } catch (e) {} try { _updateFreezeFx(); } catch (e) {} try { _updateMobSkillFx(); } catch (e) {} try { _allySpritesApply(); } catch (e) {} try { _playerMorphApply(); } catch (e) {} } }, Math.floor(1000 / MOB_ANIM_FPS));
 
 // 🌙 v3.6.03 掛網記憶體釋放：切到背景的瞬間清空 #vfx-layer 全部特效元素＋冰凍/怪技能追蹤 dict。
 //    背景分頁的移除管線全數停擺（animationend 不觸發·WAAPI onfinish 暫停·setTimeout 節流至 1/分鐘），

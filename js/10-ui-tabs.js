@@ -347,7 +347,20 @@ function renderClassicSkillBook(sDiv) {
         let _gm = SKILL_GRADE_UI_META[_skGrade] || SKILL_GRADE_UI_META['一般'];
         let gradeRing = ' style="box-shadow:inset 0 0 0 1.5px ' + _gm.ring + (_skGrade === '唯一' ? ',0 0 6px rgba(251,146,60,0.85)' : (_skGrade === '神話' ? ',0 0 5px rgba(250,204,21,0.55)' : '')) + ';"';
         let tBadge = showTierBadge ? '<span class="classic-skill-tbadge" style="color:' + _gm.color + ';border-color:' + _gm.border + '88;">' + bTier + '</span>' : '';
-        let tipTitle = sk.n + '（' + bTier + '級・' + _skGrade + '）';
+        let _cdTagCell = (sk.type === 'atk' && !sk.healSlot && typeof formatSkillCdTag === 'function') ? formatSkillCdTag(player, id) : '';
+        let tipTitle = sk.n + '（' + bTier + '級・' + _skGrade + (_cdTagCell ? '・' + _cdTagCell : '') + '）';
+        let _loopSlotNum = 0;
+        if (typeof _getAtkLoopSlotMap === 'function') _loopSlotNum = _getAtkLoopSlotMap()[id] || 0;
+        let _loopBadge = _loopSlotNum ? '<span class="classic-skill-loop-badge slot-' + _loopSlotNum + '">' + _loopSlotNum + '</span>' : '';
+        let _cdShort = '';
+        if (sk.type === 'atk' && !sk.healSlot && typeof getSkillAtkCdSpec === 'function') {
+            let _sp = getSkillAtkCdSpec(player, id);
+            if (_sp && _sp.cdTicks > 0) {
+                let _sec = _sp.cdTicks / 10;
+                _cdShort = '<span class="classic-skill-cd-badge">' + (Number.isInteger(_sec) ? _sec : _sec.toFixed(1)) + 's</span>';
+            }
+        }
+        let _selCls = (typeof _selectedLoopSkillId !== 'undefined' && _selectedLoopSkillId === id) ? ' classic-skill-selected' : '';
         if (!learned && quick[id]) {
             let q = quick[id];
             let from = q.source === 'wh' ? '共同倉庫' : '背包';
@@ -355,11 +368,17 @@ function renderClassicSkillBook(sDiv) {
             let qlTitle = tipTitle + '｜點擊快速學習（消耗' + from + '的《' + bookName + '》×1）';
             return '<button type="button" class="classic-skill-cell tip-host classic-skill-learnable"' + tierAttr + gradeRing
                 + ' data-tip-skill="' + id + '" title="' + qlTitle + '" onclick="' + select + 'QuickLearn.learn(\'' + id + '\')">'
-                + img + tBadge
+                + img + tBadge + _cdShort
                 + '<span class="classic-skill-ql' + (q.source === 'wh' ? ' is-wh' : '') + '">可學</span></button>';
         }
         if (learned && usable && sk.type === 'manual') return '<button class="classic-skill-cell tip-host' + dim + '"' + tierAttr + gradeRing + ' data-tip-skill="' + id + '" title="' + tipTitle + '" onclick="' + select + 'manualCast(\'' + id + '\')">' + img + tBadge + '</button>';
-        return '<div class="classic-skill-cell tip-host' + dim + '"' + tierAttr + gradeRing + ' data-tip-skill="' + id + '" title="' + tipTitle + '" onclick="' + select + '">' + img + tBadge + (!learned ? '<span class="classic-skill-lock">◆</span>' : '') + '</div>';
+        if (learned && usable && sk.type === 'atk' && !sk.healSlot) {
+            return '<button type="button" class="classic-skill-cell tip-host' + dim + _selCls + '"' + tierAttr + gradeRing
+                + ' data-tip-skill="' + id + '" title="' + tipTitle + '｜點擊可指派至自動攻擊循環（主攻 1 / 2 / 3）"'
+                + ' onclick="' + select + 'selectSkillForAtkLoop(\'' + id + '\')">'
+                + img + _loopBadge + tBadge + _cdShort + '</button>';
+        }
+        return '<div class="classic-skill-cell tip-host' + dim + '"' + tierAttr + gradeRing + ' data-tip-skill="' + id + '" title="' + tipTitle + '" onclick="' + select + '">' + img + _loopBadge + tBadge + _cdShort + (!learned ? '<span class="classic-skill-lock">◆</span>' : '') + '</div>';
     };
 
     const _renderTieredSections = (ids, modeTag) => {
@@ -452,7 +471,14 @@ function renderClassicSkillBook(sDiv) {
             : ((elfCatMeta ? (elfCatMeta.icon + elfCatMeta.short) : classLabel) + '・' + activeTier + '級'));
     let _spv = (player.d && player.d.magicDmg != null) ? Math.round(player.d.magicDmg) : 0;
     let _mrv = (player.d && player.d.mr != null) ? Math.round(player.d.mr) : 0;
-    sDiv.innerHTML = '<div class="classic-skill-window">'
+    let loopPanel = sDiv.querySelector('#skill-atk-loop-panel');
+    let bookHost = sDiv.querySelector('.classic-skill-book-host');
+    if (!loopPanel || !bookHost) {
+        sDiv.innerHTML = '<div id="skill-atk-loop-panel"></div><div class="classic-skill-book-host"></div>';
+        loopPanel = sDiv.querySelector('#skill-atk-loop-panel');
+        bookHost = sDiv.querySelector('.classic-skill-book-host');
+    }
+    bookHost.innerHTML = '<div class="classic-skill-window">'
         + '<div class="classic-skill-heading">' + heading + '</div>'
         + '<div class="classic-skill-mode">' + modeButtons + '</div>'
         + '<div class="classic-skill-tier-strip" style="background-image:url(\'assets/ui/skill-level/' + sprite + '.png\')">' + tierButtons + '</div>'
@@ -462,6 +488,7 @@ function renderClassicSkillBook(sDiv) {
         + '<div class="classic-skill-stat classic-skill-stat-sp">' + _spv + '</div>'
         + '<div class="classic-skill-stat classic-skill-stat-mr">' + _mrv + '</div>'
         + '</div>';
+    if (typeof renderAtkLoopBar === 'function') renderAtkLoopBar();
     if (window.QuickLearn) window.QuickLearn.watch(sDiv, quick);
 }
 const INV_ITEM_CATEGORIES = [
@@ -500,7 +527,78 @@ const INV_RELIC_SLOTS = [
     { key: 'arm', short: '防', title: '防具遺物石', color: '#93c5fd' },
     { key: 'acc', short: '飾', title: '飾品遺物石', color: '#fde047' }
 ];
-let _invRelicTier = 'all', _invRelicSlot = 'all';
+const INV_RELIC_SUB_SLOTS = {
+    arm: [
+        { key: 'all',    short: '全', title: '全部防具部位', color: '#e2e8f0' },
+        { key: 'helm',   short: '頭', title: '頭盔遺物石', color: '#93c5fd' },
+        { key: 'tshirt', short: '衣', title: '內衣遺物石', color: '#93c5fd' },
+        { key: 'armor',  short: '甲', title: '盔甲遺物石', color: '#93c5fd' },
+        { key: 'cloak',  short: '披', title: '斗篷遺物石', color: '#93c5fd' },
+        { key: 'gloves', short: '手', title: '手套遺物石', color: '#93c5fd' },
+        { key: 'shield', short: '盾', title: '盾牌／臂甲遺物石', color: '#93c5fd' },
+        { key: 'boots',  short: '靴', title: '長靴遺物石', color: '#93c5fd' },
+        { key: 'shin',   short: '脛', title: '脛甲遺物石', color: '#93c5fd' }
+    ],
+    acc: [
+        { key: 'all',    short: '全', title: '全部飾品部位', color: '#e2e8f0' },
+        { key: 'amulet', short: '鍊', title: '項鍊遺物石', color: '#fde047' },
+        { key: 'ear',    short: '耳', title: '耳環遺物石', color: '#fde047' },
+        { key: 'ring',   short: '戒', title: '戒指遺物石', color: '#fde047' },
+        { key: 'belt',   short: '腰', title: '腰帶遺物石', color: '#fde047' }
+    ]
+};
+let _invRelicTier = 'all', _invRelicSlot = 'all', _invRelicPart = 'all', _invRelicExcl = false;
+function _rsIsExclusiveMeta(meta) {
+    return !!(meta && Array.isArray(meta.exclusiveTargets) && meta.exclusiveTargets.length > 0);
+}
+function _rsMatchRelicStoneMeta(id, tier, slot, part, exclOnly) {
+    if (typeof RELIC_STONE_META === 'undefined' || !RELIC_STONE_META[id]) return false;
+    let meta = RELIC_STONE_META[id];
+    if (tier && tier !== 'all' && String(meta.tier || 1) !== String(tier)) return false;
+    if (slot && slot !== 'all' && (meta.origType || '') !== slot) return false;
+    if (part && part !== 'all' && (meta.origSlot || '') !== part) return false;
+    if (exclOnly && !_rsIsExclusiveMeta(meta)) return false;
+    return true;
+}
+function _rsCountRelicStones(items, tier, slot, part, exclOnly) {
+    tier = tier || 'all';
+    slot = slot || 'all';
+    part = part || 'all';
+    let counts = { all: 0, tiers: {}, slots: { all: 0, wpn: 0, arm: 0, acc: 0 }, parts: {}, excl: 0 };
+    if (!Array.isArray(items) || typeof RELIC_STONE_META === 'undefined') return counts;
+    for (let i = 0; i < items.length; i++) {
+        let it = items[i];
+        if (!it || !it.id) continue;
+        let d = (typeof DB !== 'undefined' && DB.items) ? DB.items[it.id] : null;
+        if (!d || !d.relicStone) continue;
+        let meta = RELIC_STONE_META[it.id];
+        if (!meta) continue;
+        let cnt = Math.max(1, Number(it.cnt) || 1);
+        let tKey = String(meta.tier || 1);
+        let sKey = meta.origType || '';
+        let pKey = meta.origSlot || '';
+        let isEx = _rsIsExclusiveMeta(meta);
+        // 階級計數（套用大類／細部位／專屬條件）
+        if ((slot === 'all' || sKey === slot) && (part === 'all' || pKey === part) && (!exclOnly || isEx)) {
+            counts.tiers[tKey] = (counts.tiers[tKey] || 0) + cnt;
+            counts.all += cnt;
+        }
+        // 大類計數（套用階級／專屬條件）
+        if ((tier === 'all' || tKey === tier) && (!exclOnly || isEx)) {
+            counts.slots.all += cnt;
+            if (counts.slots[sKey] !== undefined) counts.slots[sKey] += cnt;
+            // 細部位計數（僅統計當前大類內各細部位）
+            if (slot !== 'all' && sKey === slot) {
+                counts.parts[pKey] = (counts.parts[pKey] || 0) + cnt;
+            }
+        }
+        // 專屬切換鈕計數（套用階級／大類／細部位條件）
+        if (isEx && (tier === 'all' || tKey === tier) && (slot === 'all' || sKey === slot) && (part === 'all' || pKey === part)) {
+            counts.excl += cnt;
+        }
+    }
+    return counts;
+}
 function setInvRelicTier(t) {
     if (!INV_RELIC_TIERS.some(x => x.key === t)) t = 'all';
     if (_invRelicTier === t) return;
@@ -509,18 +607,27 @@ function setInvRelicTier(t) {
 }
 function setInvRelicSlot(s) {
     if (!INV_RELIC_SLOTS.some(x => x.key === s)) s = 'all';
-    if (_invRelicSlot === s) return;
+    if (_invRelicSlot === s && _invRelicPart === 'all') return;
     _invRelicSlot = s;
+    _invRelicPart = 'all';
+    renderTabs(true);
+}
+function setInvRelicPart(p) {
+    let subList = INV_RELIC_SUB_SLOTS[_invRelicSlot];
+    if (!subList || !subList.some(x => x.key === p)) p = 'all';
+    if (_invRelicPart === p) return;
+    _invRelicPart = p;
+    renderTabs(true);
+}
+function toggleInvRelicExcl() {
+    _invRelicExcl = !_invRelicExcl;
     renderTabs(true);
 }
 function _matchInvRelicFilter(item, d) {
     if (_invItemCat !== 'relic') return true;
-    if (_invRelicTier === 'all' && _invRelicSlot === 'all') return true;
-    if (!d || !d.relicStone || typeof RELIC_STONE_META === 'undefined' || !RELIC_STONE_META[item.id]) return false;
-    let meta = RELIC_STONE_META[item.id];
-    if (_invRelicTier !== 'all' && String(meta.tier || 1) !== _invRelicTier) return false;
-    if (_invRelicSlot !== 'all' && (meta.origType || '') !== _invRelicSlot) return false;
-    return true;
+    if (_invRelicTier === 'all' && _invRelicSlot === 'all' && _invRelicPart === 'all' && !_invRelicExcl) return true;
+    if (!d || !d.relicStone) return false;
+    return _rsMatchRelicStoneMeta(item.id, _invRelicTier, _invRelicSlot, _invRelicPart, _invRelicExcl);
 }
 function setInvItemCategory(cat) {
     if (!INV_ITEM_CATEGORIES.some(c => c.key === cat)) cat = 'all';
@@ -780,7 +887,7 @@ function renderTabs(force) {
         equip: `${_eqSig}#${player.cls}#${player.lv}#${player.classicMode?1:0}#${(player.skills||[]).includes('sk_warrior_dualaxe')?1:0}#${_dd.weightPct||0}.${_dd.loadTier||0}`,
         wpn:   `${_wpnParts.join(';')}#${player.cls}#${player.lv}#${_skSig}#${_statSum}#${_invWpnCat}.${_invWpnQual}#${_invSearchTerm}#${_qeWpnSig}#${_qjWpnSig}`,
         arm:   `${_armParts.join(';')}#${player.cls}#${player.lv}#${_skSig}#${_statSum}#${_invArmCat}.${_invArmQual}#${_invSearchTerm}#${_qeArmSig}#${_qjArmSig}`,
-        item:  `${_itemParts.join(';')}#${player.cls}#${player.lv}#${_skSig}#${_invItemCat}.${_invRelicTier}.${_invRelicSlot}#${_invSearchTerm}#${_qjItmSig}`,
+        item:  `${_itemParts.join(';')}#${player.cls}#${player.lv}#${_skSig}#${_invItemCat}.${_invRelicTier}.${_invRelicSlot}.${_invRelicPart}.${_invRelicExcl ? 1 : 0}#${_invSearchTerm}#${_qjItmSig}`,
         skill: `${_skSig}#${(player.grantedSkills||[]).join(',')}#${player.cls}#${player.lv}#${player.elfEle||''}#${player.mastery||''}#${Math.round(_dd.magicDmg||0)}.${Math.round(_dd.mr||0)}`
     };
     let _prevSub = renderTabs._subSig || {};
@@ -1297,9 +1404,11 @@ function renderSkillSelects() {
     if (typeof _deferItemTransactionEffect === 'function' && _deferItemTransactionEffect(renderSkillSelects, arguments)) return;
     // 先記住目前選擇，重建後還原（避免穿脫裝備/學技能等呼叫時被重設為「無」）
     let prevAtk = document.getElementById('sel-atk-skill') ? document.getElementById('sel-atk-skill').value : '';
+    let prevAtk2 = document.getElementById('sel-atk-skill-2') ? document.getElementById('sel-atk-skill-2').value : '';
+    let prevAtk3 = document.getElementById('sel-atk-skill-3') ? document.getElementById('sel-atk-skill-3').value : '';
     let prevHeal = document.getElementById('sel-heal-skill') ? document.getElementById('sel-heal-skill').value : '';
     let prevConvert = document.getElementById('sel-convert-skill') ? document.getElementById('sel-convert-skill').value : '';
-    let aHtml = '<option value="">無</option>', hHtml = '<option value="">無</option>', cHtml = '<option value="">無</option>';
+    let aOpts = '', hHtml = '<option value="">無</option>', cHtml = '<option value="">無</option>';
     let buffHtml = '';
     let _rawSkills = [...player.skills].filter(s => DB.skills[s] && !DB.skills[s].procOnly);   // 🏛️ 過濾 procOnly（惡魔之吻等純武器proc：不顯示於施放下拉/勾選）
     let sortedSkills = (typeof sortSkillIdsByTierAndGrade === 'function')
@@ -1318,7 +1427,10 @@ function renderSkillSelects() {
         
         let dis = isAvail ? '' : 'disabled class="text-slate-500"';
         
-        if(sk.type === 'atk' && !sk.healSlot) aHtml += `<option value="${sid}" ${dis}>${skillDisplayName}</option>`;
+        if(sk.type === 'atk' && !sk.healSlot) {
+            let _cdTag = (typeof formatSkillCdTag === 'function') ? formatSkillCdTag(player, sid) : '';
+            aOpts += `<option value="${sid}" ${dis}>${skillDisplayName}${_cdTag ? ` [${_cdTag}]` : ''}</option>`;
+        }
         if((sk.type === 'heal' && !sk.autoBuff && !['sk_antidote','sk_holy_light','sk_cancel'].includes(sid)) || (sk.type === 'atk' && sk.healSlot)) hHtml += `<option value="${sid}" ${dis}>${skillDisplayName}</option>`;
         let __isPurify = (sid === 'sk_antidote' || sid === 'sk_holy_light' || sid === 'sk_cancel');
         if(sk.type === 'buff' || (sk.type === 'heal' && sk.autoBuff) || __isPurify) {
@@ -1352,12 +1464,14 @@ function renderSkillSelects() {
         }
     });
     
-    document.getElementById('sel-atk-skill').innerHTML = aHtml;
-    document.getElementById('sel-heal-skill').innerHTML = hHtml;
-    // 還原先前選擇（該技能選項仍存在才還原；已不可用則自然回到「無」）
     let _atkEl = document.getElementById('sel-atk-skill');
+    let _atkEl2 = document.getElementById('sel-atk-skill-2');
+    let _atkEl3 = document.getElementById('sel-atk-skill-3');
+    if (_atkEl) { _atkEl.innerHTML = '<option value="">主攻 1：無</option>' + aOpts; if (prevAtk && _atkEl.querySelector(`option[value="${prevAtk}"]`)) _atkEl.value = prevAtk; }
+    if (_atkEl2) { _atkEl2.innerHTML = '<option value="">主攻 2（次級）：無</option>' + aOpts; if (prevAtk2 && _atkEl2.querySelector(`option[value="${prevAtk2}"]`)) _atkEl2.value = prevAtk2; }
+    if (_atkEl3) { _atkEl3.innerHTML = '<option value="">主攻 3（填充）：無</option>' + aOpts; if (prevAtk3 && _atkEl3.querySelector(`option[value="${prevAtk3}"]`)) _atkEl3.value = prevAtk3; }
+    document.getElementById('sel-heal-skill').innerHTML = hHtml;
     let _healEl = document.getElementById('sel-heal-skill');
-    if(prevAtk && _atkEl.querySelector(`option[value="${prevAtk}"]`)) _atkEl.value = prevAtk;
     if(prevHeal && _healEl.querySelector(`option[value="${prevHeal}"]`)) _healEl.value = prevHeal;
     let _convEl = document.getElementById('sel-convert-skill');
     if(_convEl) {
@@ -1369,6 +1483,230 @@ function renderSkillSelects() {
     document.getElementById('auto-buff-skills').innerHTML = buffHtml;
     updateSummonLock();
     if (typeof wireBuffEnders === 'function') wireBuffEnders();   // 🔧 確保藥水/卷軸維持型增益勾選框已掛「取消打勾即結束」監聽（_buffEnderWired 守衛→重複呼叫零成本）
+    if (typeof renderAtkLoopBar === 'function') renderAtkLoopBar();
+    if (typeof renderAtkCdStatusBar === 'function') renderAtkCdStatusBar();
+}
+
+// ⚡ v4.65.5 技能書頂部「自動攻擊循環 1→2→3」直覺指派列（與 #sel-atk-skill / -2 / -3 雙向單一真相綁定）
+const ATK_LOOP_SLOT_IDS = ['sel-atk-skill', 'sel-atk-skill-2', 'sel-atk-skill-3'];
+const ATK_LOOP_SLOT_META = [
+    { num: '①', label: '主攻1', color: '#facc15', hint: '大招／破防優先' },
+    { num: '②', label: '次攻2', color: '#38bdf8', hint: '主攻冷卻中施放' },
+    { num: '③', label: '填充3', color: '#4ade80', hint: '建議無 CD 技能' }
+];
+let _selectedLoopSkillId = '';
+
+function _getAtkLoopValues() {
+    return ATK_LOOP_SLOT_IDS.map(id => {
+        let el = (typeof document !== 'undefined') ? document.getElementById(id) : null;
+        return el ? (el.value || '') : '';
+    });
+}
+function _getAtkLoopSlotMap() {
+    let map = {};
+    _getAtkLoopValues().forEach((v, i) => { if (v && !map[v]) map[v] = i + 1; });
+    return map;
+}
+function _escLoopHtml(s) {
+    return String(s || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+}
+function _syncSkillBookLoopSelectionUi() {
+    let map = _getAtkLoopSlotMap();
+    document.querySelectorAll('#tab-skill .classic-skill-cell[data-tip-skill]').forEach(cell => {
+        let sid = cell.getAttribute('data-tip-skill');
+        cell.classList.toggle('classic-skill-selected', !!(_selectedLoopSkillId && sid === _selectedLoopSkillId));
+        let badge = cell.querySelector('.classic-skill-loop-badge');
+        let n = map[sid] || 0;
+        if (n > 0) {
+            if (!badge) {
+                badge = document.createElement('span');
+                cell.appendChild(badge);
+            }
+            badge.className = 'classic-skill-loop-badge slot-' + n;
+            badge.textContent = String(n);
+        } else if (badge) {
+            badge.remove();
+        }
+    });
+}
+function selectSkillForAtkLoop(skId) {
+    if (!skId || !DB.skills || !DB.skills[skId]) return;
+    _selectedLoopSkillId = (_selectedLoopSkillId === skId) ? '' : skId;
+    renderAtkLoopBar();
+    _syncSkillBookLoopSelectionUi();
+}
+function setAtkLoopSlot(slotIdx, skId) {
+    let idx = Math.max(0, Math.min(2, Number(slotIdx) || 0));
+    let els = ATK_LOOP_SLOT_IDS.map(id => document.getElementById(id));
+    let el = els[idx];
+    if (!el) return;
+    let sid = skId || '';
+    if (sid) {
+        let opt = el.querySelector(`option[value="${sid}"]:not([disabled])`);
+        if (!opt) {
+            if (typeof logSys === 'function') logSys('<span class="text-amber-300">此技能目前尚未解鎖或條件不符，無法加入自動攻擊循環。</span>');
+            return;
+        }
+        els.forEach((other, j) => { if (other && j !== idx && other.value === sid) other.value = ''; });
+    }
+    el.value = sid;
+    if (typeof saveGame === 'function') { try { saveGame(); } catch (e) {} }
+    renderAtkLoopBar();
+    _syncSkillBookLoopSelectionUi();
+    if (typeof renderAtkCdStatusBar === 'function') renderAtkCdStatusBar();
+}
+function onAtkLoopSelectChange(slotIdx) {
+    let idx = Math.max(0, Math.min(2, Number(slotIdx) || 0));
+    let els = ATK_LOOP_SLOT_IDS.map(id => document.getElementById(id));
+    let curVal = els[idx] ? (els[idx].value || '') : '';
+    if (curVal) {
+        els.forEach((other, j) => { if (other && j !== idx && other.value === curVal) other.value = ''; });
+    }
+    if (typeof saveGame === 'function') { try { saveGame(); } catch (e) {} }
+    renderAtkLoopBar();
+    _syncSkillBookLoopSelectionUi();
+    if (typeof renderAtkCdStatusBar === 'function') renderAtkCdStatusBar();
+}
+function castSelectedAtkLoopSkill() {
+    if (!_selectedLoopSkillId || typeof castSkill !== 'function') return;
+    let sk = DB.skills && DB.skills[_selectedLoopSkillId];
+    if (!sk) return;
+    window._mobManualCastNow = true;
+    try {
+        let ok = castSkill(_selectedLoopSkillId);
+        if (!ok && typeof logSys === 'function') {
+            let left = (typeof getSkillCdLeft === 'function') ? getSkillCdLeft(player, _selectedLoopSkillId) : 0;
+            if (left <= 0) logSys(`<span class="text-slate-400">目前無法施放【${sk.n}】（請確認目標、MP 或武器條件）。</span>`);
+        }
+    } finally { window._mobManualCastNow = false; }
+    updateAtkLoopCdTicksInPlace();
+}
+function jumpToAtkLoopSettings() {
+    if (typeof document !== 'undefined' && document.body && document.body.classList.contains('ui-mobile') && typeof mobSetMoreSub === 'function' && typeof mobSetNav === 'function') {
+        mobSetMoreSub('automation');
+        mobSetNav('more');
+    } else if (typeof switchTab === 'function') {
+        switchTab('automation');
+    }
+    setTimeout(() => {
+        let el = document.getElementById('sel-atk-skill');
+        if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 60);
+}
+function renderAtkLoopBar() {
+    let host = (typeof document !== 'undefined') ? document.getElementById('skill-atk-loop-panel') : null;
+    if (!host || typeof player === 'undefined' || !player) return;
+    let vals = _getAtkLoopValues();
+    let slotsHtml = ATK_LOOP_SLOT_META.map((m, i) => {
+        let sid = vals[i];
+        let sk = (sid && DB.skills) ? DB.skills[sid] : null;
+        let left = (sid && typeof getSkillCdLeft === 'function') ? getSkillCdLeft(player, sid) : 0;
+        let cdTxt = !sk ? '未設定' : (left > 0 ? `${(left / 10).toFixed(1)}s` : '就緒');
+        let cdCls = !sk ? '' : (left > 0 ? '' : ' is-ready');
+        let clrBtn = sk ? `<button type="button" class="atk-loop-slot-clr" title="清除${m.label}" onclick="event.stopPropagation();setAtkLoopSlot(${i},'')">✕</button>` : '';
+        return `<div class="atk-loop-slot${sk ? ' has-sk' : ''}" title="${sk ? (sk.n + '｜點 ✕ 可清除') : (m.hint + '｜點擊下方攻擊技能圖示即可指派')}">
+            <div class="atk-loop-slot-top">
+                <span style="color:${m.color};font-weight:800;">${m.num} ${m.label}</span>
+                ${clrBtn}
+            </div>
+            <div class="atk-loop-slot-name">${sk ? _escLoopHtml(sk.n) : '<span style="color:#64748b;font-weight:400;">點擊下方技能</span>'}</div>
+            <div id="atk-loop-cd-${i}" class="atk-loop-slot-cd${cdCls}">${cdTxt}</div>
+        </div>`;
+    }).join('');
+    let actHtml = '';
+    if (_selectedLoopSkillId && DB.skills && DB.skills[_selectedLoopSkillId]) {
+        let selSk = DB.skills[_selectedLoopSkillId];
+        let selCdTag = (typeof formatSkillCdTag === 'function') ? formatSkillCdTag(player, _selectedLoopSkillId) : '';
+        let selMap = _getAtkLoopSlotMap();
+        let curSlot = selMap[_selectedLoopSkillId] || 0;
+        actHtml = `<div style="border-top:1px solid #334155;padding-top:6px;display:flex;flex-direction:column;gap:5px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;">
+                <span style="color:#7dd3fc;font-weight:700;">🎯 ${_escLoopHtml(selSk.n)} <span style="color:#fcd34d;">${selCdTag || '無獨立冷卻'}</span>${curSlot ? ` <span style="color:#86efac;">(已在主攻${curSlot})</span>` : ''}</span>
+                <button type="button" onclick="selectSkillForAtkLoop('')" style="border:0;background:transparent;color:#94a3b8;font-size:11px;cursor:pointer;padding:2px 6px;">收合 ✕</button>
+            </div>
+            <div class="atk-loop-actions">
+                <button type="button" onclick="setAtkLoopSlot(0,'${_selectedLoopSkillId}')" style="border-color:${curSlot===1?'#facc15':'#475569'};color:${curSlot===1?'#fef08a':'#fde047'};">設為主攻1</button>
+                <button type="button" onclick="setAtkLoopSlot(1,'${_selectedLoopSkillId}')" style="border-color:${curSlot===2?'#38bdf8':'#475569'};color:${curSlot===2?'#bae6fd':'#7dd3fc'};">設為次攻2</button>
+                <button type="button" onclick="setAtkLoopSlot(2,'${_selectedLoopSkillId}')" style="border-color:${curSlot===3?'#4ade80':'#475569'};color:${curSlot===3?'#bbf7d0':'#86efac'};">設為填充3</button>
+                <button type="button" onclick="castSelectedAtkLoopSkill()" style="background:#0c4a6e;border-color:#0284c7;color:#e0f2fe;">✨ 施放</button>
+            </div>
+        </div>`;
+    } else {
+        actHtml = `<div style="font-size:11px;color:#94a3b8;">👆 點擊下方任意已學「攻擊技能」圖示，即可指派至 主攻1／次攻2／填充3（建議大招放 1・2、無 CD 技放 3）</div>`;
+    }
+    host.innerHTML = `<div class="atk-loop-head">
+            <span style="font-size:12px;font-weight:800;color:#e2e8f0;">⚡ 自動攻擊循環（1→2→3）</span>
+            <button type="button" onclick="jumpToAtkLoopSettings()" style="min-height:28px;padding:2px 8px;border-radius:5px;border:1px solid #475569;background:#1e293b;color:#cbd5e1;font-size:11px;font-weight:700;cursor:pointer;">⚙ 進階設定</button>
+        </div>
+        <div class="atk-loop-row">${slotsHtml}</div>
+        ${actHtml}`;
+}
+function updateAtkLoopCdTicksInPlace() {
+    if (typeof player === 'undefined' || !player) return;
+    let vals = _getAtkLoopValues();
+    for (let i = 0; i < 3; i++) {
+        let el = document.getElementById('atk-loop-cd-' + i);
+        if (!el) continue;
+        let sid = vals[i];
+        if (!sid || !DB.skills || !DB.skills[sid]) {
+            if (el.textContent !== '未設定') { el.textContent = '未設定'; el.classList.remove('is-ready'); }
+            continue;
+        }
+        let left = (typeof getSkillCdLeft === 'function') ? getSkillCdLeft(player, sid) : 0;
+        let txt = left > 0 ? `${(left / 10).toFixed(1)}s` : '就緒';
+        if (el.textContent !== txt) el.textContent = txt;
+        el.classList.toggle('is-ready', left <= 0);
+    }
+    if (Array.isArray(player.allies)) {
+        player.allies.forEach(a => {
+            if (!a) return;
+            let el = document.getElementById('squad-atkcd-' + a._slot);
+            if (!el) return;
+            let cds = a.cds && a.cds.atkSkillCds;
+            if (!cds) { el.style.display = 'none'; return; }
+            let parts = [];
+            for (let k in cds) {
+                let v = Number(cds[k]) || 0;
+                if (v <= 0) continue;
+                let lbl = (k === '@nuke') ? 'AoE鎖' : (k === '@cc_aoe' ? '控場鎖' : ((DB.skills && DB.skills[k] && DB.skills[k].n) ? DB.skills[k].n : k));
+                parts.push({ v, txt: `${lbl} ${(v / 10).toFixed(1)}s` });
+            }
+            if (!parts.length) {
+                if (el.style.display !== 'none') { el.style.display = 'none'; el.textContent = ''; }
+            } else {
+                parts.sort((x, y) => y.v - x.v);
+                let txt = '⏳ ' + parts.slice(0, 3).map(p => p.txt).join('｜') + (parts.length > 3 ? ` +${parts.length - 3}` : '');
+                el.style.display = '';
+                if (el.textContent !== txt) el.textContent = txt;
+            }
+        });
+    }
+}
+
+// ⏱️ v4.65.5 即時顯示高階／削弱攻擊魔法剩餘冷卻秒數（於自動施放設定下方 + 同步更新技能頁／傭兵冷卻顯示）
+function renderAtkCdStatusBar() {
+    updateAtkLoopCdTicksInPlace();
+    let bar = (typeof document !== 'undefined') ? document.getElementById('atk-cd-status-bar') : null;
+    if (!bar) return;
+    let cds = (typeof player !== 'undefined' && player && player.cds && player.cds.atkSkillCds) ? player.cds.atkSkillCds : null;
+    if (!cds) { bar.classList.add('hidden'); return; }
+    let entries = [];
+    for (let k in cds) {
+        let v = Number(cds[k]) || 0;
+        if (v <= 0) continue;
+        let lbl = (k === '@nuke') ? '終極AoE鎖' : (k === '@cc_aoe' ? '全體控場鎖' : ((DB.skills && DB.skills[k] && DB.skills[k].n) ? DB.skills[k].n : k));
+        entries.push({ v, txt: `${lbl} ${(v / 10).toFixed(1)}s` });
+    }
+    if (!entries.length) {
+        bar.classList.add('hidden');
+        if (bar.textContent) bar.textContent = '';
+    } else {
+        entries.sort((a, b) => b.v - a.v);
+        let head = entries.slice(0, 4).map(e => e.txt).join('｜');
+        let extra = entries.length > 4 ? ` ＋${entries.length - 4}` : '';
+        bar.classList.remove('hidden');
+        bar.textContent = '⏳ 冷卻中：' + head + extra;
+    }
 }
 
 // 1. 定義輔助函數 (請確保它在 openModal 外面或上方)
@@ -1794,7 +2132,10 @@ function buildItemDescHTML(item) {
                 let _isMagW = (typeof isMagicGradeWeapon === 'function') && isMagicGradeWeapon(item.id);
                 let _qNames = (typeof QUALITY_TIER_NAMES !== 'undefined') ? QUALITY_TIER_NAMES : ['普通', '優良', '精良', '完美', '大師'];
                 let _qCap = _qNames[_gm.maxQualityTier] || '大師';
-                let _classic = (typeof player !== 'undefined' && player && player.classicMode);
+                let _classic = (typeof isClassicDeSherine === 'function') ? isClassicDeSherine() : !!(typeof player !== 'undefined' && player && player.classicMode);
+                let _worldTagTxt = (typeof getWeaponGradeWorldTag === 'function')
+                    ? getWeaponGradeWorldTag(_gm)
+                    : (_classic ? '🏛️ 經典世界' : _gm.worldTag);
                 let _bonusTxt = _classic
                     ? '經典模式不啟用階級破防'
                     : (_gm.rank === 1
@@ -1804,9 +2145,9 @@ function buildItemDescHTML(item) {
                             : `無視硬皮 +${_gm.ignHardPct}%`));
                 let _gradeHead = `<div style="margin-bottom:4px;padding:4px 7px;border-radius:5px;border:1px solid ${_gm.borderColor}66;background:rgba(15,23,42,0.72);font-size:12px;line-height:1.45;">`
                     + `<span class="wpn-grade-pill" style="color:${_gm.color};border-color:${_gm.borderColor};">⚔️ ${_gm.badge}</span>`
-                    + ` <span class="text-slate-300" style="font-size:11px;">${(typeof getWeaponGradeWorldTag === 'function') ? getWeaponGradeWorldTag(_gm) : _gm.worldTag}</span>`
+                    + ` <span class="text-slate-300" style="font-size:11px;">${_worldTagTxt}</span>`
                     + `<div style="color:${_gm.rank > 1 && !_classic ? '#fde68a' : '#94a3b8'};margin-top:2px;">階級破防：${_bonusTxt}</div>`
-                    + `<div class="text-slate-400" style="font-size:11px;">重鑄上限：${_gm.maxReforgeSlots} 槽 ｜ 品質上限：【${_qCap}】</div>`
+                    + `<div class="text-slate-400" style="font-size:11px;">重鑄上限：${_gm.maxReforgeSlots} 槽（最高 T${_gm.maxReforgeTier || 4}） ｜ 品質上限：【${_qCap}】</div>`
                     + `</div>`;
                 desc = _gradeHead + (desc ? desc : '');
             }
@@ -2229,14 +2570,25 @@ function buildItemDescHTML(item) {
         desc += `<br><span style="color:${_rColors[_rt]};font-weight:bold;">👑 遺物突破：${_rLabels[_rt]} — ${_affLine}</span>`;
     }
 
-    // 💰 奇岩重鑄詞綴：顯示重鑄大師洗出的隨機詞綴（顏色/標籤讀 window.REFORGE_TIER_META 單一真相，跟重鑄所 UI 共用同一份，不再各自維護）
+    // 💰 奇岩重鑄詞綴：顯示重鑄大師洗出的隨機詞綴（重鑄所 3.0：標示封印／品階壓制狀態與有效共鳴）
+    if (item.bless === true && item.blessSrc) {
+        let _bLabel = item.blessSrc === 'transfer' ? '轉移祝福（不可鍛造繼承／再轉移）' : '儀式祝福（不可鍛造繼承／轉移）';
+        desc += `<br><span class="text-cyan-300 text-xs">✦ ${_bLabel}</span>`;
+    }
     if (item.reforgeAffixes && Array.isArray(item.reforgeAffixes) && item.reforgeAffixes.length) {
         let _tierMeta = (typeof REFORGE_TIER_META !== 'undefined') ? REFORGE_TIER_META : {};
-        let _lines = item.reforgeAffixes.filter(a => a && a.key).map(a => {
+        let _slotStates = (typeof getReforgeSlotStates === 'function') ? getReforgeSlotStates(item).states : null;
+        let _lines = (_slotStates ? _slotStates.filter(s => s && s.aff) : item.reforgeAffixes.filter(a => a && a.key).map(a => ({ aff: a, active: true, sealed: false, clamped: false, effAff: a }))).map(s => {
+            let a = s.effAff || s.aff;
             let _m = _tierMeta[a.tier] || { color: '#4ade80', badge: '' };
-            return `<span style="color:${_m.color};">・${a.name} ${_m.badge}：${a.text}</span>`;
+            if (s.sealed) {
+                return `<span style="color:#64748b;text-decoration:line-through;">・${s.aff.name} ${(_tierMeta[s.aff.tier] || {}).badge || ''}：${s.aff.text}</span> <span style="color:#f59e0b;font-size:11px;">[封印]</span>`;
+            }
+            let _clampTag = s.clamped ? ` <span style="color:#fbbf24;font-size:11px;">[壓制自${(_tierMeta[s.aff.tier] || {}).label || s.aff.tier}]</span>` : '';
+            return `<span style="color:${_m.color};">・${a.name} ${_m.badge}：${a.text}</span>${_clampTag}`;
         }).join('<br>');
-        let _res = (typeof getReforgeResonance === 'function') ? getReforgeResonance(item.reforgeAffixes) : null;
+        let _effList = (typeof getEffectiveReforgeAffixes === 'function') ? getEffectiveReforgeAffixes(item) : item.reforgeAffixes;
+        let _res = (typeof getReforgeResonance === 'function') ? getReforgeResonance(_effList) : null;
         if (_lines) {
             desc += `<br><span class="text-amber-300 font-bold">✨ 奇岩黑市重鑄詞綴：</span><br>${_lines}`;
             if (_res && _res.level > 0) desc += `<br><span style="color:${_res.color};font-weight:bold;">${_res.label}</span>`;
@@ -2409,7 +2761,7 @@ function openModal(item, isEq, slot) {
     } else if (((d.type === 'wpn' && !d.isArrow) || d.type === 'arm') && isMaxEnhanced(item) && !d.noEnhance && !(typeof isMaterialEnhanceOnly === 'function' && isMaterialEnhanceOnly(d)) && !(typeof isMythicEnhanceOnly === 'function' && isMythicEnhanceOnly(d))) {
         // 📉 v4.43 A7：滿強化裝備若持有詛咒卷軸，補上紅捲降階入口
         let _cId = d.type === 'wpn' ? 'scroll_weapon_c' : 'scroll_armor_c';
-        let _hasC = player.inv && player.inv.some(i => i && i.id === _cId && (i.cnt || 0) > 0);
+        let _hasC = (typeof countScrollInvAndWh === 'function') ? (countScrollInvAndWh(_cId).total > 0) : (player.inv && player.inv.some(i => i && i.id === _cId && (i.cnt || 0) > 0));
         if (_hasC) {
             act += `<button class="col-span-2 w-full btn m-btn-enhance border-red-800 bg-red-950 hover:bg-red-900 c-cursed py-2.5 text-base font-bold mt-2" onclick="showEnhanceOptions('${item.uid}', ${isEq})">📉 詛咒降階（紅捲）</button>`;
         }
@@ -2620,40 +2972,41 @@ function showEnhanceOptions(uid, isEq) {
         return;
     }
     
-    let scrollNorm, scrollBless, scrollCurse;
     let scrollNormId = ''; // 🌟 紀錄該裝備對應的一般卷軸 ID
+    let scrollBlessId = '';
     let scrollCurseId = ''; // 詛咒卷軸 ID（武器/盔甲）
 
     if (d.type === 'wpn') {
         scrollNormId = 'scroll_weapon';
-        scrollNorm = player.inv.find(i => i.id === 'scroll_weapon');
-        scrollBless = player.inv.find(i => i.id === 'scroll_weapon_b');
+        scrollBlessId = 'scroll_weapon_b';
         scrollCurseId = 'scroll_weapon_c';
-        scrollCurse = player.inv.find(i => i.id === 'scroll_weapon_c');
     } else if (d.type === 'arm') {
         scrollNormId = 'scroll_armor';
-        scrollNorm = player.inv.find(i => i.id === 'scroll_armor');
-        scrollBless = player.inv.find(i => i.id === 'scroll_armor_b');
+        scrollBlessId = 'scroll_armor_b';
         scrollCurseId = 'scroll_armor_c';
-        scrollCurse = player.inv.find(i => i.id === 'scroll_armor_c');
     } else if (d.type === 'acc') {
         scrollNormId = 'scroll_acc';
-        scrollNorm = player.inv.find(i => i.id === 'scroll_acc');
     }
+
+    let _cnt = (sid) => (typeof countScrollInvAndWh === 'function') ? countScrollInvAndWh(sid) : { inv: 0, wh: 0, total: 0 };
+    let _fmt = (sid) => (typeof formatScrollCountBadge === 'function') ? formatScrollCountBadge(sid) : ('擁有: ' + _cnt(sid).total);
+    let cntNorm = scrollNormId ? _cnt(scrollNormId).total : 0;
+    let cntBless = scrollBlessId ? _cnt(scrollBlessId).total : 0;
+    let cntCurse = scrollCurseId ? _cnt(scrollCurseId).total : 0;
     
-    // 飾品特殊處理：若有卷軸直接點爆，不用選
+    // 飾品特殊處理：若有卷軸（含倉庫）直接點爆，不用選
     if (d.type === 'acc') {
-        if (!scrollNorm) {
+        if (cntNorm <= 0) {
             logSys(`<span class="text-red-400 font-bold">強化卷軸不足。</span>`);
             return;
         }
-        activeScroll = scrollNorm;
+        activeScroll = { id: scrollNormId, _fromWh: true };
         doEnhance(item.uid, isEq);
         return;
     }
     
-    // 武器/防具：如果一般／祝福／詛咒卷軸全都沒有，直接跳錯
-    if (!scrollNorm && !scrollBless && !scrollCurse) {
+    // 武器/防具：如果一般／祝福／詛咒卷軸（背包＋倉庫）全都沒有，直接跳錯
+    if (cntNorm <= 0 && cntBless <= 0 && cntCurse <= 0) {
         logSys(`<span class="text-red-400 font-bold">強化卷軸不足。</span>`);
         return;
     }
@@ -2661,18 +3014,18 @@ function showEnhanceOptions(uid, isEq) {
     // 如果有卷軸，將 Modal 畫面替換為「選擇卷軸介面」
     document.getElementById('modal-item-name').innerHTML = `強化 ${getItemFullName(item)}`;
     document.getElementById('modal-item-name').className = `text-xl font-bold mb-3 border-b border-slate-600 pb-3 text-purple-300`;
-    document.getElementById('modal-item-desc').innerHTML = "請選擇你要使用的強化卷軸：";
+    document.getElementById('modal-item-desc').innerHTML = "請選擇你要使用的強化卷軸（自動讀取背包與倉庫，優先消耗背包）：";
     
     let act = '';
     let _isMaxEn = isMaxEnhanced(item);
-    if (scrollNorm && !_isMaxEn) {
-        act += `<button class="col-span-2 w-full btn border-slate-600 bg-slate-800 hover:bg-slate-700 py-3 text-base font-bold text-white shadow" onclick="executeEnhance('${scrollNorm.uid}', '${item.uid}', ${isEq})">使用 ${DB.items[scrollNorm.id].n} (擁有: ${scrollNorm.cnt})</button>`;
+    if (cntNorm > 0 && !_isMaxEn) {
+        act += `<button class="col-span-2 w-full btn border-slate-600 bg-slate-800 hover:bg-slate-700 py-3 text-base font-bold text-white shadow" onclick="executeEnhanceById('${scrollNormId}', '${item.uid}', ${isEq})">使用 ${DB.items[scrollNormId].n} (${_fmt(scrollNormId)})</button>`;
     }
-    if (scrollBless && !_isMaxEn) {
-        act += `<button class="col-span-2 w-full btn border-yellow-600 bg-yellow-900 hover:bg-yellow-800 py-3 text-base font-bold text-yellow-300 shadow" onclick="executeEnhance('${scrollBless.uid}', '${item.uid}', ${isEq})">使用 ${DB.items[scrollBless.id].n} (擁有: ${scrollBless.cnt})</button>`;
+    if (cntBless > 0 && !_isMaxEn) {
+        act += `<button class="col-span-2 w-full btn border-yellow-600 bg-yellow-900 hover:bg-yellow-800 py-3 text-base font-bold text-yellow-300 shadow" onclick="executeEnhanceById('${scrollBlessId}', '${item.uid}', ${isEq})">使用 ${DB.items[scrollBlessId].n} (${_fmt(scrollBlessId)})</button>`;
     }
-    if (scrollCurse) {
-        act += `<button class="col-span-2 w-full btn border-red-800 bg-red-950 hover:bg-red-900 py-3 text-base font-bold c-cursed shadow" onclick="executeCurseDeEnhance('${item.uid}', ${isEq}, '${scrollCurseId}')">使用 ${DB.items[scrollCurse.id].n} (擁有: ${scrollCurse.cnt})｜強化值 -1</button>`;
+    if (cntCurse > 0) {
+        act += `<button class="col-span-2 w-full btn border-red-800 bg-red-950 hover:bg-red-900 py-3 text-base font-bold c-cursed shadow" onclick="executeCurseDeEnhance('${item.uid}', ${isEq}, '${scrollCurseId}')">使用 ${DB.items[scrollCurseId].n} (${_fmt(scrollCurseId)})｜強化值 -1</button>`;
         let _curC = Number(item.en) || 0;
         if (_curC > -1) {
             let _cOpts = '';
@@ -2689,7 +3042,7 @@ function showEnhanceOptions(uid, isEq) {
     
     // 🌟 一鍵強化到指定值：右側可選目標強化值（預設＝安定值），逐級嘗試，過程中任一階失敗即視為失敗（爆裝）
     let safe = d.safe || 0;
-    if (scrollNorm && !_isMaxEn && (d.type === 'wpn' || d.type === 'arm')) {
+    if (cntNorm > 0 && !_isMaxEn && (d.type === 'wpn' || d.type === 'arm')) {
         let _cur = Number(item.en) || 0;
         let _max = Math.min(enhanceCap(d), Math.max(safe, _cur) + 6);   // 🔧 可選目標上限不超過淬鍊（強化上限）
         let _def = Math.min(_max, Math.max(safe, _cur + 1));
@@ -2740,45 +3093,45 @@ function executeAutoSafeEnhance(targetUid, isEq, scrollId, goal) {
         return;
     }
 
-    // 尋找背包裡的一般卷軸
-    let scrollItem = player.inv.find(i => i.id === scrollId);
+    // 尋找背包與倉庫的一般卷軸總數（優先扣背包、不足扣倉庫）
+    let scrollAvail = (typeof countScrollInvAndWh === 'function') ? countScrollInvAndWh(scrollId).total : ((player.inv.find(i => i.id === scrollId) || {}).cnt || 0);
     let scrollName = DB.items[scrollId] ? DB.items[scrollId].n : "強化卷軸";
-    if (!scrollItem || scrollItem.cnt <= 0) {
+    if (scrollAvail <= 0) {
         logSys(`<span class="text-red-400 font-bold">${scrollName} 數量不足。</span>`);
         return;
     }
 
-    // 堆疊保護：若強化的是「背包」裡且數量大於 1 的裝備，拆分出一件來衝
+    let fn0 = getItemFullName(target);
+    let simEn = target.en;
+    let used = 0, destroyed = false, hadRisk = false, ranOut = false;
+
+    // 先在區域變數模擬逐級強化，確認卷軸原子扣除成功後才套用裝備結果
+    while (simEn < goal) {
+        if (scrollAvail <= 0) { ranOut = true; break; }
+        scrollAvail -= 1; used += 1;
+
+        if (simEn < safe) {
+            simEn += 1;   // 安定值前必定成功
+        } else {
+            hadRisk = true;
+            let _oc = enhanceRollOutcome(d, simEn);   // 🏰 天堂經典衝裝規則（機率單一真相 js/01·與單抽 doEnhance 同一套）；🎲 即時擲骰可 save/load 重抽
+            if (_oc === 'ok') simEn += 1;             // 成功
+            else if (_oc === 'none') continue;        // 武器 +9 起 1/6 無事：卷軸已消耗、強化值不變，續衝
+            else { destroyed = true; break; }         // 失敗即爆裝，過程視為失敗
+        }
+    }
+    if (used > 0 && consumeScrollInvOrWh(scrollId, used) !== used) {
+        logSys(`<span class="text-red-400 font-bold">${scrollName} 扣除失敗（卷軸不足或倉庫儲存失敗），本次強化已取消。</span>`);
+        return;
+    }
+    // 堆疊保護：扣卷成功後，若強化的是「背包」裡且數量大於 1 的裝備，拆分出一件來套用結果
     if (!isEq && target.cnt > 1) {
         target.cnt -= 1;
         let singleItem = { ...target, cnt: 1, uid: uid() };
         player.inv.push(singleItem);
         target = singleItem;
     }
-
-    let fn0 = getItemFullName(target);
-    let used = 0, destroyed = false, hadRisk = false, ranOut = false;
-
-    // 逐級強化，直到抵達目標、卷軸用盡或爆裝
-    while (target.en < goal) {
-        if (!scrollItem || scrollItem.cnt <= 0) { ranOut = true; break; }
-        // 消耗一張卷軸
-        scrollItem.cnt -= 1; used += 1;
-        if (scrollItem.cnt <= 0) {
-            player.inv = player.inv.filter(i => i.uid !== scrollItem.uid);
-            scrollItem = null;
-        }
-
-        if (target.en < safe) {
-            target.en += 1;   // 安定值前必定成功
-        } else {
-            hadRisk = true;
-            let _oc = enhanceRollOutcome(d, target.en);   // 🏰 天堂經典衝裝規則（機率單一真相 js/01·與單抽 doEnhance 同一套）；🎲 即時擲骰可 save/load 重抽
-            if (_oc === 'ok') target.en += 1;             // 成功
-            else if (_oc === 'none') continue;            // 武器 +9 起 1/6 無事：卷軸已消耗、強化值不變，續衝
-            else { destroyed = true; break; }             // 失敗即爆裝，過程視為失敗
-        }
-    }
+    target.en = simEn;
 
     if (destroyed) {
         if (isEq) { if (slot) player.eq[slot] = null; if (typeof syncShahaArrow === 'function') syncShahaArrow(); if (typeof syncDualWield === 'function') syncDualWield(); }   // ⚠️ 快速強化爆裝同樣要同步副手／沙哈箭（與 js/08 doEnhance 一致）
@@ -2797,6 +3150,15 @@ function executeAutoSafeEnhance(targetUid, isEq, scrollId, goal) {
     saveGame();
 }
 
+function executeEnhanceById(scrollId, targetUid, isEq) {
+    if (!scrollId) return;
+    if (typeof countScrollInvAndWh === 'function' && countScrollInvAndWh(scrollId).total <= 0) {
+        logSys(`<span class="text-red-400 font-bold">強化卷軸不足。</span>`);
+        return;
+    }
+    activeScroll = { id: scrollId, _fromWh: true };
+    doEnhance(targetUid, isEq);
+}
 function executeEnhance(scrollUid, targetUid, isEq) {
     let scroll = player.inv.find(i => i.uid === scrollUid);
     if (!scroll) return;
@@ -2820,9 +3182,9 @@ function executeCurseDeEnhance(targetUid, isEq, scrollId) {
     }
     if (target.en <= -1) { logSys(`<span class="text-red-400 font-bold">${d.n} 已是 -1，無法再降低強化值。</span>`); return; }   // 🏰 天堂經典：可降至 -1（紅變後祝福卷必成功，見 enhanceRollOutcome）
 
-    let scrollItem = player.inv.find(i => i.id === scrollId);
+    let scrollAvail = (typeof countScrollInvAndWh === 'function') ? countScrollInvAndWh(scrollId).total : 0;
     let scrollName = DB.items[scrollId] ? DB.items[scrollId].n : "詛咒卷軸";
-    if (!scrollItem || scrollItem.cnt <= 0) { logSys(`<span class="text-red-400 font-bold">${scrollName} 數量不足。</span>`); return; }
+    if (scrollAvail <= 0) { logSys(`<span class="text-red-400 font-bold">${scrollName} 數量不足。</span>`); return; }
 
     // 堆疊保護：背包內數量 > 1 先拆一件出來降階
     if (!isEq && target.cnt > 1) {
@@ -2832,9 +3194,8 @@ function executeCurseDeEnhance(targetUid, isEq, scrollId) {
         target = single;
     }
 
-    // 消耗 1 個詛咒卷軸
-    scrollItem.cnt -= 1;
-    if (scrollItem.cnt <= 0) player.inv = player.inv.filter(i => i.uid !== scrollItem.uid);
+    // 消耗 1 個詛咒卷軸（優先扣背包、不足扣倉庫）
+    if (consumeScrollInvOrWh(scrollId, 1) < 1) { logSys(`<span class="text-red-400 font-bold">${scrollName} 數量不足。</span>`); return; }
 
     target.en -= 1;   // 100% 成功降 1 階（強化已改純機率→重爬時各階自然重新擲骰，無需重骰身份）
     logSys(`消耗了 1 個 <span class="c-cursed">${scrollName}</span>，<span class="text-red-300 font-bold">${target.en < 0 ? target.en : '+' + target.en} ${d.n} 散發出黯淡的光芒。</span>`);
@@ -2862,9 +3223,9 @@ function executeBatchCurseDeEnhance(targetUid, isEq, scrollId, goal) {
         logSys(`<span class="text-slate-400">${d.n} 目前強化值已不超過目標值。</span>`);
         return;
     }
-    let scrollItem = player.inv.find(i => i && i.id === scrollId);
+    let scrollAvail = (typeof countScrollInvAndWh === 'function') ? countScrollInvAndWh(scrollId).total : 0;
     let scrollName = DB.items[scrollId] ? DB.items[scrollId].n : '詛咒卷軸';
-    if (!scrollItem || (scrollItem.cnt || 0) <= 0) {
+    if (scrollAvail <= 0) {
         logSys(`<span class="text-red-400 font-bold">${scrollName} 數量不足。</span>`);
         return;
     }
@@ -2875,10 +3236,10 @@ function executeBatchCurseDeEnhance(targetUid, isEq, scrollId, goal) {
         target = single;
     }
     let need = target.en - goalVal;
-    let steps = Math.min(need, scrollItem.cnt);
+    let steps = Math.min(need, scrollAvail);
     let fromEn = target.en;
-    scrollItem.cnt -= steps;
-    if (scrollItem.cnt <= 0) player.inv = player.inv.filter(i => i && i.uid !== scrollItem.uid);
+    steps = consumeScrollInvOrWh(scrollId, steps);
+    if (steps <= 0) { logSys(`<span class="text-red-400 font-bold">${scrollName} 數量不足。</span>`); return; }
     target.en -= steps;
     let fmtEn = (v) => v < 0 ? String(v) : ('+' + v);
     logSys(`📉 一鍵降階完成：消耗 ${steps} 個 <span class="c-cursed">${scrollName}</span>，<span class="text-red-300 font-bold">${d.n}（${fmtEn(fromEn)} → ${fmtEn(target.en)}）</span>。`);
@@ -2942,7 +3303,7 @@ function buildQuickEnhanceHeader(type) {
     let opts = '';
     for (let t = 1; t <= 12; t++) opts += `<option value="${t}" ${t === target ? 'selected' : ''}>+${t}</option>`;
     let _blessId = type === 'wpn' ? 'scroll_weapon_b' : 'scroll_armor_b';   // 🌟 祝福卷（飾品無祝福卷，仍以防具祝福卷數量顯示）
-    let _blessCnt = (player.inv.find(i => i.id === _blessId) || {}).cnt || 0;
+    let _blessCnt = (typeof countScrollInvAndWh === 'function') ? countScrollInvAndWh(_blessId).total : ((player.inv.find(i => i.id === _blessId) || {}).cnt || 0);
     hdr.innerHTML = `<div class="flex flex-wrap items-center gap-1 bg-slate-900/80 border border-slate-700 rounded p-1">
         <button onclick="cancelQuickEnhance('${type}')" class="btn border-slate-600 bg-slate-700 hover:bg-slate-600 px-2 py-1 text-xs font-bold text-white rounded">取消</button>
         <button onclick="runQuickEnhance('${type}')" class="btn border-blue-600 bg-blue-800 hover:bg-blue-700 px-2 py-1 text-xs font-bold text-blue-200 rounded">強化</button>
@@ -2967,11 +3328,13 @@ function runQuickEnhance(type) {
     let entries = _qeEligibleItems(type).filter(i => st.sel[i.uid]);
     if (!entries.length) { logSys(`<span class="text-red-400 font-bold">尚未勾選任何裝備。</span>`); return; }
 
-    // 三種卷軸共用計數池（武器/防具/飾品各自扣自己的卷軸）
+    // 三種卷軸共用計數池（武器/防具/飾品各自扣自己的卷軸，含背包＋倉庫）
     let scrollStacks = {};
+    let scrollInit = {};
     ['scroll_weapon', 'scroll_armor', 'scroll_acc', 'scroll_weapon_b', 'scroll_armor_b'].forEach(sid => {   // 🌟 含祝福卷（武器/防具）
-        let it = player.inv.find(i => i.id === sid);
-        scrollStacks[sid] = { cnt: it ? (it.cnt || 0) : 0 };
+        let tot = (typeof countScrollInvAndWh === 'function') ? countScrollInvAndWh(sid).total : ((player.inv.find(i => i.id === sid) || {}).cnt || 0);
+        scrollStacks[sid] = { cnt: tot };
+        scrollInit[sid] = tot;
     });
 
     let reached = 0, destroyed = 0, partial = 0, skipped = 0, usedTotal = 0;
@@ -2992,12 +3355,18 @@ function runQuickEnhance(type) {
         }
     });
 
-    // 套用結果：移除原件 → 回寫卷軸 → 加入存活件（同簽章疊加）
-    player.inv = player.inv.filter(i => !removeUids.has(i.uid));
-    ['scroll_weapon', 'scroll_armor', 'scroll_acc', 'scroll_weapon_b', 'scroll_armor_b'].forEach(sid => {   // 🌟 含祝福卷回寫
-        let it = player.inv.find(i => i.id === sid);
-        if (it) { it.cnt = scrollStacks[sid].cnt; if (it.cnt <= 0) player.inv = player.inv.filter(x => x.uid !== it.uid); }
+    // 先原子扣除所有實際消耗卷軸（優先扣背包、不足扣倉庫）；失敗則整批放棄、絕不吞裝備
+    let needMap = {};
+    ['scroll_weapon', 'scroll_armor', 'scroll_acc', 'scroll_weapon_b', 'scroll_armor_b'].forEach(sid => {
+        let delta = (scrollInit[sid] || 0) - (scrollStacks[sid] ? scrollStacks[sid].cnt : 0);
+        if (delta > 0) needMap[sid] = delta;
     });
+    if (Object.keys(needMap).length && !consumeScrollsAtomic(needMap)) {
+        logSys(`<span class="text-red-400 font-bold">強化卷軸扣除失敗（數量不足或倉庫儲存失敗），本次快速強化已取消。</span>`);
+        return;
+    }
+    // 扣卷成功後才套用裝備結果：移除原件 → 加入存活件（同簽章疊加）
+    player.inv = player.inv.filter(i => !removeUids.has(i.uid));
     survivors.forEach(s => { let ex = player.inv.find(x => sameItemSig(x, s)); if (ex) ex.cnt = (ex.cnt || 1) + 1; else player.inv.push(s); });
 
     st.active = false; st.sel = {};
@@ -3022,7 +3391,7 @@ function _qjCanSelect(d, i, type) {
     if (type === 'wpn') return d.type === 'wpn' && matchInvEquipFilter('wpn', i, d);
     if (type === 'arm') return (d.type === 'arm' || d.type === 'acc') && matchInvEquipFilter('arm', i, d);
     if (d.type === 'wpn' || d.type === 'arm' || d.type === 'acc') return false;
-    return _invItemCat === 'all' || getInvItemCategory(i.id, d) === _invItemCat;
+    return (_invItemCat === 'all' || getInvItemCategory(i.id, d) === _invItemCat) && _matchInvRelicFilter(i, d);
 }
 // 該分頁可批次標記廢品的背包物品（未鎖定）：wpn=武器(含箭矢)、arm=防具/飾品、item=其餘（藥水/卷軸/書/材料等）
 function _qjEligibleItems(type) {
@@ -3031,15 +3400,39 @@ function _qjEligibleItems(type) {
 function _buildEquipQualBarHTML(type) {
     if (type === 'item') {
         if (_invItemCat !== 'relic') return '';
+        let counts = _rsCountRelicStones(player && player.inv, _invRelicTier, _invRelicSlot, _invRelicPart, _invRelicExcl);
+        const _mkBadge = (cnt) => (cnt > 0) ? `<span>${cnt > 99 ? '99+' : cnt}</span>` : '';
         let tPills = INV_RELIC_TIERS.map(t => {
             let isAct = _invRelicTier === t.key;
-            return `<button type="button" onclick="setInvRelicTier('${t.key}')" title="${t.title}" style="color:${isAct ? '#fffbeb' : t.color};${isAct ? 'border-color:' + t.color + ';background:rgba(120,83,24,0.65);' : ''}" class="classic-qual-btn${isAct ? ' active' : ''}">${t.short}</button>`;
+            let cnt = t.key === 'all' ? counts.all : (counts.tiers[t.key] || 0);
+            let isEmpty = t.key !== 'all' && cnt === 0 && !isAct;
+            let tip = t.key === 'all' ? `${t.title}（遺物石 ${cnt} 顆，不含碎片）` : `${t.title} (${cnt} 顆)`;
+            return `<button type="button" aria-pressed="${isAct ? 'true' : 'false'}" onclick="setInvRelicTier('${t.key}')" title="${tip}" style="color:${isAct ? '#fffbeb' : t.color};${isAct ? 'border-color:' + t.color + ';background:rgba(120,83,24,0.65);' : ''}" class="classic-qual-btn${isAct ? ' active' : ''}${isEmpty ? ' is-empty' : ''}">${t.short}</button>`;
         }).join('');
         let sPills = INV_RELIC_SLOTS.map(s => {
             let isAct = _invRelicSlot === s.key;
-            return `<button type="button" onclick="setInvRelicSlot('${s.key}')" title="${s.title}" style="color:${isAct ? '#fffbeb' : s.color};${isAct ? 'border-color:' + s.color + ';background:rgba(30,64,175,0.6);' : ''}" class="classic-qual-btn${isAct ? ' active' : ''}">${s.short}</button>`;
+            let cnt = s.key === 'all' ? counts.slots.all : (counts.slots[s.key] || 0);
+            let isEmpty = s.key !== 'all' && cnt === 0 && !isAct;
+            let tip = s.key === 'all' ? `${s.title}（遺物石 ${cnt} 顆，不含碎片）` : `${s.title} (${cnt} 顆)`;
+            let badge = s.key !== 'all' ? _mkBadge(cnt) : '';
+            return `<button type="button" aria-pressed="${isAct ? 'true' : 'false'}" onclick="setInvRelicSlot('${s.key}')" title="${tip}" style="color:${isAct ? '#fffbeb' : s.color};${isAct ? 'border-color:' + s.color + ';background:rgba(30,64,175,0.6);' : ''}" class="classic-qual-btn${isAct ? ' active' : ''}${isEmpty ? ' is-empty' : ''}">${s.short}${badge}</button>`;
         }).join('');
-        return `<div class="classic-qual-bar" style="flex-wrap:wrap;gap:2px;">${tPills}<span style="opacity:0.35;padding:0 2px;">|</span>${sPills}</div>`;
+        let exEmpty = counts.excl === 0 && !_invRelicExcl;
+        let exBtn = `<button type="button" aria-pressed="${_invRelicExcl ? 'true' : 'false'}" onclick="toggleInvRelicExcl()" title="只看專屬古物昇華石 (${counts.excl} 顆)" style="color:${_invRelicExcl ? '#fef9c3' : '#fde047'};${_invRelicExcl ? 'border-color:#facc15;background:rgba(161,98,7,0.75);' : ''}" class="classic-qual-btn rs-excl-btn${_invRelicExcl ? ' active' : ''}${exEmpty ? ' is-empty' : ''}">★專${_mkBadge(counts.excl)}</button>`;
+        let subRow = '';
+        let subDefs = INV_RELIC_SUB_SLOTS[_invRelicSlot];
+        if (subDefs) {
+            let subTotal = counts.slots[_invRelicSlot] || 0;
+            let pPills = subDefs.map(p => {
+                let isAct = _invRelicPart === p.key;
+                let cnt = p.key === 'all' ? subTotal : (counts.parts[p.key] || 0);
+                let isEmpty = p.key !== 'all' && cnt === 0 && !isAct;
+                let cntBadge = p.key !== 'all' ? _mkBadge(cnt) : '';
+                return `<button type="button" aria-pressed="${isAct ? 'true' : 'false'}" onclick="setInvRelicPart('${p.key}')" title="${p.title} (${cnt} 顆)" style="color:${isAct ? '#fffbeb' : p.color};${isAct ? 'border-color:' + p.color + ';background:rgba(30,64,175,0.62);' : ''}" class="classic-qual-btn rs-subslot-btn${isAct ? ' active' : ''}${isEmpty ? ' is-empty' : ''}">${p.short}${cntBadge}</button>`;
+            }).join('');
+            subRow = `<div class="classic-qual-bar rs-subslot-bar">${pPills}</div>`;
+        }
+        return `<div class="classic-qual-bar rs-relic-bar">${tPills}<span style="opacity:0.35;padding:0 1px;">|</span>${sPills}<span style="opacity:0.35;padding:0 1px;">|</span>${exBtn}</div>${subRow}`;
     }
     if (type !== 'wpn' && type !== 'arm') return '';
     let activeQ = type === 'wpn' ? _invWpnQual : _invArmQual;
@@ -4058,7 +4451,8 @@ function _allySkillOptions(ally, kind, cur) {
             ? (sk.type === 'convert' || sid === 'sk_illu_cube_harmony')   // 🔄 轉換技能欄：type:'convert'（魂體/心靈/魔力奪取）＋ 立方和諧
             : ((sk.type === 'heal' && !sk.autoBuff && !['sk_antidote', 'sk_holy_light', 'sk_cancel'].includes(sid)) || (sk.type === 'atk' && sk.healSlot));
         if (!match) return;
-        opts += `<option value="${sid}"${cur === sid ? ' selected' : ''}>${sk.n}</option>`;
+        let cdTag = (kind === 'atk' && typeof formatSkillCdTag === 'function') ? formatSkillCdTag(ally, sid) : '';
+        opts += `<option value="${sid}"${cur === sid ? ' selected' : ''}>${sk.n}${cdTag ? ` [${cdTag}]` : ''}</option>`;
     });
     return opts;
 }
@@ -4103,7 +4497,8 @@ function renderSquadPanel() {
         let gs = a.eq ? Object.values(a.eq).map(it => (it && DB.items[it.id] && DB.items[it.id].grantSkills) ? it.id : '').filter(Boolean).sort().join(',') : '';
         return ks + '/' + gs;
     }).join('|');
-    let sigSkill = _sigAllies + '||E:' + allies.map(a => a.elfEle || '').join(',') + '||K:' + _sigAllySkills;   // 🩹 v3.2.74 skill 分頁只看傭兵名單/等級/技能→戰鬥中寵物/召喚掉血不重建·開啟的技能下拉不被關
+    let _sigAllyAtk = allies.map(a => [a._atkSkill || '', a._atkSkill2 || '', a._atkSkill3 || ''].join(',')).join('|');
+    let sigSkill = _sigAllies + '||E:' + allies.map(a => a.elfEle || '').join(',') + '||K:' + _sigAllySkills + '||A:' + _sigAllyAtk;   // 🩹 v3.2.74 skill 分頁只看傭兵名單/等級/技能/輪轉選單→CD秒數不進簽章避免下拉被關閉
     // 🧝 v3.8.5 追加 elfEle：來源妖精換屬性後 refreshAllyOnce 重建快照時名字/等級都沒變 → 簽章不動 → 技能下拉與自動維持勾選會停在舊屬性的清單（該隱藏的沒隱藏）
     let _squadRebuilt = false, _squadTeamRebuilt = false;
     if (sigTeam !== _squadSigTeam) {
@@ -4171,10 +4566,12 @@ function renderSquadPanel() {
             let safeName = (typeof _allyEscHtml === 'function') ? _allyEscHtml(a._allyName) : String(a._allyName || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
             let curPreset = _detectAllySkillPreset(mpPct, hpPct, potPct, skillPct);
             let accent = (typeof _ALLY_CLS_ACCENT !== 'undefined' && _ALLY_CLS_ACCENT[a.cls]) || '#64748b';
-            return `<div class="bg-slate-800/60 border border-slate-600 rounded p-2 flex flex-col gap-1" style="border-left:3px solid ${accent};">
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
-                    <div class="text-sm font-bold text-amber-200">${safeName} <span class="text-slate-500 text-xs">Lv.${a.lv || 1}</span></div>
-                    <div style="display:flex;align-items:center;gap:3px;flex-wrap:wrap;">
+            let _openKey = (typeof _squadUndoOwnerKey === 'function' ? _squadUndoOwnerKey() : '') + ':' + s;
+            let isOpen = !!(window._mobSquadSkillOpen && window._mobSquadSkillOpen[_openKey]);
+            return `<div class="squad-skill-card bg-slate-800/60 border border-slate-600 rounded p-2 flex flex-col gap-1${isOpen ? ' is-open' : ''}" data-squad-slot="${s}" style="border-left:3px solid ${accent};">
+                <div class="squad-skill-head" onclick="toggleSquadSkillCard('${s}')" style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+                    <div class="text-sm font-bold text-amber-200 flex items-center gap-1"><span class="squad-skill-chev">${isOpen ? '▾' : '▸'}</span>${safeName} <span class="text-slate-500 text-xs">Lv.${a.lv || 1}</span></div>
+                    <div style="display:flex;align-items:center;gap:3px;flex-wrap:wrap;" onclick="event.stopPropagation()">
                         ${Object.keys(SQUAD_SKILL_PRESETS).map(k => {
                             let pr = SQUAD_SKILL_PRESETS[k], on = (curPreset === k);
                             return `<button type="button" onclick="applySquadSkillPresetOne('${s}','${k}')" style="font-size:10px;padding:2px 6px;border-radius:4px;background:${on ? '#b45309' : '#0f172a'};border:1px solid ${on ? '#fbbf24' : '#334155'};color:${on ? '#fff' : '#94a3b8'};font-weight:${on ? '700' : '400'};" title="${pr.tip}">${pr.short}</button>`;
@@ -4182,7 +4579,13 @@ function renderSquadPanel() {
                         ${!curPreset ? '<span style="font-size:10px;color:#64748b;padding:0 2px;">自訂</span>' : ''}
                     </div>
                 </div>
-                <div class="flex items-center gap-1 text-xs"><span class="text-cyan-400 font-bold shrink-0" style="width:3rem;">攻擊技能</span><select class="flex-1 min-w-0 bg-slate-900 border border-slate-600 text-cyan-300 px-1 py-1 rounded text-xs outline-none" onchange="setAllyAtkSkill('${s}', this.value)">${_allySkillOptions(a, 'atk', a._atkSkill || '')}</select><span class="shrink-0 flex items-center text-blue-300 whitespace-nowrap" title="MP％ 高於此值才施放攻擊技（0 = 不限）。">MP&gt;<input type="number" min="0" max="100" value="${mpPct}" class="w-10 bg-slate-900 border border-blue-700 text-center text-white rounded" onchange="setAllyCastMp('${s}', this.value)">%</span></div>
+                <div class="squad-skill-body flex flex-col gap-1">
+                <div class="flex items-center gap-1 text-xs"><span class="text-amber-300 font-bold shrink-0" style="width:3rem;">主攻 1</span><select class="flex-1 min-w-0 bg-slate-900 border border-slate-600 text-cyan-300 px-1 py-1 rounded text-xs outline-none" onchange="setAllyAtkSkill('${s}', this.value, 0)" title="優先施放（建議高冷卻大招或破防技）">${_allySkillOptions(a, 'atk', a._atkSkill || '')}</select><span class="shrink-0 flex items-center text-blue-300 whitespace-nowrap" title="MP％ 高於此值才施放攻擊技（0 = 不限）。">MP&gt;<input type="number" min="0" max="100" value="${mpPct}" class="w-10 bg-slate-900 border border-blue-700 text-center text-white rounded" onchange="setAllyCastMp('${s}', this.value)">%</span></div>
+                <div class="squad-atk-rot-grid">
+                    <div class="squad-atk-rot-item"><span class="text-sky-300 font-bold shrink-0" style="font-size:11px;">次攻 2</span><select class="bg-slate-900 border border-slate-600 text-cyan-200 px-1 py-1 rounded text-xs outline-none" onchange="setAllyAtkSkill('${s}', this.value, 1)" title="主攻 1 冷卻中或目標已中狀態時施放">${_allySkillOptions(a, 'atk', a._atkSkill2 || '')}</select></div>
+                    <div class="squad-atk-rot-item"><span class="text-emerald-300 font-bold shrink-0" style="font-size:11px;">填充 3</span><select class="bg-slate-900 border border-slate-700 text-sky-200 px-1 py-1 rounded text-xs outline-none" onchange="setAllyAtkSkill('${s}', this.value, 2)" title="前兩欄冷卻中時施放（建議無冷卻填充技）">${_allySkillOptions(a, 'atk', a._atkSkill3 || '')}</select></div>
+                </div>
+                <div id="squad-atkcd-${s}" style="font-size:11px;color:#fcd34d;display:none;"></div>
                 <div class="flex items-center gap-1 text-xs"><span class="text-green-400 font-bold shrink-0" style="width:3rem;">治癒魔法</span><select class="flex-1 min-w-0 bg-slate-900 border border-slate-600 text-green-300 px-1 py-1 rounded text-xs outline-none" onchange="setAllyHealSkill('${s}', this.value)">${_allySkillOptions(a, 'heal', a._healSkill || '')}</select><span class="shrink-0 flex items-center text-green-300 whitespace-nowrap" style="${a._healSkill ? '' : 'opacity:0.55;'}" title="${a._healSkill ? 'HP％ 低於此值才施放治癒。' : '尚未選擇治癒魔法，此門檻暫無作用。'}">HP&lt;<input type="number" min="0" max="100" value="${hpPct}" class="w-10 bg-slate-900 border border-green-700 text-center text-white rounded" onchange="setAllyHealHp('${s}', this.value)">%</span></div>
                 <div class="flex items-center gap-1 text-xs"><span class="text-purple-400 font-bold shrink-0" style="width:3rem;">轉換技能</span><select class="flex-1 min-w-0 bg-slate-900 border border-slate-600 text-purple-300 px-1 py-1 rounded text-xs outline-none" onchange="setAllyConvertSkill('${s}', this.value)">${_allySkillOptions(a, 'convert', a._convertSkill || '')}</select></div>
                 <div class="flex items-stretch gap-1 text-xs">
@@ -4190,6 +4593,7 @@ function renderSquadPanel() {
                     <span class="flex-1 flex items-center justify-center gap-0.5 text-rose-400 bg-slate-900/40 border border-rose-800 rounded py-0.5" title="低於此％時，暫停施放消耗 HP 的技能（龍騎士 HP 技／轉換技能／立方和諧），退回普攻。0 = 關閉。">HP&lt;<input type="number" min="0" max="100" value="${skillPct}" class="w-10 bg-slate-900 border border-rose-700 text-center text-white rounded" onchange="setAllyHpSkill('${s}', this.value)">%停技</span>
                 </div>
                 ${_allyAutoBuffChips(a)}
+                </div>
             </div>`;
         }).join('');
         _squadRebuilt = true;
@@ -4253,6 +4657,20 @@ function renderSquadPanel() {
     }
 }
 
+function toggleSquadSkillCard(slot) {
+    if (typeof document === 'undefined' || !document.body || !document.body.classList.contains('ui-mobile')) return;
+    if (!window._mobSquadSkillOpen) window._mobSquadSkillOpen = Object.create(null);
+    let key = (typeof _squadUndoOwnerKey === 'function' ? _squadUndoOwnerKey() : '') + ':' + slot;
+    let open = !window._mobSquadSkillOpen[key];
+    window._mobSquadSkillOpen[key] = open;
+    let card = document.querySelector(`#squad-tab-skill .squad-skill-card[data-squad-slot="${slot}"]`);
+    if (card) {
+        card.classList.toggle('is-open', open);
+        let chev = card.querySelector('.squad-skill-chev');
+        if (chev) chev.textContent = open ? '▾' : '▸';
+    }
+}
+
 function switchSquadTab(t) {
     _squadTab = t;
     ['team', 'skill'].forEach(id => {
@@ -4265,14 +4683,15 @@ function switchSquadTab(t) {
             b.style.color = on ? '#ffffff' : '#cbd5e1';
         }
     });
+    if (typeof window._mobSyncSquadTabBtn === 'function') window._mobSyncSquadTabBtn(t);
 }
 
 // ⚡ 隊伍技能分頁一鍵快捷預設（僅寫既有 4 項門檻欄位，零新存檔欄位）
 const SQUAD_SKILL_PRESETS = {
-    eco:     { label: '省水', short: '省水', mp: 70, heal: 70, pot: 35, hpSkill: 60, tip: 'MP>70%攻擊・HP<70%治癒・HP<35%喝水・HP<60%停耗血技' },
-    balance: { label: '平衡', short: '平衡', mp: 40, heal: 60, pot: 60, hpSkill: 40, tip: 'MP>40%攻擊・HP<60%治癒・HP<60%喝水・HP<40%停耗血技' },
-    boss:    { label: '王戰', short: '王戰', mp: 10, heal: 70, pot: 70, hpSkill: 30, tip: 'MP>10%攻擊・HP<70%治癒・HP<70%喝水・HP<30%停耗血技' },
-    safe:    { label: '保命', short: '保命', mp: 60, heal: 80, pot: 80, hpSkill: 70, tip: 'MP>60%攻擊・HP<80%治癒・HP<80%喝水・HP<70%停耗血技' }
+    eco:     { label: '省水 60%', short: '省水', mp: 70, heal: 70, pot: 60, hpSkill: 60, tip: 'MP>70%攻擊・HP<70%治癒・HP<60%喝水・HP<60%停耗血技' },
+    balance: { label: '平衡 70%', short: '平衡', mp: 40, heal: 70, pot: 70, hpSkill: 40, tip: 'MP>40%攻擊・HP<70%治癒・HP<70%喝水・HP<40%停耗血技' },
+    boss:    { label: '王戰 90%', short: '王戰', mp: 10, heal: 90, pot: 90, hpSkill: 30, tip: 'MP>10%攻擊・HP<90%治癒・HP<90%喝水・HP<30%停耗血技' },
+    safe:    { label: '保命 99%', short: '保命', mp: 60, heal: 99, pot: 99, hpSkill: 70, tip: 'MP>60%攻擊・HP<99%治癒・HP<99%喝水・HP<70%停耗血技' }
 };
 let _squadPresetUndo = null;
 function _squadUndoOwnerKey() {
@@ -4337,7 +4756,22 @@ function undoSquadSkillPreset() {
 }
 
 function _findAlly(slot) { return (player.allies || []).find(a => a && String(a._slot) === String(slot)); }
-function setAllyAtkSkill(slot, val) { let a = _findAlly(slot); if (a) { a._atkSkill = val || ''; if (typeof snapshotMercPrefs === 'function') snapshotMercPrefs(a); saveGame(); } }   // _atkSkill 即時生效（傭兵攻擊路徑直接讀 ally._atkSkill）
+function setAllyAtkSkill(slot, val, slotIdx) {
+    let a = _findAlly(slot);
+    if (!a) return;
+    let idx = Math.max(0, Math.min(2, Number(slotIdx) || 0));
+    let fields = ['_atkSkill', '_atkSkill2', '_atkSkill3'];
+    let v = val || '';
+    if (v) {
+        fields.forEach((f, i) => { if (i !== idx && a[f] === v) a[f] = ''; });
+    }
+    a[fields[idx]] = v;
+    if (a._atkBackoff && v) delete a._atkBackoff[v];
+    if (typeof snapshotMercPrefs === 'function') snapshotMercPrefs(a);
+    saveGame();
+    _squadSigSkill = '';
+    try { renderSquadPanel(); } catch (e) {}
+}
 function setAllyHealSkill(slot, val) { let a = _findAlly(slot); if (a) { a._healSkill = val || ''; if (typeof snapshotMercPrefs === 'function') snapshotMercPrefs(a); saveGame(); _squadSigSkill = ''; try { renderSquadPanel(); } catch (e) {} } }   // _healSkill 儲存待 Phase 3 傭兵自動補血讀取
 function setAllyConvertSkill(slot, val) { let a = _findAlly(slot); if (a) { a._convertSkill = val || ''; if (typeof snapshotMercPrefs === 'function') snapshotMercPrefs(a); saveGame(); } }   // 🔄 v2.6.4 轉換技能（type:'convert'／立方和諧）：即時生效（allyCubeTick/轉換施放路徑直接讀 ally._convertSkill）
 function setAllyHealHp(slot, val) { let a = _findAlly(slot); if (a) { _squadPresetUndo = null; a._healHpPct = Math.max(0, Math.min(100, parseInt(val) || 0)); if (typeof snapshotMercPrefs === 'function') snapshotMercPrefs(a); saveGame(); _squadSigSkill = ''; try { renderSquadPanel(); } catch (e) {} } }
