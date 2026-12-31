@@ -1,0 +1,4 @@
+{
+  "payload": "{\"seq\":4065016,\"version\":\"4.65.16\",\"minShell\":\"1.0.0\",\"manifestTag\":\"c-4.65.16\",\"manifestSha256\":\"ad92ff508088f64ab2b5aa254c9f02569013272d85f91190da7f256cbaab8f99\",\"notes\":\"v4.65.16 瘦身批次A+B(全場景原生WebP、移除163張冗餘舊場景JPG -79MB)＋手機切頁暫停DOM/VFX短路與日誌切入自動捲底修復\"}",
+  "sig": "zALUyqfbPZQ5Dui4BRZ00M0dtAykoCzZueDdwRMWxvzIb57+JOYYpLLpcPGqS4soc19FkBD1DxBnPD9CMiz1Dw=="
+}

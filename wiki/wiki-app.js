@@ -392,7 +392,7 @@
     craftGroups: [],   // [{ town, npcId, npcName, npcTitle, npcDesc, recipes: [...] }]
     skillBookDrop: {}, // skillId -> [{ bookId, bookName, bookDesc, price }]
     itemShops: {},     // itemId -> [{ townName, npcName, price }]
-    relicStones: [],   // 478 顆遺物石專屬索引
+    relicStones: [],   // 遺物石專屬索引（動態讀取 RELIC_STONE_IDS / RELIC_STONE_META）
     sets: []           // [{ name, items: [{id,it}], bonusHint }]
   };
 
@@ -574,6 +574,48 @@
 
     // 5b. 遺物石專屬索引（讀取 44-relic-stones.js RELIC_STONE_IDS / RELIC_STONE_META）
     IDX.relicStones = [];
+    const _rsMobDropFallback = {};
+    if (typeof MOB_DROPS !== 'undefined' && MOB_DROPS) {
+      Object.keys(MOB_DROPS).forEach(mobName => {
+        (MOB_DROPS[mobName] || []).forEach(ent => {
+          if (!Array.isArray(ent) || !ent[0]) return;
+          const id = ent[0];
+          const rate = Number(ent[1]) || 0;
+          if (!_rsMobDropFallback[id]) _rsMobDropFallback[id] = [];
+          if (!_rsMobDropFallback[id].some(x => x.mobName === mobName)) {
+            const info = IDX.mobByName[mobName];
+            const g = gradeOfRate(rate);
+            _rsMobDropFallback[id].push({
+              mobName,
+              mobLv: (info && info.mob && info.mob.lv) || 0,
+              grade: g,
+              rank: g.rank,
+              isSpecial: true
+            });
+          }
+        });
+      });
+    }
+    const _rsSpecialFallback = {
+      relic_fireegg_orb:           [{ mobName: '恐怖的火炎蛋', mobLv: 0 }],
+      relic_cerberus_pin:          [{ mobName: '恐怖的地獄犬', mobLv: 0 }],
+      relic_genie_wishes:          [{ mobName: '恐怖的伊弗利特', mobLv: 0 }],
+      relic_ken_darksoul_signet:   [{ mobName: '【闇魂】反王肯恩（亞丁闇魂討伐）', mobLv: 0 }],
+      relic_senis_darksoul_orb:    [{ mobName: '【闇魂】魔女賽尼斯（亞丁闇魂討伐）', mobLv: 0 }],
+      relic_kurt_darksoul_shield:  [{ mobName: '【闇魂】黑騎士隊長・克特（亞丁闇魂討伐）', mobLv: 0 }],
+      relic_antharas_mad_fang:     [{ mobName: '被侵蝕的瘋狂安塔瑞斯（地龍副本）', mobLv: 0 }],
+      relic_antharas_mad_heart:    [{ mobName: '被侵蝕的瘋狂安塔瑞斯（地龍副本）', mobLv: 0 }],
+      relic_fafurion_mad_heart:    [{ mobName: '被侵蝕的瘋狂法利昂（水龍副本）', mobLv: 0 }],
+      relic_lindvior_mad_crest:    [{ mobName: '被侵蝕的瘋狂林德拜爾（風龍副本）', mobLv: 0 }],
+      relic_valakas_mad_jaw:       [{ mobName: '被侵蝕的瘋狂巴拉卡斯（火龍副本）', mobLv: 0 }],
+      relic_halpas_void_fang:      [{ mobName: '毀滅的闇龍・哈爾巴斯（闇龍副本）', mobLv: 0 }],
+      relic_aurakia_radiant_wing:  [{ mobName: '狂亂的光龍・奧拉奇里亞（光龍副本）', mobLv: 0 }],
+      relic_antqueen_gold_shell:   [{ mobName: '【覺醒】黃金巨蟻女皇（覺醒蟻洞）', mobLv: 0 }],
+      relic_giantwyvern_blaze_claw:[{ mobName: '巨大飛龍王（飛龍王討伐）', mobLv: 0 }],
+      relic_balrog_inferno_heart:  [{ mobName: '炎魔・煉獄真身(最終)（炎魔要塞）', mobLv: 0 }],
+      relic_giltas_abyss_eye:      [{ mobName: '吉爾塔斯・滅世真身(最終)（滅世討伐）', mobLv: 0 }],
+      relic_sr_kyuubi_wand:        [{ mobName: '白面金毛九尾狐・殺生石', mobLv: 0 }]
+    };
     if (typeof RELIC_STONE_IDS !== 'undefined' && Array.isArray(RELIC_STONE_IDS) && typeof RELIC_STONE_META !== 'undefined') {
       RELIC_STONE_IDS.forEach(id => {
         const meta = RELIC_STONE_META[id];
@@ -598,7 +640,12 @@
           if (sc50.specials.spellIgnoreMrPct) statKeys.add('spellIgnoreMrPct');
           if (sc50.specials.comboForceCritChance) statKeys.add('mcrit');
         }
-        const drops = IDX.itemDrops[id] || [];
+        let drops = IDX.itemDrops[id] || [];
+        if (!drops.length && _rsMobDropFallback[id] && _rsMobDropFallback[id].length) {
+          drops = _rsMobDropFallback[id].slice().sort((a, b) => b.rank - a.rank || a.mobLv - b.mobLv);
+        } else if (!drops.length && _rsSpecialFallback[id]) {
+          drops = _rsSpecialFallback[id].map(x => ({ mobName: x.mobName, mobLv: x.mobLv, grade: { label: '副本/討伐', cls: 'w-b-mythic', rank: 9 }, rank: 9, isFallback: true }));
+        }
         const isExclusive = !!(meta.exclusiveTargets && meta.exclusiveTargets.length > 0);
         const tm = typeof rsTierMeta === 'function' ? rsTierMeta(meta.tier) : { tag: 'T' + (meta.tier || 1), label: 'T' + (meta.tier || 1) };
         const searchText = [
@@ -616,6 +663,7 @@
           id,
           name: meta.stoneName || it.n || id,
           origName: meta.origName || '',
+          origDesc: typeof meta.origDesc === 'string' ? meta.origDesc.trim() : '',
           tier: Number(meta.tier) || 1,
           origType: meta.origType || 'arm',
           origSlot: meta.origSlot || 'armor',
@@ -1700,7 +1748,8 @@
         <div class="w-grid-4">${mobs.map(n => `<div class="w-card" style="padding:9px 11px;font-size:13px;font-weight:700;">🎴 ${esc(n)}</div>`).join('')}</div>`;
     } else {
       const ids = Object.keys(db.items || {}).filter(id => db.items[id] && db.items[id].relic && db.items[id].n && (!kw || db.items[id].n.toLowerCase().includes(kw)));
-      body = `<div class="w-grid-3">${ids.map(id => { const it = db.items[id]; return `<div class="w-card"><div class="w-item-head"><img class="w-ico" src="${itemIcon(it)}" alt="" onerror="this.style.visibility='hidden'" /><div><div class="w-item-title" style="color:#67e8f9;">${esc(it.n)}</div><div class="w-desc">${esc(wikiSanitizeItemDesc(it))}</div></div></div></div>`; }).join('')}</div>`;
+      const tipCard = `<div class="w-card w-card-gold" style="margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;"><span>💎 本頁共收錄 <b>${ids.length} 件</b>遺物（含 <b>${IDX.relicStones.length} 顆遺物石</b>與 <b>${Math.max(0, ids.length - IDX.relicStones.length)} 件</b>特殊道具遺物）。</span><button type="button" class="w-btn w-btn-primary" onclick="WikiApp.go('relics')">前往遺物石資料庫 →</button></div>`;
+      body = tipCard + `<div class="w-grid-3">${ids.map(id => { const it = db.items[id]; return `<div class="w-card"><div class="w-item-head"><img class="w-ico" src="${itemIcon(it)}" alt="" onerror="this.style.visibility='hidden'" /><div><div class="w-item-title" style="color:#67e8f9;">${esc(it.n)}</div><div class="w-desc">${esc(wikiSanitizeItemDesc(it))}</div></div></div></div>`; }).join('')}</div>`;
     }
 
     return `
@@ -1905,18 +1954,24 @@
 
       const secReforge = show('reforge') ? `
         <div class="w-card w-guide-sec">
-          <h3>🎲 2. 裝備詞綴重鑄（奇岩重鑄所・朵林）</h3>
+          <h3>🎲 2. 裝備詞綴重鑄 3.0（奇岩黑市重鑄所・朵林）</h3>
           <ul>
             <li><b>適用對象</b>：限<b>已裝備</b>之武器／防具／飾品；重鑄材料優先扣背包，不足時自動讀取倉庫（上鎖物品不會被扣）。</li>
             <li><b>七大詞綴品階</b>：${refTiers.slice().reverse().map(k => {
               const m = (typeof REFORGE_TIER_META !== 'undefined' && REFORGE_TIER_META[k]) ? REFORGE_TIER_META[k] : null;
               return `<span class="w-badge" style="${m ? `color:${m.color};border-color:${m.border};` : ''}">${esc((m && m.label) || k)}</span>`;
             }).join(' → ')}。</li>
-            <li><b>槽位與鎖定倍率</b>：非遺物武器依階級開槽（白 1／綠 2／藍紫金 3／神話紅 4 槽）；神話裝備解鎖第 4 條「🌟 神話共鳴槽」。最多可鎖定 <code>總槽數 − 1</code> 條，費用倍率為 <b>鎖 1 條 ×2、鎖 2 條 ×4、鎖 3 條 ×8</b>（1 槽白武無法鎖定）。</li>
-            <li><b>詞綴品階共鳴</b>：單件裝備同時擁有 <b>3 條神話+</b> 詞綴 → 該裝全詞綴效用 <b>+10%</b>；達 <b>3 條創世</b> 或 <b>4 條神話+</b> → 全詞綴效用 <b>+20%</b>！</li>
+            <li><b>品階 × 祝福開槽與檔位上限</b>：<b>普通</b> 1 槽／T1（祝福不加槽）；<b>罕見～稀有</b> 1 槽（祝福 2 槽）／T2；<b>英雄～傳說</b> 2 槽（祝福 3 槽）／T3；<b>神話</b> 3 槽（祝福解鎖第 4 槽）／T4（內衣暫豁免）。</li>
+            <li><b>雙軌鎖定倍率與獨立保底</b>：最多可鎖定 <code>總槽數 − 1</code> 條；<b>金幣倍率 ×1/2/4/8</b>、<b>材料與創世能量倍率 ×1/2/3/4</b>；10 抽神話／創世保底改為<b>每件裝備獨立計算</b>。</li>
+            <li><b>⚡ 創世能量計量池</b>：專供 T4 太初重鑄，於重鑄所手動注入多餘核心轉換（傳說神兵精粹 1 點；哈爾巴斯之心／死神的氣息／吉爾塔斯的思念 5 點；光龍之魂保留給神話祝福儀式不列入注入）。</li>
+            <li><b>✨ 神聖祝福儀式（罕見以上可用・英雄以上含光龍材料）</b>：100% 成功、不爆裝、不洗強化與詞綴（罕見 300 萬／稀有 1,000 萬／英雄 3,000 萬＋光龍鱗片×2／傳說 1 億＋鱗片×5＋精粹×3／神話 10 億＋光龍之魂×1＋鱗片×10）；另提供<b>路線 B 天然祝福轉移</b>（消耗同品階同大類天然祝福裝，免儀式材料、金幣 30%）。儀式／轉移祝福不可當鍛造基底繼承或再次轉移。</li>
+            <li><b>詞綴品階共鳴</b>：單件裝備同時擁有 <b>3 條生效神話+</b> 詞綴 → 全詞綴效用 <b>+10%</b>；達 <b>3 條創世</b> 或 <b>4 條神話+</b> → 全詞綴效用 <b>+20%</b>！</li>
             <li><b>智慧武器定向</b>：${refFocus.map(f => `<b style="color:${f.color};">${esc(f.label)}</b>（${esc(f.desc)}）`).join('；')}。</li>
           </ul>
-          ${refTierCfgs.length ? `<div class="w-table-wrap"><table class="w-table"><thead><tr><th>重鑄檔次</th><th>基礎金幣</th><th>基礎材料</th><th>品階機率／保底</th></tr></thead><tbody>${refTierCfgs.map(t => `<tr><td><b style="color:${t.color};">${esc(t.name)}</b><div style="font-size:11px;color:#94a3b8;">${esc(t.shortDesc || '')}</div></td><td>${fmtGold(t.gold || 0)}</td><td><div class="w-stat-list" style="margin:0;">${fmtMats(t.materials)}</div></td><td><div style="display:flex;flex-wrap:wrap;gap:4px;">${fmtProbs(t.probs)}</div>${t.pityMax ? `<div style="margin-top:4px;font-size:11px;color:#fde68a;">🛡️ 保底：累計 ${t.pityMax} 抽必出「${esc((REFORGE_TIER_META[t.pityTier] && REFORGE_TIER_META[t.pityTier].label) || t.pityTier)}+」</div>` : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}
+          ${refTierCfgs.length ? `<div class="w-table-wrap"><table class="w-table"><thead><tr><th>重鑄檔次</th><th>基礎金幣</th><th>基礎材料（一般／經典）</th><th>品階機率／保底</th></tr></thead><tbody>${refTierCfgs.map(t => {
+            const hasClassicDiff = Array.isArray(t.classicMaterials) && JSON.stringify(t.classicMaterials) !== JSON.stringify(t.materials);
+            return `<tr><td><b style="color:${t.color};">${esc(t.name)}</b><div style="font-size:11px;color:#94a3b8;">${esc(t.shortDesc || '')}</div></td><td>${fmtGold(t.gold || 0)}</td><td><div class="w-stat-list" style="margin:0;">${fmtMats(t.materials)}${t.genesisEnergy ? `<span class="w-badge" style="color:#f472b6;border-color:#f472b6;">⚡創世能量 ×${t.genesisEnergy}</span>` : ''}</div>${hasClassicDiff ? `<div class="w-stat-list" style="margin:4px 0 0;padding-top:4px;border-top:1px dashed rgba(148,163,184,0.28);"><span class="w-badge" style="color:#fde68a;border-color:#b45309;">經典模式</span>${fmtMats(t.classicMaterials)}</div>` : ''}</td><td><div style="display:flex;flex-wrap:wrap;gap:4px;">${fmtProbs(t.probs)}</div>${t.pityMax ? `<div style="margin-top:4px;font-size:11px;color:#fde68a;">🛡️ 裝備獨立保底：累計 ${t.pityMax} 抽必出「${esc((REFORGE_TIER_META[t.pityTier] && REFORGE_TIER_META[t.pityTier].label) || t.pityTier)}+」</div>` : ''}</td></tr>`;
+          }).join('')}</tbody></table></div>` : ''}
           ${renderReforgePoolList('武器', refPools.weapon)}
           ${renderReforgePoolList('防具', refPools.armor)}
           ${renderReforgePoolList('飾品', refPools.accessory)}
@@ -2079,7 +2134,13 @@
       <div class="w-card w-guide-sec">
         <h3>⚡ 1. 攻速、移速與施法速度硬上限</h3>
         <ul>
-          <li><b>攻擊速度上限</b>：最高 <b>240 次/分</b>（最小攻擊間隔 <b>0.25 秒</b>，雙持副手同步套用）。</li>
+          <li><b>攻擊速度上限</b>：實際出刀最高 <b>240 次/分</b>（最小攻擊間隔 <b>0.25 秒</b>，雙持副手與組隊傭兵同步套用）。</li>
+          <li><b>⚡ 極速超頻（攻速溢出轉增傷）</b>：當所有常駐攻速加成使理論間隔 <code>aspdRaw</code> 低於 <b>0.25 秒</b> 時自動啟動，依超頻度 <code>x = 1 − aspdRaw / 0.25</code> 轉化為最終傷害倍率（不額外追加追擊、無效能負擔）：
+            <ul>
+              <li><b>普攻最終傷害</b>：<code>+70% × x</code>（理論間隔每再快 0.01 秒穩定 <b>+2.8%</b>，理論上限收斂於 <b>+70%</b>；例：0.20s ＝ <b>+14%</b>、0.15s ＝ <b>+28%</b>、0.10s ＝ <b>+42%</b>、0.08s ＝ <b>+47.6%</b>；雙斧主副手各自獨立計算）。</li>
+              <li><b>法系微幅受惠</b>：主動魔傷最高 <b>+12%</b>、一般攻擊施法冷卻最高 <b>-8%</b>（仍受 0.35 秒下限約束，不影響高階／削弱魔法獨立冷卻）。</li>
+            </ul>
+          </li>
           <li><b>移動速度上限</b>：最高 <b>250%</b>（尋怪移動延遲下限為基準的 <b>0.40 倍</b>）。</li>
           <li><b>施法速度下限</b>：攻擊魔法最小間隔 <b>0.35 秒</b>、輔助魔法最小間隔 <b>0.40 秒</b>。</li>
           <li><b>加速藥水倍率</b>：綠水／加速術 <b>×1.33</b>；勇敢藥水 <b>×1.33</b>；精靈餅乾 <b>×1.15</b>；行走加速 <b>×1.25</b>；龍騎士血之渴望 <b>×1.33</b>（與勇水互斥）。</li>
@@ -2495,7 +2556,7 @@
                   <div class="rs-eff-row"><span class="rs-eff-tag is-50">50% 滿值</span><span>${esc(r.eff50.slice(0, 3).join('・') || '依原裝屬性縮放')}</span></div>
                   <div class="rs-eff-row"><span class="rs-eff-tag is-70">★★★ 70%</span><span style="color:#fecdd3;">${esc(r.eff70.slice(0, 3).join('・') || '—')}</span></div>
                 </div>
-                ${r.eff50.length > 3 ? `<details style="margin-top:4px;font-size:11.5px;color:#93c5fd;"><summary style="cursor:pointer;">展開全部 ${r.eff50.length} 項效果</summary><div style="margin-top:4px;color:#cbd5e1;"><b>50%：</b>${esc(r.eff50.join('・'))}<br><b style="color:#fda4af;">70%：</b>${esc(r.eff70.join('・'))}</div></details>` : ''}
+                ${(r.eff50.length > 3 || r.origDesc) ? `<details style="margin-top:4px;font-size:11.5px;color:#93c5fd;"><summary style="cursor:pointer;">${r.eff50.length > 3 ? `展開全部 ${r.eff50.length} 項效果與說明` : '查看原遺物說明'}</summary><div style="margin-top:4px;color:#cbd5e1;">${r.eff50.length > 3 ? `<b>50%：</b>${esc(r.eff50.join('・'))}<br><b style="color:#fda4af;">70%：</b>${esc(r.eff70.join('・'))}` : ''}${r.origDesc ? `<div style="margin-top:4px;color:#94a3b8;line-height:1.45;"><b>原遺物：</b>${esc(r.origName ? r.origName + ' — ' : '')}${esc(r.origDesc)}</div>` : ''}</div></details>` : ''}
                 <div class="w-meta-line">
                   ${r.drops.length
                     ? `🎁 掉落：${r.drops.slice(0, 3).map(d => `${esc(d.mobName)}<span class="w-badge ${d.grade.cls}" style="margin-left:2px;">${d.grade.label}</span>`).join(' ')} <a href="javascript:void(0)" onclick="WikiApp.jumpDrop('${esc(r.name).replace(/'/g, "\\'")}')">查掉落→</a>`
