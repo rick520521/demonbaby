@@ -3460,9 +3460,7 @@ function isWorldDropAllowed(itemId, isSherine, isMad, isClassic) {
     if (isClassic) {
         return itemId !== 'sherine_crystal' && itemId !== 'sherine_crystal_relic';
     }
-    let req = worldMythicDropRequirement(itemId);
-    if (req === 'mad') return !!(isSherine && isMad);
-    if (req === 'sherine') return !!isSherine;
+    // 🟣 珠珠自訂 patch 44：取消世界限定——任何世界都掉（經典模式分支維持原樣；圖鑑的「限定」標籤讀 worldMythicDropRequirement，不受此改動影響，字面上仍顯示限定，屬已知外觀殘留）
     return true;
 }
 
@@ -3471,7 +3469,7 @@ function worldWeaponDropRateMult(itemId, isSherine, isMad, isClassic) {
     let g = getWeaponGrade(itemId);
     if (!g) return 1;
     let classic = (isClassic != null) ? !!isClassic : (typeof player !== 'undefined' && player && !!player.classicMode);
-    if (g === 'mythic' && !classic && !(isSherine && isMad)) return 0;   // 🔥 神話成品武器僅限瘋狂席琳掉落（經典模式豁免）
+    if (g === 'mythic' && !classic && !(isSherine && isMad)) return 1;   // 🟣 珠珠自訂 patch 44：取消世界限定——神話成品武器任何世界都掉（經典模式豁免維持）
     if (!isSherine && !isMad) return 1;
     if (isMad) {
         if (g === 'hero' || g === 'legend') return 2.5;

@@ -2255,6 +2255,7 @@ function renderDantesGate(div) {
                     </div>
                     <div class="text-[11px] mt-0.5 ${throneChk.ok ? 'text-amber-300' : 'text-rose-300'}">${throneChk.ok ? '✅ 純 1v1 特殊副本（可無限挑戰，戰敗可重試・反擊血壁 10 秒倒數・4 屬性場地＆每秒 2% 獻祭吸血・25% 滅世狂暴）' : throneChk.reason}</div>
                 </button>
+                <div class="flex items-center gap-2 text-xs text-slate-300"><label class="cursor-pointer flex items-center gap-2"><input type="checkbox" class="w-4 h-4" ${(typeof giltasThroneLoopOn === 'function' ? giltasThroneLoopOn() : true) ? 'checked' : ''} onchange="giltasSetThroneLoop(this.checked)"> <span class="text-amber-300 font-bold">🔁 王座循環</span><span>二階死後不送返，5 秒後自動再打一階（關遊戲時站在王座裡，離線也照這樣循環；關閉則恢復舊制：二階死後 6 秒回村）</span></label></div>
             </div>
         </div>`;
 }

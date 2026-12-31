@@ -786,7 +786,9 @@ function tick() {
                 if(mapState.mobs[i]) { mapState.spawnAt[i] = null; continue; } // 有怪：清除排程
                 if(isPureBossMap && i !== 1) continue;                          // 純 BOSS 房只生中央
                 // 🌑 v5.0 沉默的拉斯塔巴德・吉爾塔斯王座（每日限挑戰 1 次特殊副本）：單次進場只生成一次一階，擊破或通關後不再重複刷王
-                if(mapState.current === 'rasta_giltas_throne' && (mapState._giltasThroneSpawned || mapState._giltasThroneCleared)) {
+                // 🔁 珠珠自訂 patch 44：王座循環開著時不擋重生，二階死後 5 秒自動再出一階（giltasThroneLoopOn 在 js/41，typeof 守衛以防載入順序）
+                let _throneLoopOn = (typeof giltasThroneLoopOn === 'function') ? giltasThroneLoopOn() : true;
+                if(mapState.current === 'rasta_giltas_throne' && (mapState._giltasThroneSpawned || mapState._giltasThroneCleared) && !_throneLoopOn) {
                     mapState.spawnAt[i] = null;
                     continue;
                 }
@@ -835,7 +837,7 @@ function tick() {
                         if(mapState._sanctBossSpawned) { if(!sanctBossRespawnCharge()) { mapState.spawnAt[i] = null; break; } }   // 復活：扣道具/無道具傳送出去
                         else mapState._sanctBossSpawned = true;                                                                   // 首次生成免費
                     }
-                    if(mapState.current === 'rasta_giltas_throne' && i === 1) mapState._giltasThroneSpawned = true;
+                    if(mapState.current === 'rasta_giltas_throne' && i === 1) { mapState._giltasThroneSpawned = true; mapState._giltasThroneCleared = false; }   // 🔁 珠珠自訂 patch 44：新一輪開始，清除上一輪的通關標記
                     spawnMob(i); mapState.spawnAt[i] = null;
                 }
             }

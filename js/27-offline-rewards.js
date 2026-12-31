@@ -876,10 +876,12 @@
 
     function _offlineFinalMob(base) {
         let mob = base, seen = Object.create(null), guard = 0;
-        while (mob && mob.transformTo && typeof DB !== 'undefined' && DB.mobs &&
-            DB.mobs[mob.transformTo] && !seen[mob.transformTo] && guard++ < 10) {
-            seen[mob.transformTo] = true;
-            mob = DB.mobs[mob.transformTo];
+        // 🔁 珠珠自訂 patch 44：王座一階沒有 transformTo，只有 giltasNextId——離線池子跟著 giltasNextId 走到二階，否則離線永遠只打一階（憑證／封印），拿不到戒指與思念
+        while (mob && typeof DB !== 'undefined' && DB.mobs && guard++ < 10) {
+            let nextId = mob.transformTo || mob.giltasNextId;
+            if (!nextId || !DB.mobs[nextId] || seen[nextId]) break;
+            seen[nextId] = true;
+            mob = DB.mobs[nextId];
         }
         return mob;
     }

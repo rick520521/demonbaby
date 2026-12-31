@@ -175,6 +175,15 @@ function cpGiltasUsedToday(p, slotN) {
   return false;
 }
 
+// 🔁 珠珠自訂 patch 44（2026-12-31）：吉爾塔斯王座循環挑戰開關——預設開（player.giltasThroneLoop 未設或 true 時開，只有明確 false 才關），存角色存檔。開著時二階死後不送返，5 秒後自動再出一階；關閉則恢復舊制（二階死後 6 秒回村）。
+function giltasThroneLoopOn() {
+  return !(typeof player !== 'undefined' && player && player.giltasThroneLoop === false);
+}
+function giltasSetThroneLoop(on) {
+  if (typeof player !== 'undefined' && player) player.giltasThroneLoop = !!on;
+  try { if (typeof state !== 'undefined' && !state.ff) saveGame(); } catch (e) {}
+}
+
 function cpClaimGiltasDailyAttempt(p, slotN) {
   p = p || (typeof player !== 'undefined' ? player : null);
   if (!p) return false;
@@ -1025,7 +1034,9 @@ function onClassicPackMobKill(mob, slotIdx) {
 
   if (mob.giltasFinal) {
     cpClearGiltasDomain(true);
-    if (typeof mapState !== 'undefined' && mapState) mapState._giltasThroneCleared = true;
+    // 🔁 珠珠自訂 patch 44：王座循環開著時不標記通關、不排送返，下一輪一階自動重生；關閉時維持舊制
+    let _throneLoop = giltasThroneLoopOn();
+    if (!_throneLoop && typeof mapState !== 'undefined' && mapState) mapState._giltasThroneCleared = true;
     // 🌑 v5.0.2 僅於真正擊殺二階滅世真身後才消耗今日入場次數（戰敗／撤退不扣次，可重新挑戰）
     cpClaimGiltasDailyAttempt(player);
     player.cpBeatGiltas = (player.cpBeatGiltas || 0) + 1;
@@ -1042,9 +1053,9 @@ function onClassicPackMobKill(mob, slotIdx) {
     gainItem('mat_rasta_token', extraTok, true, true);
     // 🌑 v5.0 吉爾塔斯最終死亡瘋狂吶喊（無法接受被螻蟻殺死）＋ 6 秒後自動送返長老會議廳結束本日特殊副本
     cpGiltasSpeak(mob, 'p2_death');
-    if (typeof state !== 'undefined' && state) state._giltasExitAt = (state.ticks || 0) + 60;
+    if (!_throneLoop && typeof state !== 'undefined' && state) state._giltasExitAt = (state.ticks || 0) + 60;
     if (typeof saveGame === 'function') { try { saveGame(); } catch (e) {} }
-    logSys(`<span class="text-fuchsia-300 font-bold">👑【新版 HD 吉爾塔斯・滅世真身討伐成功（累計 ${player.cpBeatGiltas} 次）】額外奪得${thoughtMsg}【拉斯塔巴德的憑證】×${extraTok}！（6 秒後返回長老會議廳）</span>`);
+    logSys(`<span class="text-fuchsia-300 font-bold">👑【新版 HD 吉爾塔斯・滅世真身討伐成功（累計 ${player.cpBeatGiltas} 次）】額外奪得${thoughtMsg}【拉斯塔巴德的憑證】×${extraTok}！（${_throneLoop ? '🔁 王座循環開啟，5 秒後一階再次降臨' : '6 秒後返回長老會議廳'}）</span>`);
     if (typeof showAbyssBanner === 'function') {
       showAbyssBanner('吉爾塔斯・滅世真身 討伐成功！', `👑 第 ${player.cpBeatGiltas} 次 征 服 沉 默 王 座 👑`, '#e879f9');
     }
@@ -1846,11 +1857,15 @@ function cpGiltasDomainTick() {
   cpUpdateReflectWallHud();
   cpRenderGiltasSpeech();
 
+  // 🔁 珠珠自訂 patch 44：王座循環開著時取消待送返（開關中途打開也取消），不回村；關閉時維持舊制
+  if (mapState.current === 'rasta_giltas_throne' && giltasThroneLoopOn()) {
+    state._giltasExitAt = null;
+  }
   // 🌑 v5.0 每日特殊副本通關後 6 秒自動傳送回長老會議廳（若重整時已通關則 1 秒後補送返）
-  if (mapState.current === 'rasta_giltas_throne' && mapState._giltasThroneCleared && state._giltasExitAt == null) {
+  if (mapState.current === 'rasta_giltas_throne' && !giltasThroneLoopOn() && mapState._giltasThroneCleared && state._giltasExitAt == null) {
     state._giltasExitAt = (state.ticks || 0) + 10;
   }
-  if (mapState.current === 'rasta_giltas_throne' && state._giltasExitAt != null && (state.ticks || 0) >= state._giltasExitAt) {
+  if (mapState.current === 'rasta_giltas_throne' && !giltasThroneLoopOn() && state._giltasExitAt != null && (state.ticks || 0) >= state._giltasExitAt) {
     state._giltasExitAt = null;
     logSys('<span class="text-fuchsia-300 font-bold">🌑【吉爾塔斯王座】今日終章特殊副本挑戰已結束，深淵裂縫逐漸閉合，自動返回【長老會議廳】……</span>');
     if (typeof setMapSelectors === 'function') setMapSelectors('town_elder_council');

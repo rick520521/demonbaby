@@ -1146,7 +1146,9 @@ function calcHardcoreGradedDropRate(itemId, baseRatePct, mob, rawWorldMult, reli
     if (itemId === 'item_dk_book') {
         return Math.min(1, (effBase * clampedWorld * (relicX2 || 1) * DK_BOOK_X1000) / 100);
     }
-    return Math.min(1, (effBase * clampedWorld * (relicX2 || 1) * DROP_X100) / 100);   // 🟣 掉寶 ×10（整體倍率）
+    // 🟣 珠珠自訂 patch 44：世界限定掉落 ×100——僅 worldMythicDropRequirement 非 normal 的物品（神話成品武器／神話防具飾品／六種神話關鍵材料）；一般物品不動
+    let _gatedX100 = (typeof worldMythicDropRequirement === 'function' && worldMythicDropRequirement(itemId) !== 'normal') ? 100 : 1;
+    return Math.min(1, (effBase * clampedWorld * (relicX2 || 1) * DROP_X100 * _gatedX100) / 100);   // 🟣 掉寶 ×10（整體倍率）
 }
 // 任務道具的主玩家與隊員分流：隊員保留個別試煉進度，但所有實體道具都立即交給隊長背包。
 function grantPartyTrialQuestDrop(itemId, cnt) {
@@ -1510,8 +1512,7 @@ function killMob(idx) {
             let ratePct = entry[1];               // 機率(%)
             if(!DB.items[itemId]) return;          // 該物品不存在於資料庫則略過
             if(_organPoolSet && _organPoolSet.has(itemId)) return;   // 🐉 四大龍 7 種器官改由下方器官池統一抽出 1～3 個
-            if(itemId === 'sherine_crystal' && !mob._sherine) return;                       // 🔮 席琳結晶僅限開啟席琳世界掉落
-            if(itemId === 'sherine_crystal_relic' && !(mob._sherine && mob._sherineMad)) return; // 🏺 遺物席琳結晶僅限開啟瘋狂席琳世界掉落
+            // 🟣 珠珠自訂 patch 44：取消世界限定——席琳結晶／遺物席琳結晶的寫死門檻已移除（原兩行刪），任何世界都掉
             if(typeof isWorldDropAllowed === 'function' && !isWorldDropAllowed(itemId, !!mob._sherine, !!(mob._sherine && mob._sherineMad), !!(player && player.classicMode))) return;   // 🌍 v4.62.1 三世界神話掉落分流（一般過渡／席琳神話材料／瘋狂關鍵核心與神話成品）
             if(trialDropBlocked(itemId)) return;   // 🔒 試煉兌換道具：僅本職擊殺才掉＋🔥 v3.0.78 須已接取對應試煉且未達需求數量
             if (typeof trialForced100 === 'function' && trialForced100(itemId)) { grantPartyTrialQuestDrop(itemId, 1); return; }   // 🔥 接取制試煉道具：通過閘門後 100% 掉落
