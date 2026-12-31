@@ -1802,7 +1802,8 @@ function kbRoomRespawn() {
     let _kr = KING_ROOMS[mapState.current];
     if (!_kr) { state._kbRespawnAt = null; return; }
     // 🟣 珠珠自訂 patch 46：底比斯祭壇免門票——重生不檢查、不扣鑰匙、不踢回村，兩隻 Boss 照樣 5 秒同時復活
-    if (mapState.current === 'thebes_temple') {
+    // 🟣 珠珠自訂 patch 47：提卡爾祭壇比照免門票
+    if (mapState.current === 'thebes_temple' || mapState.current === 'tikal_altar') {
         _kr.bosses.forEach((bid, k) => spawnMob(k));
         mapState.spawnAt = [null, null, null, null, null];
         mapState.targetIdx = -1;

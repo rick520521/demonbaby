@@ -1590,6 +1590,8 @@
     function _offlineBossRoomCostId(map) {
         // 🟣 珠珠自訂 patch 46：底比斯祭壇離線不扣鑰匙——必須放在 KING_ROOMS 分支之前（thebes_temple 在 KING_ROOMS 裡，放後面會被先攔走）
         if (map === 'thebes_temple') return '';
+        // 🟣 珠珠自訂 patch 47：提卡爾祭壇離線不扣鑰匙——同樣放在 KING_ROOMS 分支之前（tikal_altar 在 KING_ROOMS 裡）
+        if (map === 'tikal_altar') return '';
         if (typeof KING_ROOMS !== 'undefined' && KING_ROOMS && KING_ROOMS[map]) {
             return KING_ROOMS[map].key || 'item_king_key';
         }
