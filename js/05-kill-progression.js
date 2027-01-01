@@ -1066,6 +1066,7 @@ const ANTQUEEN_WINGS_X1000 = 1000;   // 🟣 珠珠自訂：巨蟻女皇金／�
 const KING_KEY_X1000 = 1000;   // 🟣 珠珠自訂：軍王的鑰匙掉率 ×1000（單獨調整，不動其他掉寶）
 const BLESSED_SCROLL_X1000 = 1000;   // 🟣 珠珠自訂：祝福卷軸掉率 ×1000（祝武卷 scroll_weapon_b／祝防卷 scroll_armor_b；單獨調整，不動其他掉寶）
 const DK_BOOK_X1000 = 1000;   // 🟣 珠珠自訂：死亡騎士之書掉率 ×1000（item_dk_book；單獨調整，不動其他掉寶）
+const KURT_SHIELD_X100 = 100;   // 🟣 珠珠自訂 patch 50：闇魂克特的黑曜統帥盾掉率 ×100（單獨調整，不動其他掉寶）
 function calcHardcoreGradedDropRate(itemId, baseRatePct, mob, rawWorldMult, relicX2) {
     let pct = Math.max(0, Number(baseRatePct) || 0);
     if (pct <= 0) return 0;
@@ -1145,6 +1146,10 @@ function calcHardcoreGradedDropRate(itemId, baseRatePct, mob, rawWorldMult, reli
     // 🟣 珠珠自訂：死亡騎士之書 ×1000（長老之室 8 位長老表 1%，普通級，表值經 bossScale 1.00 壓縮後再 ×1000，全部衝到 100% 上限）
     if (itemId === 'item_dk_book') {
         return Math.min(1, (effBase * clampedWorld * (relicX2 || 1) * DK_BOOK_X1000) / 100);
+    }
+    // 🟣 珠珠自訂 patch 50：闇魂克特的黑曜統帥盾 ×100（表 0.06，hero 級，一般世界 0.24%→24%/隻；兔腳再翻倍）
+    if (itemId === 'relic_kurt_darksoul_shield') {
+        return Math.min(1, (effBase * clampedWorld * (relicX2 || 1) * DROP_X100 * KURT_SHIELD_X100) / 100);
     }
     // 🟣 珠珠自訂 patch 44：世界限定掉落 ×100——僅 worldMythicDropRequirement 非 normal 的物品（神話成品武器／神話防具飾品／六種神話關鍵材料）；一般物品不動
     let _gatedX100 = (typeof worldMythicDropRequirement === 'function' && worldMythicDropRequirement(itemId) !== 'normal') ? 100 : 1;
