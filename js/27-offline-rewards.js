@@ -877,8 +877,9 @@
     function _offlineFinalMob(base) {
         let mob = base, seen = Object.create(null), guard = 0;
         // 🔁 珠珠自訂 patch 44：王座一階沒有 transformTo，只有 giltasNextId——離線池子跟著 giltasNextId 走到二階，否則離線永遠只打一階（憑證／封印），拿不到戒指與思念
+        // 🔁 珠珠自訂 patch 55：煉獄玉座一階同樣沒有 transformTo，只有 balrogNextId——離線池子跟著 balrogNextId 走到三階，否則離線永遠只打一階（碎片／憑證），拿不到印記
         while (mob && typeof DB !== 'undefined' && DB.mobs && guard++ < 10) {
-            let nextId = mob.transformTo || mob.giltasNextId;
+            let nextId = mob.transformTo || mob.giltasNextId || mob.balrogNextId;
             if (!nextId || !DB.mobs[nextId] || seen[nextId]) break;
             seen[nextId] = true;
             mob = DB.mobs[nextId];
@@ -1790,6 +1791,23 @@
                 }
                 if (_p45Tok > 0) _offlineGainItem('mat_rasta_token', _p45Tok, mob, loot);
                 if (_p45Thought > 0) _offlineGainItem('mat_giltas_thought', _p45Thought, mob, loot);
+            }
+            // 🟣 珠珠自訂 patch 55：煉獄玉座三階離線直接獎勵——線上擊殺處理器（js/40，
+            //   mob.balrogFinal 分支）每殺三階另外直給印記 1–2、碎片 4–8；離線原本
+            //   只骰表掉落（表上印記 100% → 每輪 1 個），缺了直接獎勵這一份。
+            //   此處按線上同一組隨機範圍每輪補給印記，離線每輪＝線上每殺。
+            //   本次只補印記，不補碎片（線上碎片另有表 100% 的 1 個＋直接 4–8 個；
+            //   要不要追補直接碎片由後續決定）。線上直給印記沒有世界檢查，故此處也不加。
+            //   判定用 mob.n：離線 profile／proof 會把 balrogFinal 洗掉（見
+            //   _offlineMobProfile／_offlineBossProfile），但 n 是全系統唯一鍵
+            //   （MOB_DROPS、_offlineBossPool 皆以 n 為鍵），三階 n 為「炎魔・煉獄真身(最終)」。
+            if (mob && mob.n === '炎魔・煉獄真身(最終)' && kills > 0) {
+                let _p55Kills = Math.max(0, Math.floor(kills));
+                let _p55Mark = 0;
+                for (let _p55k = 0; _p55k < _p55Kills; _p55k++) {
+                    _p55Mark += 1 + Math.floor(Math.random() * 2);
+                }
+                if (_p55Mark > 0) _offlineGainItem('mat_balrog_inferno_mark', _p55Mark, mob, loot);
             }
             // 🩹 v3.7.90 對照線上 js/05:463-465：閘門＝!siegeV2 && lv>=40 && race!=='血盟'；
             //   機率＝頭目 1%（夢幻之島頭目 0）／一般 0.01%。原本一律用 0.0001 且無 race 閘
