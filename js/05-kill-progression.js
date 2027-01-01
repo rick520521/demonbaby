@@ -1736,13 +1736,23 @@ function settleDeadMobs() {
     // 🔧 軍王之室：擊敗頭目（掉落已於 killMob 發放）後處理；補跑期間延後到回到即時再執行。
     //   身上仍有「軍王的鑰匙」→ 留在室內，清空全部怪物，5 秒後消耗 1 把鑰匙從頭復活軍王；
     //   無鑰匙 → 傳送回村/回城（原行為）。
+    //   🟣 珠珠自訂 patch 49：底比斯／提卡爾祭壇免門票——0 鑰匙也留在室內，5 秒後雙王免費重生（patch 46/47 只修了 kbRoomRespawn，漏了這道結算閘門）。
     if (state._kbVictory) {   // 🔧 背景/離線補跑(ff)時也照常結算，達成掛機自動刷新
         state._kbVictory = false;
         let _krm = KING_ROOMS[mapState.current];
         let _keyId = (_krm && _krm.key) || 'item_king_key';
         let _keyNm = DB.items[_keyId] ? DB.items[_keyId].n : '鑰匙';
         let _hasKey = _krm && player.inv.some(i => i.id === _keyId && (i.cnt || 1) >= 1);
-        if (_hasKey) {
+        // 🟣 珠珠自訂 patch 49：底比斯／提卡爾祭壇免門票——殺王結算也不檢查鑰匙、不踢回村，5 秒後雙王照樣重生。
+        let _freeRoom = (mapState.current === 'thebes_temple' || mapState.current === 'tikal_altar');
+        if (_freeRoom) {
+            mapState.mobs = [null, null, null, null, null];
+            mapState.spawnAt = [null, null, null, null, null];
+            mapState.targetIdx = -1;
+            state._kbRespawnAt = state.ticks + 50;   // 5 秒（50 tick）後復活
+            if (!state.ff) { renderMobs(); updateUI(); }   // 補跑期間不逐次刷新，跑完由 gameLoop 統一刷新
+            logSys(`<span class="text-amber-300 font-bold">⚔ 兩位神祇已倒下！室內怪物盡數消散…</span> 5 秒後神祇再度甦醒。`);
+        } else if (_hasKey) {
             mapState.mobs = [null, null, null, null, null];
             mapState.spawnAt = [null, null, null, null, null];
             mapState.targetIdx = -1;
