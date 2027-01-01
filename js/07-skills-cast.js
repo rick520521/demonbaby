@@ -77,6 +77,7 @@ function summonAttack(sm, owner) {
         let dmg = Math.max(1, roll(sm.dmgDice[0], sm.dmgDice[1]) + cha + _sgb.dmg + (_teamAtk ? _teamAtk.ed : 0) - (t.dr || 0));
         dmg += traumaPhysicalBonus(t);
         markBossPhysicalHit(t);
+        if (typeof bossRelicAllDmgMult === 'function') { let _bm = bossRelicAllDmgMult(owner, t, false); if (_bm !== 1) dmg = Math.max(1, Math.floor(dmg * _bm)); }   // ✦ 方案 A：王魂共鳴＆防具飾品最終增傷 (迷魅術召喚物普攻，主人 owner)
         t.justHit = 'normal'; t.curHp -= dmg; mobWake(t);
         logCombat(`<span class="text-purple-300">${sm.n}</span> 攻擊 <span class="${getMobColor(t.lv)}">${t.n}</span>，造成 ${dmg} 點傷害。`, 'player');
         if(t.curHp <= 0 && idx !== -1) killMob(idx); else renderMobs();
@@ -108,6 +109,7 @@ function summonAttack(sm, owner) {
             t.justHit = 'normal';
             markBossPhysicalHit(t);
         }
+        if (typeof bossRelicAllDmgMult === 'function') { let _bm = bossRelicAllDmgMult(owner, t, sm.kind === 'ranged'); if (_bm !== 1) dmg = Math.max(1, Math.floor(dmg * _bm)); }   // ✦ 方案 A：王魂共鳴＆防具飾品最終增傷 (召喚物普攻，主人 owner；遠程元素傷為魔法)
         t.curHp -= dmg; mobWake(t);
         logCombat(`<span class="text-purple-300">${sm.n}</span> 攻擊 <span class="${getMobColor(t.lv)}">${t.n}</span>，造成 ${dmg} 點傷害。`, 'player');
     }
@@ -142,6 +144,7 @@ function summonTick(sm, clearFn, owner) {
                     let smPenP = (typeof getSummonPetHardPen === 'function') ? getSummonPetHardPen(owner) : 20;
                     pd = (typeof applyHardSkinToDmg === 'function') ? applyHardSkinToDmg(preHsP, t, { persistentPen: smPenP, activePen: 0 }).dmg : preHsP;
                 }
+                if (typeof bossRelicAllDmgMult === 'function') { let _bm = bossRelicAllDmgMult(owner, t, !!(sm.proc.ele && sm.proc.ele !== 'none')); if (_bm !== 1) pd = Math.max(1, Math.floor(pd * _bm)); }   // ✦ 方案 A：王魂共鳴＆防具飾品最終增傷 (召喚物 proc，主人 owner)
                 t.curHp -= pd; t.justHit = sm.proc.ele !== 'none' ? sm.proc.ele : 'magic';
                 logCombat(`${sm.n} 發動 ${sm.proc.name}，額外造成 ${pd} 點傷害。`, 'magic');
                 let idx = mapState.mobs.findIndex(m => m && m.uid === t.uid);
@@ -172,6 +175,7 @@ function cubeTick() {
             if (t && t.curHp > 0 && !t._dead) {
                 let d = Math.max(1, Math.floor(summonElementDamage(c.dice, c.ele || 'none', t, player.d.magicDmg || 0, magicDamageCoef(player.d, magicAttrDefense(t, c.ele || 'none'), sk.tier)) * illuLvMult(player) * wpnEnFinalMult(player.eq && player.eq.wpn)));   // 🔮 立方：SP／屬性防禦公式 ×(1+專屬法術階級/10)
                 d = illusionMagicDmg(d, true);   // 🔮 幻覺2/5回MP＋5/5二次傷害（比照立方dmg）
+                if (typeof bossRelicAllDmgMult === 'function') { let _bm = bossRelicAllDmgMult(player, t, true); if (_bm !== 1) d = Math.max(1, Math.floor(d * _bm)); }   // ✦ 方案 A：王魂共鳴＆防具飾品最終增傷 (立方和諧)
                 t.curHp -= d; if (typeof moonShatterOnDamage === 'function') moonShatterOnDamage(player, t, d); t.justHit = (c.ele && c.ele !== 'none') ? c.ele : 'magic'; mobWake(t);
                 logCombat(`<span class="font-bold" style="color:#fb923c;text-shadow:0 0 6px #ea580c;">【${sk.n}】</span>對 <span class="${getMobColor(t.lv)}">${t.n}</span> 造成 ${d} 點傷害。`, 'dot', 'player');   // 🟢 立方傷害＝DoT(綠)、玩家來源
                 if (t.curHp <= 0) { let i = mapState.mobs.findIndex(x => x && x.uid === t.uid); if (i !== -1) killMob(i); }
@@ -183,7 +187,7 @@ function cubeTick() {
         if (!live.length) return;
         if (c.kind === 'dmg') {
             let txt = [];
-            live.forEach((m, i) => { let d = Math.max(1, Math.floor(summonElementDamage(c.dice, c.ele || 'none', m, player.d.magicDmg || 0, magicDamageCoef(player.d, magicAttrDefense(m, c.ele || 'none'), sk.tier)) * illuLvMult(player) * wpnEnFinalMult(player.eq && player.eq.wpn))); d = illusionMagicDmg(d, true, i === 0); m.curHp -= d; if (typeof moonShatterOnDamage === 'function') moonShatterOnDamage(player, m, d); m.justHit = (c.ele && c.ele !== 'none') ? c.ele : 'magic'; mobWake(m); txt.push(d); });   // 🔮 全體立方每次發動只回一次MP，5件仍逐目標生效
+            live.forEach((m, i) => { let d = Math.max(1, Math.floor(summonElementDamage(c.dice, c.ele || 'none', m, player.d.magicDmg || 0, magicDamageCoef(player.d, magicAttrDefense(m, c.ele || 'none'), sk.tier)) * illuLvMult(player) * wpnEnFinalMult(player.eq && player.eq.wpn))); d = illusionMagicDmg(d, true, i === 0); if (typeof bossRelicAllDmgMult === 'function') { let _bm = bossRelicAllDmgMult(player, m, true); if (_bm !== 1) d = Math.max(1, Math.floor(d * _bm)); }   /* ✦ 方案 A：王魂共鳴＆防具飾品最終增傷 (立方 dmg) */ m.curHp -= d; if (typeof moonShatterOnDamage === 'function') moonShatterOnDamage(player, m, d); m.justHit = (c.ele && c.ele !== 'none') ? c.ele : 'magic'; mobWake(m); txt.push(d); });   // 🔮 全體立方每次發動只回一次MP，5件仍逐目標生效
             logCombat(`<span class="font-bold" style="color:#fb923c;text-shadow:0 0 6px #ea580c;">【${sk.n}】</span>對全體造成 ${txt.join('、')} 點傷害。`, 'dot', 'player');   // 🟢 立方傷害＝持續傷害(DoT)→綠色 dot 分類＋玩家來源(src 顯式'player'蓋過 cubeTick 所處的 _combatSrc='summon')
             live.forEach(m => { if (m.curHp <= 0) { let i = mapState.mobs.findIndex(x => x && x.uid === m.uid); if (i !== -1) killMob(i); } });
             renderMobs();
@@ -230,6 +234,7 @@ function illuSummonTick(owner) {
             dmg += traumaPhysicalBonus(t);
         }
         dmg = Math.max(1, Math.floor(dmg * fragileMult(t) * illuLvMult(owner)));   // 🔮 幻覺召喚物：幻術士等級加成 ×(1+等級/50)
+        if (typeof bossRelicAllDmgMult === 'function') { let _bm = bossRelicAllDmgMult(owner, t, c.kind === 'magic'); if (_bm !== 1) dmg = Math.max(1, Math.floor(dmg * _bm)); }   // ✦ 方案 A：王魂共鳴＆防具飾品最終增傷 (幻覺召喚，主人 owner；巫魔為魔法)
         t.curHp -= dmg; t.justHit = (c.kind === 'magic') ? 'magic' : 'none'; mobWake(t);
         logCombat(`<span class="text-purple-300 font-bold">【幻覺：${c.n}】</span>對 <span class="${getMobColor(t.lv)}">${t.n}</span> 造成 ${dmg} 點傷害。`, 'magic', 'summon');
         let idx = mapState.mobs.findIndex(m => m && m.uid === t.uid);
@@ -936,6 +941,7 @@ function castSkillInner(skId) {
                         if (typeof egProcessMobIncomingDmg === 'function') _d = egProcessMobIncomingDmg(m, _d, player, true, 'fire');
                         else if (typeof egProcessMobIncomingDmg === 'function') _d = egProcessMobIncomingDmg(m, _d, player, false, 'fire');
                         else if (typeof bossApplyResilienceCap === 'function') _d = bossApplyResilienceCap(m, _d);
+                        if (typeof bossRelicAllDmgMult === 'function') { let _bm = bossRelicAllDmgMult(player, m, true); if (_bm !== 1) _d = Math.max(1, Math.floor(_d * _bm)); }   // ✦ 方案 A：王魂共鳴＆防具飾品最終增傷 (劍士地獄火)
                         m.curHp -= _d; m.justHit = 'fire'; m._spellHurt = true; _tot += _d; mobWake(m);
                         if (typeof playSpellFx === 'function') { try { playSpellFx(_fxKey, m); } catch(e){} }
                         if (hasMastery('f_flame')) m._judgementUntil = state.ticks + 60;
@@ -1102,6 +1108,7 @@ function castSkillInner(skId) {
             dmg = Math.max(1, Math.floor(dmg * fragileMult(t) * illuLvMult(player) * wpnEnFinalMult(player.eq.wpn) * (typeof rlFuryMult === 'function' ? rlFuryMult() : 1) * ((sk.weaponDmg && !sk.magScale && player._setSwordSaint5) ? 1.15 : 1) * elementCounterMult(sk.weaponDmg ? getWpnEle(player.eq.wpn, player.eq.wpn ? DB.items[player.eq.wpn.id] : null) : 'none', t.e)));   // 🔮 幻術士等級加成 ×(1+等級/50)；🔧 武器強化 +11~+20 最終倍率；補齊 rlFuryMult；⚔️ 屬性剋制(僅武器傷害技吃武器屬性)
             if (typeof egProcessMobIncomingDmg === 'function') dmg = egProcessMobIncomingDmg(t, dmg, player, false, sk.weaponDmg ? getWpnEle(player.eq.wpn, player.eq.wpn ? DB.items[player.eq.wpn.id] : null) : 'magic');
             else if (typeof bossApplyResilienceCap === 'function') dmg = bossApplyResilienceCap(t, dmg);
+            if (typeof bossRelicAllDmgMult === 'function') { let _bm = bossRelicAllDmgMult(player, t, !(sk.weaponDmg && !sk.magScale)); if (_bm !== 1) dmg = Math.max(1, Math.floor(dmg * _bm)); }   // ✦ 方案 A：王魂共鳴＆防具飾品最終增傷 (粉碎能量／骷髓毀壞／心靈破壞；magScale/心靈為魔法，純武器傷害分支為物理)
             t.curHp -= dmg; if (typeof moonShatterOnDamage === 'function') moonShatterOnDamage(player, t, dmg); t.justHit = sk.weaponDmg ? getWpnEle(player.eq.wpn, player.eq.wpn ? DB.items[player.eq.wpn.id] : null) : 'magic'; if (!sk.weaponDmg) t._spellHurt = true; mobWake(t);   // 🎬 v3.0.14 純魔法技→hurt(含頭目)
             if (typeof reflectWallOnDamage === 'function' && t._reflectWall) { let _rwW = player.eq.wpn && DB.items[player.eq.wpn.id]; reflectWallOnDamage(t, dmg, sk.weaponDmg ? ((_rwW && (_rwW.isBow || _rwW.ranged)) ? 'ranged' : 'melee') : 'magic', null); }   // 🌑 v3.3.33 血壁空間：玩家技能傷害反射
             if (player.dead) return true;   // ☠️ v3.5.87 反射反殺：死後中止收尾（不結算擊殺）

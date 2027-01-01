@@ -2877,6 +2877,7 @@ function procLightArrow(t) {
     if (typeof equipSkillDmgMult === 'function') d = Math.max(1, Math.floor(d * equipSkillDmgMult(sk, 'sk_lightarrow')));   // 🏺 v3.2.42 稽核修：共鳴光箭也吃技能傷害倍率遺物（光束強化魔杖 skillDmgMult 自身 proc 原本不生效）
     d = Math.max(1, Math.floor(d * rlFuryMult()));   // 🔮 紅獅5/5＋😡狂怒5/5：最終傷害
     d = illusionMagicDmg(d, false);   // 🔮 共鳴本身已有回魔，不觸發幻覺2/5與5/5
+    if (typeof bossRelicAllDmgMult === 'function') { let _bm = bossRelicAllDmgMult(player, t, true); if (_bm !== 1) d = Math.max(1, Math.floor(d * _bm)); }   // ✦ 方案 A：王魂共鳴＆防具飾品最終增傷（共鳴光箭）
     t.curHp -= d;
     if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(t, d, 'magic');   // 🌅 巨大骷髏：共鳴光箭視為魔法
     t.justHit = 'magic';
@@ -2910,6 +2911,7 @@ function procMoonburst(t) {
     mbDmg = Math.max(1, Math.floor(mbDmg * fragileMult(t) * _cm));   // 🔮 脆弱（白鳥5）＋⚔️屬性剋制 ×1.4/×0.6
     mbDmg = Math.max(1, Math.floor(mbDmg * enhanceWpnFinalMult(en, wpn)));   // 🔧 武器強化 +11~+20：最終傷害倍率
     mbDmg = Math.max(1, Math.floor(mbDmg * rlFuryMult()));   // 🔮 紅獅5/5＋😡狂怒5/5：最終傷害
+    if (typeof bossRelicAllDmgMult === 'function') { let _bm = bossRelicAllDmgMult(player, t, true); if (_bm !== 1) mbDmg = Math.max(1, Math.floor(mbDmg * _bm)); }   // ✦ 方案 A：王魂共鳴＆防具飾品最終增傷（月光爆裂）
     if (t.st && t.st.mrhalf > 0) t.st.mrhalf = 0;   // 消耗破魔（比照冰矛圍籬/紅惡靈）
     t.curHp -= mbDmg;
     if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(t, mbDmg, 'magic');   // 🌅 巨大骷髏：月光爆裂視為魔法
@@ -3008,6 +3010,7 @@ function relicAuraTick() {
                 let m = mapState.mobs.find(x => x && x.uid === uid && x.curHp > 0 && !x._dead);
                 if (!m) return;
                 let _d = Math.max(1, Math.floor(_vsBase * elementCounterMult('fire', m.e) * fragileMult(m)));
+                if (typeof bossRelicAllDmgMult === 'function') { let _bm = bossRelicAllDmgMult(player, m, true); if (_bm !== 1) _d = Math.max(1, Math.floor(_d * _bm)); }   // ✦ 方案 A：王魂共鳴＆防具飾品最終增傷（巴拉卡斯炎龍領域）
                 m.curHp -= _d; m.justHit = 'fire'; mobWake(m);
                 if (m.curHp > 0) m._burnDot = { left: 60, dmg: Math.max(25, Math.floor(_vsBase * 0.4)), tick: 10 };
                 _vNames.push(`<span class="${getMobColor(m.lv)}">${m.n}</span> ${_d}`);
@@ -3377,6 +3380,7 @@ function witchIceLance() {
     dmg = Math.max(1, Math.floor(dmg * rlFuryMult()));   // 🔮 紅獅5/5＋😡狂怒5/5（攻擊技能）
     dmg = Math.max(1, Math.floor(dmg * fragileMult(t)));
     dmg = Math.max(1, Math.floor(dmg * wpnEnFinalMult(player.eq.wpn)));   // 🔧 武器強化 +11~+20 最終倍率：補上（與共鳴光箭/傭兵魔女冰矛一致·統一武器特效公式）
+    if (typeof bossRelicAllDmgMult === 'function') { let _bm = bossRelicAllDmgMult(player, t, true); if (_bm !== 1) dmg = Math.max(1, Math.floor(dmg * _bm)); }   // ✦ 方案 A：王魂共鳴＆防具飾品最終增傷（冰矛圍籬）
     t.curHp -= dmg;
     t.justHit = 'water';
     if (t.st && t.st.mrhalf > 0) t.st.mrhalf = 0;
@@ -3524,6 +3528,7 @@ function qiguWeaponProc(target, wpn) {
         label = '心靈破壞';
     } else return;
     dmg = Math.max(1, Math.floor(dmg * fragileMult(target) * illuLvMult(player) * enhanceWpnFinalMult(en, wpn)));   // 🔮 幻術士等級加成 ×(1+等級/50)；🔧 武器強化 +11~+20 最終倍率
+    if (typeof bossRelicAllDmgMult === 'function') { let _bm = bossRelicAllDmgMult(player, target, true); if (_bm !== 1) dmg = Math.max(1, Math.floor(dmg * _bm)); }   // ✦ 方案 A：王魂共鳴＆防具飾品最終增傷（奇古獸特效）
     target.curHp -= dmg; if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(target, dmg, 'magic'); target.justHit = 'magic'; mobWake(target);   // 🌅 巨大骷髏：奇古獸觸發法術視為魔法
     logCombat(`<span class="font-bold" style="color:#a78bfa;text-shadow:0 0 6px #7c3aed;">【${label}】</span>對 <span class="${getMobColor(target.lv)}">${target.n}</span> 造成 ${dmg} 點傷害！`, cls);
     if (target.curHp <= 0) killMob(mapState.targetIdx); else renderMobs();

@@ -220,6 +220,7 @@ function _bossRelicArmorOnAttack(target, dmg, isMagic, isMeleeBasic) {
                     let m = mapState.mobs.find(x => x && x.uid === uid && x.curHp > 0 && !x._dead);
                     if (!m) return;
                     let _td = Math.max(1, Math.floor(_tdBase * elementCounterMult('water', m.e) * fragileMult(m)));
+                    if (typeof bossRelicAllDmgMult === 'function') { let _bm = bossRelicAllDmgMult(player, m, true); if (_bm !== 1) _td = Math.max(1, Math.floor(_td * _bm)); }   // ✦ 方案 A：王魂共鳴＆防具飾品最終增傷（海龍潮汐）
                     m.curHp -= _td; m.justHit = 'water'; m._spellHurt = true; mobWake(m);
                     if (m.curHp > 0) {
                         m._wetUntil = state.ticks + 100;
@@ -972,6 +973,7 @@ function playerAttack() {
                 let _mrF0 = 1 - Math.min(0.45, (target.mr || 0) * 0.004);
                 let _fl0 = (6 + (player.lv || 1) * 0.20) * (hasMastery('f_flame') ? 1.35 : 1.0);
                 let _fd0 = Math.max(1, Math.floor(_fl0 * _mrF0 * elementCounterMult('fire', target.e) * fragileMult(target)));
+                if (typeof bossRelicAllDmgMult === 'function') { let _bm = bossRelicAllDmgMult(player, target, true); if (_bm !== 1) _fd0 = Math.max(1, Math.floor(_fd0 * _bm)); }   // ✦ 方案 A：王魂共鳴＆防具飾品最終增傷（焰刃）
                 target.curHp -= _fd0; target.justHit = 'fire'; mobWake(target);
                 if (typeof playSpellFx === 'function') { try { playSpellFx('焰刃', target); } catch(e){} }
                 if (typeof moonShatterOnDamage === 'function') moonShatterOnDamage(player, target, _fd0);
@@ -985,6 +987,7 @@ function playerAttack() {
                 let _mrF = 1 - Math.min(0.45, (target.mr || 0) * 0.004);
                 let _flRaw = 8 + (player.lv || 1) * 0.25 + _fEn * 1.5;
                 let _flDmg = Math.max(1, Math.floor(_flRaw * _mrF * elementCounterMult('fire', target.e) * fragileMult(target)));
+                if (typeof bossRelicAllDmgMult === 'function') { let _bm = bossRelicAllDmgMult(player, target, true); if (_bm !== 1) _flDmg = Math.max(1, Math.floor(_flDmg * _bm)); }   // ✦ 方案 A：王魂共鳴＆防具飾品最終增傷（烈焰精通）
                 target.curHp -= _flDmg; target.justHit = 'fire'; mobWake(target);
                 if (typeof playSpellFx === 'function') { try { playSpellFx('焰刃', target); } catch(e){} }
                 let _spCnt = 0;
@@ -993,6 +996,7 @@ function playerAttack() {
                     if (!_sm || _sm === target || _sm.curHp <= 0 || _sm._dead) continue;
                     let _smr = 1 - Math.min(0.45, (_sm.mr || 0) * 0.004);
                     let _sd = Math.max(1, Math.floor(_flRaw * 0.65 * _smr * elementCounterMult('fire', _sm.e) * fragileMult(_sm)));
+                    if (typeof bossRelicAllDmgMult === 'function') { let _bm = bossRelicAllDmgMult(player, _sm, true); if (_bm !== 1) _sd = Math.max(1, Math.floor(_sd * _bm)); }   // ✦ 方案 A：王魂共鳴＆防具飾品最終增傷（烈焰精通濺射）
                     _sm.curHp -= _sd; _sm.justHit = 'fire'; mobWake(_sm);
                     if (_sm.curHp <= 0) killMob(_si);
                     _spCnt++;
@@ -1080,6 +1084,7 @@ function playerAttack() {
         if (target.curHp > 0 && player.cls === 'elf' && player.buffs && player.buffs.sk_elf_watervital > 0) {
             let _wvBase = Math.max(20, Math.floor((player.mmp || 0) * 0.06 + (player.d.int || 0) * 3 + (player.d.magicDmg || 0) * 4));
             let _wvDmg = Math.max(1, Math.floor(_wvBase * elementCounterMult('water', target.e) * wpnEnFinalMult(player.eq.wpn) * fragileMult(target)));
+            if (typeof bossRelicAllDmgMult === 'function') { let _bm = bossRelicAllDmgMult(player, target, true); if (_bm !== 1) _wvDmg = Math.max(1, Math.floor(_wvDmg * _bm)); }   // ✦ 方案 A：王魂共鳴＆防具飾品最終增傷（魔水湧流）
             target.curHp -= _wvDmg;
             if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(target, _wvDmg, 'magic');
             target.justHit = 'water'; mobWake(target);
@@ -1094,6 +1099,7 @@ function playerAttack() {
             if (target.st && target.st.muddywater > 0) _emMr = Math.floor(_emMr * 0.75);
             let _emCore = magicBaseDamage(roll(6, 18) + (player.lv || 1), player.d, 20, true) * magicDamageCoef(player.d, magicAttrDefense(target, _emEle), 4);
             let _emDmg = Math.max(1, Math.floor(_emCore * mrMult(_emMr) * elementCounterMult(_emEle, target.e) * wpnEnFinalMult(player.eq.wpn) * fragileMult(target) * 1.5));
+            if (typeof bossRelicAllDmgMult === 'function') { let _bm = bossRelicAllDmgMult(player, target, true); if (_bm !== 1) _emDmg = Math.max(1, Math.floor(_emDmg * _bm)); }   // ✦ 方案 A：王魂共鳴＆防具飾品最終增傷（元素法球）
             target.curHp -= _emDmg;
             if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(target, _emDmg, 'magic');
             target.justHit = _emEle; mobWake(target);
@@ -1160,6 +1166,7 @@ function dragonStrikeProc() {
         dmg = Math.max(1, Math.floor(dmg * fragileMult(m)));   // 🔮 脆弱（白鳥5）仍適用
         dmg = Math.max(1, Math.floor(dmg * wpnEnFinalMult(player.eq.wpn)));   // 🔧 武器強化 +11~+20：最終傷害倍率
         dmg = Math.max(1, Math.floor(dmg * rlFuryMult()));   // 🔮 紅獅5/5(×1.1)＋😡狂怒5/5(失血造傷·最多+15%) 最終傷害
+        if (typeof bossRelicAllDmgMult === 'function') { let _bm = bossRelicAllDmgMult(player, m, false); if (_bm !== 1) dmg = Math.max(1, Math.floor(dmg * _bm)); }   // ✦ 方案 A：王魂共鳴＆防具飾品最終增傷（龍的一擊）
         m.curHp -= dmg;
         if (typeof moonShatterOnDamage === 'function') moonShatterOnDamage(player, m, dmg);
         m.justHit = true;
@@ -1188,6 +1195,7 @@ function dragonSlayStrikeProc() {
         if (_isDragon) dmg *= (cfg.dragonMult || 3);
         dmg = Math.max(1, Math.floor(dmg * fragileMult(m)));   // 🔮 脆弱（白鳥5）仍適用
         dmg = Math.max(1, Math.floor(dmg * rlFuryMult()));   // 🔮 紅獅5/5＋😡狂怒5/5 最終傷害
+        if (typeof bossRelicAllDmgMult === 'function') { let _bm = bossRelicAllDmgMult(player, m, false); if (_bm !== 1) dmg = Math.max(1, Math.floor(dmg * _bm)); }   // ✦ 方案 A：王魂共鳴＆防具飾品最終增傷（滅龍的一擊）
         m.curHp -= dmg;
         if (typeof moonShatterOnDamage === 'function') moonShatterOnDamage(player, m, dmg);
         m.justHit = true;
@@ -1239,7 +1247,9 @@ function stormBuffTick(sk, noMageBonus) {
         if (sk.n === '火牢') { let _fpm = Math.max((player.eq && player.eq.armor && (DB.items[player.eq.armor.id] || {}).firePrisonMult) || 1, typeof rsGetMultNum === 'function' ? rsGetMultNum(player, 'firePrisonMult', 1) : 1); if (_fpm > 1) d = Math.floor(d * _fpm); }   // 🏺 v3.5.27 黝黑的烈火皮囊：火牢傷害倍率
         d = Math.max(1, Math.floor(d * rlFuryMult()));   // 🔮 紅獅5/5＋😡狂怒5/5 最終傷害
         d = Math.max(1, Math.floor(d * fragileMult(t) * wpnEnFinalMult(player.eq && player.eq.wpn)));    // 🔮 脆弱（白鳥5）；🔧 武器強化 +11~+20 最終倍率（魔法 DoT，與玩家傷害魔法 castSkill 一致）
-        d = illusionMagicDmg(d, true, _illusionIdx === 0); t.curHp -= d; t.justHit = (sk.ele && sk.ele !== 'none') ? sk.ele : 'magic'; if (typeof moonShatterOnDamage === 'function') moonShatterOnDamage(player, t, d); mobWake(t);   // 🔮 幻覺2件每次法術僅回一次MP；5件仍逐目標二次傷害
+        d = illusionMagicDmg(d, true, _illusionIdx === 0);
+        if (typeof bossRelicAllDmgMult === 'function') { let _bm = bossRelicAllDmgMult(player, t, true); if (_bm !== 1) d = Math.max(1, Math.floor(d * _bm)); }   // ✦ 方案 A：王魂共鳴＆防具飾品最終增傷（魔女免費暴風雪／火牢／冰雪颶風）
+        t.curHp -= d; t.justHit = (sk.ele && sk.ele !== 'none') ? sk.ele : 'magic'; if (typeof moonShatterOnDamage === 'function') moonShatterOnDamage(player, t, d); mobWake(t);   // 🔮 幻覺2件每次法術僅回一次MP；5件仍逐目標二次傷害
         dmgLog.push(`<span class="${getMobColor(t.lv)}">${t.n}</span> ${d}${isCrit ? '(爆)' : ''}`);
         if (t.curHp <= 0) {
             let ri = mapState.mobs.findIndex(x => x && x.uid === t.uid); if (ri !== -1) killMob(ri);
@@ -1440,6 +1450,7 @@ function weaponSpellProc(target, attackHit, instOverride) {
                 _dd = Math.max(1, Math.floor(_dd * elementCounterMult(pt[2] || 'none', _dt.e)));
                 _tot += _dd;
             });
+            if (typeof bossRelicAllDmgMult === 'function') { let _bm = bossRelicAllDmgMult(player, _dt, true); if (_bm !== 1) _tot = Math.max(1, Math.floor(_tot * _bm)); }   // ✦ patch 54：王魂共鳴＆防具飾品最終增傷（雙屬性熾焰地裂術；稽核清單漏列，實作時補上，與傭兵鏡像一致）
             _dt.curHp -= _tot; _dt.justHit = 'fire'; mobWake(_dt); if (typeof playSpellFx === 'function') { try { playSpellFx(_pd.skn || '熾焰地裂術', _dt); } catch (e) {} }   // 🔥 v3.7.44 改播自有特效（原借用「地獄火」暫代）
             logCombat(`<span class="font-bold" style="color:#fb923c;text-shadow:0 0 6px #ea580c;">【${_pd.skn}】</span>地火同崩，對 <span class="${getMobColor(_dt.lv)}">${_dt.n}</span> 造成 ${_tot} 點傷害。`, 'player-special');
             let _di2 = mapState.mobs.findIndex(m => m && m.uid === _dt.uid);
@@ -1466,6 +1477,7 @@ function weaponSpellProc(target, attackHit, instOverride) {
                 dmg = Math.max(1, Math.floor(Math.max(1, dmg) * fragileMult(t) * elementCounterMult('water', t.e)));   // ⚔️ 屬性剋制 ×1.4(剋)/×0.6(被剋)
                 if (t.st && t.st.mrhalf > 0) t.st.mrhalf = 0;
                 dmg = illusionMagicDmg(dmg, true);   // 🔮 幻覺2/5回MP＋5/5：紅惡靈逆襲屬免費觸發魔法
+                if (typeof bossRelicAllDmgMult === 'function') { let _bm = bossRelicAllDmgMult(player, t, true); if (_bm !== 1) dmg = Math.max(1, Math.floor(dmg * _bm)); }   // ✦ patch 54：王魂共鳴＆防具飾品最終增傷（紅惡靈逆襲；稽核清單漏列，實作時補上，與傭兵鏡像一致）
                 let _hl = Math.floor(dmg * 0.10);
                 t.curHp -= dmg; t.justHit = 'water'; mobWake(t);
                 player.hp = Math.min(player.mhp, player.hp + _hl);
@@ -1560,12 +1572,13 @@ function triggerMythicWeaponPower(actor, target, inst, wpn, isPlayer) {
         let base = Math.max(40, ((d.magicDmg || 15) * coef) + ((d.int || 20) * intScale) + (d.extraMp || 0) * 2 + en * 6 + lv * 2.5);
         return Math.max(35, Math.floor(base * enMult * allyMult));
     };
-    let dealOne = (m, dmg, ele, hitFx) => {
+    let dealOne = (m, dmg, ele, hitFx, isMagic) => {
         if (!m || m.curHp <= 0 || m._dead) return 0;
         let finalDmg = Math.max(1, Math.floor(dmg * ((typeof fragileMult === 'function') ? fragileMult(m) : 1)));
         if (ele && ele !== 'none' && typeof elementCounterMult === 'function') {
             finalDmg = Math.max(1, Math.floor(finalDmg * elementCounterMult(ele, m.e)));
         }
+        if (typeof bossRelicAllDmgMult === 'function') { let _bm = bossRelicAllDmgMult(actor, m, !!isMagic); if (_bm !== 1) finalDmg = Math.max(1, Math.floor(finalDmg * _bm)); }   // ✦ patch 54：王魂共鳴＆防具飾品最終增傷（神話武器權能·玩家與傭兵共用，actor 為攻擊者本人）
         m.curHp -= finalDmg;
         m.justHit = ele || 'magic';
         mobWake(m);
@@ -1626,7 +1639,7 @@ function triggerMythicWeaponPower(actor, target, inst, wpn, isPlayer) {
         alive.forEach((m, i) => {
             let effMr = (m.st && m.st.mrhalf > 0) ? (m.mr / 2) : (m.mr || 0);
             let mrF = 0.45 + 0.55 * ((typeof mrMult === 'function') ? mrMult(effMr) : 1);   // 神話魔杖半無視魔抗
-            totalDmg += dealOne(m, Math.max(1, Math.floor(baseM * mrF)), 'water', i < 3 ? meta.fx : null);
+            totalDmg += dealOne(m, Math.max(1, Math.floor(baseM * mrF)), 'water', i < 3 ? meta.fx : null, true);
         });
         let h = Math.max(1, Math.floor((actor.mhp || 100) * 0.06));
         let mp = Math.max(1, Math.floor((actor.mmp || 50) * 0.06));
@@ -1638,7 +1651,7 @@ function triggerMythicWeaponPower(actor, target, inst, wpn, isPlayer) {
         alive.forEach((m, i) => {
             let effMr = (m.st && m.st.mrhalf > 0) ? (m.mr / 2) : (m.mr || 0);
             let mrF = 0.50 + 0.50 * ((typeof mrMult === 'function') ? mrMult(effMr) : 1);
-            totalDmg += dealOne(m, Math.max(1, Math.floor(baseM * mrF)), 'earth', i < 3 ? meta.fx : null);
+            totalDmg += dealOne(m, Math.max(1, Math.floor(baseM * mrF)), 'earth', i < 3 ? meta.fx : null, true);
             if (m.curHp > 0 && !m._dead) { if (!m.st) m.st = newMobStatus(); m.st.weaken = Math.max(m.st.weaken || 0, 40); }
         });
         extraNote = '，震懾全場附加 4 秒虛弱';
@@ -1980,6 +1993,7 @@ function _procWeaponSpellHit(t, sp, en, illusionRecoverMp) {
     if (player._polyDragonDmgPct > 0 && (t.race || '') === '龍') d = Math.max(1, Math.floor(d * (1 + player._polyDragonDmgPct / 100)));   // 🐉 v7.9.18 屠龍者變身：武器附魔對龍族同步增傷
     if (t.st && t.st.mrhalf > 0) t.st.mrhalf = 0;
     d = illusionMagicDmg(d, true, illusionRecoverMp !== false);   // 🔮 全體 spellProc 只在第一個目標回MP；5件仍逐目標生效
+    if (typeof bossRelicAllDmgMult === 'function') { let _bm = bossRelicAllDmgMult(player, t, true); if (_bm !== 1) d = Math.max(1, Math.floor(d * _bm)); }   // ✦ 方案 A：王魂共鳴＆防具飾品最終增傷（武器附魔施放）
     t.curHp -= d;
     if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(t, d, 'magic');   // 🌅 巨大骷髏：spellProc 視為魔法
     t.justHit = (sp.ele && sp.ele !== 'none') ? sp.ele : 'magic';
@@ -2036,6 +2050,7 @@ function laiaWandHitProc(t) {
     d = Math.max(1, Math.floor(d * enhanceWpnFinalMult(en, w)));   // 🔧 武器強化 +11~+20：最終傷害倍率（取代舊 (1+強化/10)）
     d = Math.max(1, Math.floor(d * rlFuryMult()));   // 🔮 紅獅5/5＋😡狂怒5/5 最終傷害
     if (player._polyDragonDmgPct > 0 && (t.race || '') === '龍') d = Math.max(1, Math.floor(d * (1 + player._polyDragonDmgPct / 100)));   // 🐉 v7.9.18 屠龍者變身：冰裂術對龍族同步增傷
+    if (typeof bossRelicAllDmgMult === 'function') { let _bm = bossRelicAllDmgMult(player, t, true); if (_bm !== 1) d = Math.max(1, Math.floor(d * _bm)); }   // ✦ 方案 A：王魂共鳴＆防具飾品最終增傷（蕾雅魔杖冰裂術）
     if (t.st && t.st.mrhalf > 0) t.st.mrhalf = 0;
     t.curHp -= d; if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(t, d, 'magic'); t.justHit = sp.ele; t._spellHurt = true; mobWake(t);   // 🎬 v3.0.14 法術傷害→hurt(含頭目)；🌅 巨大骷髏：冰裂術視為魔法
     if(typeof playSpellFx === 'function') { try { playSpellFx(sp.skn || '冰裂術', t); } catch(e){} }   // ⚡ v2.7.16 蕾雅魔杖命中觸發也疊法術特效（未註冊者自動略過）
@@ -2151,6 +2166,7 @@ function bombFlowerExplode(who) {
         let effMr = (t.st && t.st.mrhalf > 0) ? (t.mr / 2) : t.mr;
         let dd = Math.floor(base * coef * mrMult(effMr)) - (t.dr || 0);
         dd = Math.max(1, Math.floor(Math.max(1, dd) * fragileMult(t) * elementCounterMult('fire', t.e)));
+        if (typeof bossRelicAllDmgMult === 'function') { let _bm = bossRelicAllDmgMult(_w, t, true); if (_bm !== 1) dd = Math.max(1, Math.floor(dd * _bm)); }   // ✦ patch 54：王魂共鳴＆防具飾品最終增傷（爆彈花蕊·玩家與傭兵共用，_w 為佩戴者本人；反噬自傷不乘）
         if (t.st && t.st.mrhalf > 0) t.st.mrhalf = 0;
         t.curHp -= dd; t.justHit = 'fire'; mobWake(t);
         logCombat(`<span class="font-bold" style="color:#fca5a5;text-shadow:0 0 6px #dc2626;">【爆彈花蕊】</span>爆裂波及 <span class="${getMobColor(t.lv)}">${t.n}</span>，造成 ${dd} 點火屬性魔法傷害。`, 'player-special');
@@ -2257,6 +2273,7 @@ function _enemyPhysicalAttackInner(mob, idx, stunChance = 0, atkDmg = null, atkD
             if (mob && mob.curHp > 0 && !mob._dead) {
                 let _lgDmg = Math.max(60, Math.floor((((player.d && player.d.dex) || 10) + ((player.d && player.d.str) || 10)) * 5));
                 _lgDmg = Math.max(1, Math.floor(_lgDmg * elementCounterMult('wind', mob.e) * fragileMult(mob)));
+                if (typeof bossRelicAllDmgMult === 'function') { let _bm = bossRelicAllDmgMult(player, mob, false); if (_bm !== 1) _lgDmg = Math.max(1, Math.floor(_lgDmg * _bm)); }   // ✦ 方案 A：王魂共鳴＆防具飾品最終增傷（疾風殘影）
                 mob.curHp -= _lgDmg; mob.justHit = 'wind'; mobWake(mob);
                 logCombat(`<span class="font-bold text-emerald-300">✦【疾風殘影】</span>迴避反斬風刃命中 <span class="${getMobColor(mob.lv)}">${mob.n}</span>，造成 ${_lgDmg} 點風傷！（攻速+25%、爆擊率+15%，3秒）`, 'player-special');
                 if (mob.curHp <= 0) {

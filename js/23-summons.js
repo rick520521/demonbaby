@@ -604,6 +604,7 @@ function summonV2AttackOnce(s, d, t, owner) {
         dmg = Math.max(1, Math.floor(dmg * _sm));
     }
     markBossPhysicalHit(t);
+    if (typeof bossRelicAllDmgMult === 'function') { let _bm = bossRelicAllDmgMult(owner, t, false); if (_bm !== 1) dmg = Math.max(1, Math.floor(dmg * _bm)); }   // ✦ 方案 A：王魂共鳴＆防具飾品最終增傷 (召喚物 v2 普攻，主人 owner)
     t.curHp -= dmg; if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(t, dmg, 'melee'); t.justHit = 'normal'; mobWake(t);   // 🌅 巨大骷髏：召喚物一般攻擊視為近距離
     logCombat(`<span class="text-purple-300">${s.form}</span> 攻擊 <span class="${getMobColor(t.lv)}">${t.n}</span>，造成 ${dmg}${r === 20 ? '（重擊）' : ''} 點傷害。`, 'player');
     // 技能觸發（10/15/20%·僅召喚術怪有 proc；造屍術殭屍不在 SUMMON_TIERS → e=null 直接跳過）
@@ -627,6 +628,7 @@ function summonV2AttackOnce(s, d, t, owner) {
                 targets.forEach(m => {
                     let pd = summonElementDamage([2, Math.max(2, Math.ceil(s.lv * 0.6))], pr.ele || 'none', m, skillPower, _attackMult * (pr.heavy || 1), 0);
                     pd = Math.max(1, Math.floor(pd * _ownerDmgMult));
+                    if (typeof bossRelicAllDmgMult === 'function') { let _bm = bossRelicAllDmgMult(owner, m, true); if (_bm !== 1) pd = Math.max(1, Math.floor(pd * _bm)); }   // ✦ 方案 A：王魂共鳴＆防具飾品最終增傷 (召喚物 v2 proc 魔法，主人 owner)
                     m.curHp -= pd; if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(m, pd, 'magic'); m.justHit = (pr.ele && pr.ele !== 'none') ? pr.ele : 'magic'; mobWake(m);   // 🌅 巨大骷髏：召喚物技能視為魔法
                     texts.push(`<span class="${getMobColor(m.lv)}">${m.n}</span> ${pd}`);
                     if (pr.slow && Math.random() * 100 < Math.max(0, (100 - (m.mr || 0)) / 2)) { m.st = m.st || newMobStatus(); m.st.slow = Math.max(m.st.slow || 0, 80); }
@@ -666,7 +668,8 @@ function spiritAttackOnce(s, t, owner) {
         let _ownerEndgamePct = Math.max(owner.d.meleeDmgPct || 0, owner.d.rangedDmgPct || 0);
         if (_ownerEndgamePct > 0) mult *= (1 + _ownerEndgamePct / 150);   // 🧝 精靈精通：精靈王繼承主人重鑄／遺物傷害倍率
     }
-    const dmg = summonElementDamage(spec.dice || [1, 40], s.ele, t, flat + _sgb.dmg + ((_ia && _ia.royalEd) || 0) + ((_ia && _ia.mel) || 0), mult, mrPen);   // 👑 灼熱武器：魔法型屬性精靈的一般攻擊亦取得全隊額外傷害；🔥 v3.8.3 舞躍之火近距離傷害+3（屬性精靈一般攻擊視為近距離）
+    let dmg = summonElementDamage(spec.dice || [1, 40], s.ele, t, flat + _sgb.dmg + ((_ia && _ia.royalEd) || 0) + ((_ia && _ia.mel) || 0), mult, mrPen);   // 👑 灼熱武器：魔法型屬性精靈的一般攻擊亦取得全隊額外傷害；🔥 v3.8.3 舞躍之火近距離傷害+3（屬性精靈一般攻擊視為近距離）
+    if (typeof bossRelicAllDmgMult === 'function') { let _bm = bossRelicAllDmgMult(owner, t, true); if (_bm !== 1) dmg = Math.max(1, Math.floor(dmg * _bm)); }   // ✦ 方案 A：王魂共鳴＆防具飾品最終增傷 (屬性精靈普攻，主人 owner)
     t.justHit = (s.ele && s.ele !== 'none') ? s.ele : 'magic';
     t.curHp -= dmg; if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(t, dmg, 'melee'); mobWake(t);   // 🌅 巨大骷髏：屬性精靈一般攻擊視為近距離
     logCombat(`<span class="text-purple-300">${s.form}</span> 攻擊 <span class="${getMobColor(t.lv)}">${t.n}</span>，造成 ${dmg} 點傷害。`, 'player');
@@ -676,7 +679,8 @@ function spiritAttackOnce(s, t, owner) {
         const targets = mapState.mobs.filter(m => m && m.curHp > 0);
         const texts = [];
         targets.forEach(m => {
-            const pd = summonElementDamage([2, spec.dice[1]], s.ele, m, Math.floor(flat / 2), mult, mrPen);
+            let pd = summonElementDamage([2, spec.dice[1]], s.ele, m, Math.floor(flat / 2), mult, mrPen);
+            if (typeof bossRelicAllDmgMult === 'function') { let _bm = bossRelicAllDmgMult(owner, m, true); if (_bm !== 1) pd = Math.max(1, Math.floor(pd * _bm)); }   // ✦ 方案 A：王魂共鳴＆防具飾品最終增傷 (精靈王範圍技，主人 owner)
             m.curHp -= pd; if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(m, pd, 'magic'); m.justHit = s.ele; mobWake(m);   // 🌅 巨大骷髏：精靈王範圍技能視為魔法
             texts.push(`<span class="${getMobColor(m.lv)}">${m.n}</span> ${pd}`);
         });

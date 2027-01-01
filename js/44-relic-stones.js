@@ -2223,6 +2223,7 @@ function _rsCastDualSkillScaled(ent, target, ds, en, dmgScale, stoneName) {
     partLogs.push(`${pd}(${ele === 'earth' ? '地' : '火'})`);
   }
   if (total > 0) {
+    if (typeof bossRelicAllDmgMult === 'function') { let _bm = bossRelicAllDmgMult(ent, _t, true); if (_bm !== 1) total = Math.max(1, Math.floor(total * _bm)); }   // ✦ patch 54：王魂共鳴＆防具飾品最終增傷（雙重技能為魔法傷害；未套 physDr/magDr，無重複扣減）
     _t.curHp -= total;
     _t.justHit = ds.parts[1] ? ds.parts[1][2] : 'fire';
     _t._spellHurt = true;
@@ -2429,6 +2430,7 @@ function rsOnBasicHit(ent, target, dmg, isRanged, ctx) {
       _dsMobs.forEach(m => {
         if (!m || m.curHp <= 0 || m._dead) return;
         let _d = Math.max(1, Math.floor(((typeof roll === 'function' ? roll(3, _dStr) : (_dStr * 2)) + 30) * pr.dragonStrike.dmgScale * (typeof fragileMult === 'function' ? fragileMult(m) : 1)));
+        if (typeof bossRelicAllDmgMult === 'function') { let _bm = bossRelicAllDmgMult(ent, m, false); if (_bm !== 1) _d = Math.max(1, Math.floor(_d * _bm)); }   // ✦ patch 54：王魂共鳴＆防具飾品最終增傷（龍的一擊，STR 骰動物理傷害）
         m.curHp -= _d; if (typeof mobWake === 'function') mobWake(m);
         if (m.curHp <= 0) _checkKill(m);
       });
@@ -2444,6 +2446,7 @@ function rsOnBasicHit(ent, target, dmg, isRanged, ctx) {
         let _d = (typeof roll === 'function' ? roll(dsc.dice || 5, _dss) : _dss * 3) + (dsc.flat || 60);
         if (m.race === '龍') _d *= (dsc.dragonMult || 3);
         _d = Math.max(1, Math.floor(_d * dsc.dmgScale * (typeof fragileMult === 'function' ? fragileMult(m) : 1)));
+        if (typeof bossRelicAllDmgMult === 'function') { let _bm = bossRelicAllDmgMult(ent, m, false); if (_bm !== 1) _d = Math.max(1, Math.floor(_d * _bm)); }   // ✦ patch 54：王魂共鳴＆防具飾品最終增傷（滅龍的一擊，STR+DEX+CON 骰動物理傷害）
         m.curHp -= _d; if (typeof mobWake === 'function') mobWake(m);
         if (m.curHp <= 0) _checkKill(m);
       });
@@ -2620,10 +2623,16 @@ function rsOnBasicHit(ent, target, dmg, isRanged, ctx) {
       ent._rsThunderCnt = 0;
       let chainTgts = mapState.mobs.filter(m => m && m.curHp > 0 && !m._dead).slice(0, 3);
       if (chainTgts.length) {
-        let baseD = Math.max(45, Math.floor(((ent.lv || 1) * 2.5 + ((ent.d && ent.d.magicDmg) || 0) * 6 + (dmg || 0) * 0.45)));
+        // ✦ patch 54：雷鳴連閃拆分——獨立部分（Lv×2.5＋魔傷×6）吃王魂終傷；衍生部分（已乘過的本次傷害×0.45）不再乘。floor(45) 綁住時無法安全拆分，該次不乘。
+        let _tcIndep = (ent.lv || 1) * 2.5 + ((ent.d && ent.d.magicDmg) || 0) * 6;
+        let _tcDeriv = (dmg || 0) * 0.45;
+        let _tcRaw = _tcIndep + _tcDeriv;
+        let baseD = Math.max(45, Math.floor(_tcRaw));
         let sumD = 0;
         chainTgts.forEach(m => {
-          let cd = Math.max(1, Math.floor(baseD * (typeof elementCounterMult === 'function' ? elementCounterMult('wind', m.e) : 1) * (typeof fragileMult === 'function' ? fragileMult(m) : 1)));
+          let _tcBase = baseD;
+          if (_tcRaw >= 45 && typeof bossRelicAllDmgMult === 'function') { let _tbm = bossRelicAllDmgMult(ent, m, true); if (_tbm !== 1) _tcBase = _tcIndep * _tbm + _tcDeriv; }
+          let cd = Math.max(1, Math.floor(_tcBase * (typeof elementCounterMult === 'function' ? elementCounterMult('wind', m.e) : 1) * (typeof fragileMult === 'function' ? fragileMult(m) : 1)));
           m.curHp -= cd; m.justHit = 'wind'; m._spellHurt = true;
           if (typeof mobWake === 'function') mobWake(m);
           sumD += cd;
@@ -6637,6 +6646,7 @@ function rsOnNormalAttackHitSixDragons(ent, primaryTarget) {
           dmg = Math.max(1, Math.round(dmg * (1 - Math.min(0.45, effHard / 200))));
         }
         if (typeof bossApplyResilienceCap === 'function') dmg = bossApplyResilienceCap(m, dmg);
+        if (typeof bossRelicAllDmgMult === 'function') { let _bm = bossRelicAllDmgMult(ent, m, true); if (_bm !== 1) dmg = Math.max(1, Math.floor(dmg * _bm)); }   // ✦ patch 54：王魂共鳴＆防具飾品最終增傷（六龍滅世吐息；justHit='magic' 故 isMagic=true。僅套硬皮 50% 折減＋強韌 cap，未套 physDr/magDr，無重複扣減）
         m.curHp = Math.max(0, m.curHp - dmg);
         m.justHit = 'magic';
         m._spellHurt = true;

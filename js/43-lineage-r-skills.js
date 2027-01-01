@@ -3522,13 +3522,16 @@ function lrOnPlayerDamaged(mob, dmg) {
     player._lrInfernoCdUntil = now + 20;
     let isPaagrio = lrHasSkill(player, 'sk_elf_inferno_paagrio');
     let statAtk = ((player.d && (Math.max(player.d.meleeDmg || 0, player.d.rangedDmg || 0) + (player.d.extraDmg || 0) + (player.d.magicDmg || 0))) || 20);
-    let baseInf = (dmg * 0.85 + statAtk * 2.8) * (isPaagrio ? 1.35 : 1.0);
+    let _infPaag = (isPaagrio ? 1.35 : 1.0);
+    let _infRef = dmg * 0.85 * _infPaag;   // 反射部分：所受傷害×0.85，不乘王魂終傷
+    let _infSelf = statAtk * 2.8 * _infPaag;   // 自身數值部分：可乘王魂終傷
     let infTargets = isPaagrio && typeof mapState !== 'undefined' && Array.isArray(mapState.mobs)
       ? mapState.mobs.filter(x => x && x.curHp > 0 && !x._dead) : [mob];
     if (!infTargets.length) infTargets = [mob];
     let totalInf = 0;
     infTargets.forEach(m => {
-      let infDmg = Math.max(40, Math.floor(baseInf * (typeof fragileMult === 'function' ? fragileMult(m) : 1)));
+      let _infBm = (typeof bossRelicAllDmgMult === 'function') ? bossRelicAllDmgMult(player, m, false) : 1;   // ✦ 方案 A：只乘自身數值部分，反射部分不乘
+      let infDmg = Math.max(40, Math.floor((_infRef + _infSelf * _infBm) * (typeof fragileMult === 'function' ? fragileMult(m) : 1)));
       m.curHp -= infDmg;
       m.justHit = 'fire';
       totalInf += infDmg;
@@ -3558,6 +3561,7 @@ function lrOnPlayerDamaged(mob, dmg) {
       let hitCnt = 0, totalRef = 0;
       liveMobs.forEach(m => {
         let dVal = Math.max(1, Math.floor(baseRef * (typeof fragileMult === 'function' ? fragileMult(m) : 1)));
+        if (typeof bossRelicAllDmgMult === 'function') { let _bm = bossRelicAllDmgMult(player, m, false); if (_bm !== 1) dVal = Math.max(1, Math.floor(dVal * _bm)); }   // ✦ 方案 A：王魂共鳴＆防具飾品最終增傷
         m.curHp -= dVal;
         m.justHit = 'holy';
         if (typeof mobWake === 'function') mobWake(m);
@@ -4069,6 +4073,7 @@ function lrCastActiveAttackSkill(skId, sk, cost, isFreeCast) {
         * lrMobVulnerabilityMult(m, false, false)));
       if (typeof egProcessMobIncomingDmg === 'function') dmgM = egProcessMobIncomingDmg(m, dmgM, player, false, 'magic');
       else if (typeof bossApplyResilienceCap === 'function') dmgM = bossApplyResilienceCap(m, dmgM);
+      if (typeof bossRelicAllDmgMult === 'function') { let _bm = bossRelicAllDmgMult(player, m, true); if (_bm !== 1) dmgM = Math.max(1, Math.floor(dmgM * _bm)); }   // ✦ 方案 A：王魂共鳴＆防具飾品最終增傷
       m.curHp -= dmgM;
       m.justHit = 'magic';
       m._spellHurt = true;
@@ -4823,6 +4828,7 @@ function _lrCalcP9MagicDamage(t, ele, diceSum, flatBase, tier) {
   if (typeof lrMobVulnerabilityMult === 'function') dmg = Math.max(1, Math.floor(dmg * lrMobVulnerabilityMult(t, false, false)));
   dmg = Math.max(1, Math.floor(dmg * lrP9MobVulnMult(t, false) * lrP10MobVulnMult(t, false) * lrP10OutDmgMult(player) * (typeof rlFuryMult === 'function' ? rlFuryMult() : 1)));
   if (typeof rsGetTargetDmgMult === 'function') dmg = Math.max(1, Math.floor(dmg * rsGetTargetDmgMult(player, t)));
+  if (typeof bossRelicAllDmgMult === 'function') { let _bm = bossRelicAllDmgMult(player, t, true); if (_bm !== 1) dmg = Math.max(1, Math.floor(dmg * _bm)); }   // ✦ 方案 A：王魂共鳴＆防具飾品最終增傷 (P9/P10 魔法共用 helper)
   return { dmg, isCrit };
 }
 
