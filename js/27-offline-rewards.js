@@ -12,7 +12,6 @@
     const OFFLINE_PANACEA_X1000 = 1000;   // 🟣 珠珠自訂：離線萬能藥 ×1000 同步線上（單獨調整，不動其他離線掉率）
     const OFFLINE_RELIC_CRYSTAL_X1000 = 1000;   // 🟣 珠珠自訂：離線遺物席琳結晶 ×1000 同步線上（單獨調整）
     const OFFLINE_EMBLEM_X1000 = 1000;   // 🟣 珠珠自訂：離線亞丁聖徽 ×1000 同步線上（單獨調整）
-    const OFFLINE_CARD_X1000 = 1000;   // 🟣 珠珠自訂：離線卡片金／銀 ×1000 同步線上（單獨調整；普卡跟整體 ×10）
     const OFFLINE_MIN_MS = 60 * 1000; // 最短離線 1 分鐘才觸發結算
     const OFFLINE_MAX_MS = 72 * 60 * 60 * 1000;   // 最多結算 3 天（72 小時）
     const OFFLINE_EFFICIENCY = 1.00; // 100%收益
@@ -1758,7 +1757,7 @@
             typeof CARD_MOB_INFO === 'undefined' || !CARD_MOB_INFO[mob.n]) return;
         let names = (typeof CARD_CHAIN_BY_FINAL !== 'undefined' && CARD_CHAIN_BY_FINAL[mob.n]) || [mob.n];
         [[3, 0.00001], [2, 0.0001], [1, 0.001]].forEach(row => {
-            let count = _offlineBinomial(kills, Math.min(1, row[1] * (row[0] >= 2 ? OFFLINE_CARD_X1000 : OFFLINE_DROP_X100) * party));   // 🟣 珠珠自訂：離線卡片金／銀 ×1000、普卡 ×10 同步線上
+            let count = _offlineBinomial(kills, Math.min(1, row[1] * (row[0] >= 2 ? 10 : 1) * party));   // 🟣 珠珠自訂：離線卡片金／銀 ×10、普卡 ×1 同步線上（patch 57 調降）
             let split = _offlineSplitUniform(names, count);
             Object.keys(split).forEach(name => _offlineGrantCard(name, row[0], split[name], loot));
         });
