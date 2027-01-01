@@ -1654,7 +1654,7 @@ function autoActions() {
     {
         let tChk = document.getElementById('set-teleport');
         let _hasAvoidTarget = mapState.mobs.some(m => m && !m.noAutoTeleport && (
-            (m.boss && shouldAutoAvoidBoss(mapState.current, m)) ||
+            (m.boss && shouldAutoAvoidBoss(mapState.current, m) && !(mapState._forceBossUid != null && m.uid === mapState._forceBossUid && typeof mapState._forceBossUntil === 'number' && Date.now() < mapState._forceBossUntil)) ||   // 🔧 patch 56：剛強制出的王 10 秒內不算迴避目標（js/03 spawnMob 出王時記下 uid 與寬限到期時間；uid 唯一，紀錄過期或王已死都不會誤判；_manualTpUntil 的 5 秒窗口不動）
             (player && player.bossAvoidElites && !m.boss && (m._abyssElite || m._egSpecial || m._grace || (Array.isArray(m._affixes) && m._affixes.length > 0)))
         ));
         if (tChk && tChk.checked && _hasAvoidTarget && !isSiegeArea(mapState.current) && !PURE_BOSS_MAPS.includes(mapState.current) && !state.prideClimb && !state.oblivion && !state.riftRun && !state.storyBattle && mapState.current !== 'story_boss_arena' && (state._manualTpUntil == null || (state.ticks || 0) >= state._manualTpUntil) && !(window.AFK_BOSSRING && window.AFK_BOSSRING.huntActive && window.AFK_BOSSRING.huntActive())) {   // 🕒 手動瞬移後 5 秒內不自動瞬移/自動購買；攻城區與純BOSS房(安塔瑞斯/法利昂/巴拉卡斯)：BOSS為目標，不自動瞬移；🔧 卡瑞(noAutoTeleport)與玩家取消勾選的王(shouldAutoAvoidBoss)不觸發自動瞬移；⚡ 勾選 bossAvoidElites 時同步迴避菁英怪（不可個別指定）；🗼 傲慢之塔攀登中不自動瞬移；🌀 時空裂痕與主線劇情戰不自動瞬移逃離頭目

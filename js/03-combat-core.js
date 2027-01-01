@@ -2225,15 +2225,22 @@ function spawnMob(idx) {
     let _balrogAlive = (mapState.current === 'balrog_throne') && mapState.mobs.some(m => m && m.balrogPhase > 0 && !m._dead);
     // 🌑 v4.2 吉爾塔斯王座：場上若已有任意階段吉爾塔斯（1/2階）存活，不再重複出新吉爾塔斯
     let _giltasAlive = (mapState.current === 'rasta_giltas_throne') && mapState.mobs.some(m => m && m.giltasPhase > 0 && !m._dead);
+    let _wasForceBoss = !!mapState.forceBoss;   // 🔧 patch 56：記住這次出怪是不是傳送戒指強制王（旗標下一行就被消耗，後面的同名／追蹤判斷要靠它）
     let wantBoss = !_balrogAlive && !_giltasAlive && !npcClanBattle && !wcMassTauntBattle && (allowMultiBoss || !bossInBattle) && bossPool.length > 0 && (!_elderRoom || _elderBossOk) && (mapState.forceBoss || (siegeArea ? (!mapState.suppressSiegeBoss && Math.random() < 0.10) : (_elderRoom ? Math.random() < 0.008 : Math.random() < _normalBossChance)));
     if(mapState.forceBoss) mapState.forceBoss = false;   // 強制旗標只作用於下一次生怪
     if(wantBoss) {
-        // 🔧 同名BOSS限制：場上已有同名BOSS時不再抽到該名→需地圖池有 2 種以上「不同名」BOSS 才可能同時出現多隻；若無不同名可出則退回一般怪
-        let _onFieldBoss = mapState.mobs.filter(m => m && m.boss).map(m => m.n);
-        let _bossPick = bossPool.filter(id => !_onFieldBoss.includes(DB.mobs[id].n));
-        if (_bossPick.length > 0) mobId = _bossPick[Math.floor(Math.random() * _bossPick.length)];
-        else wantBoss = false;
+        if (_wasForceBoss) {
+            // 🔧 patch 56：強制王跳過同名過濾——單王圖（西之地牛鬼、東之地玉藻、北之地巨大骷髏各 1 隻）場上已有同名王時，否則強制王必定被吃掉；只影響這一次強制出怪，一般出怪走下面原分支（同名王可重複出場上，uid 各自獨立，戰鬥／掉落照常）
+            mobId = bossPool[Math.floor(Math.random() * bossPool.length)];
+        } else {
+            // 🔧 同名BOSS限制：場上已有同名BOSS時不再抽到該名→需地圖池有 2 種以上「不同名」BOSS 才可能同時出現多隻；若無不同名可出則退回一般怪
+            let _onFieldBoss = mapState.mobs.filter(m => m && m.boss).map(m => m.n);
+            let _bossPick = bossPool.filter(id => !_onFieldBoss.includes(DB.mobs[id].n));
+            if (_bossPick.length > 0) mobId = _bossPick[Math.floor(Math.random() * _bossPick.length)];
+            else wantBoss = false;
+        }
     }
+    let _forceBossSpawn = _wasForceBoss && wantBoss;   // 🔧 patch 56：這次真的出了強制王（wantBoss 沒被其他門檻擋掉）；下面的追蹤覆蓋與迴避寬限都認這個
     if(!wantBoss) {
         let safePool = normalPool.length > 0 ? normalPool : pool;
         if (siegeArea) {   // 攻城區：避免場上同時出現兩名以上同名敵人
@@ -2308,7 +2315,7 @@ function spawnMob(idx) {
     // 魔物追蹤：在追蹤地圖且追蹤有效期間，每次出怪 50% 固定機率改為被追蹤的怪物（🏺 v3.2.17 裝備 小獵犬的追蹤鼻 → 70%）
     if(player.tracking && player.tracking.until > Date.now() && player.tracking.map === mapState.current
        && DB.maps[mapState.current] && DB.maps[mapState.current].includes(player.tracking.mob)
-       && DB.mobs[player.tracking.mob] && !DB.mobs[player.tracking.mob].boss) {
+       && DB.mobs[player.tracking.mob] && !DB.mobs[player.tracking.mob].boss && !_forceBossSpawn) {   // 🔧 patch 56：強制王出怪時不執行追蹤覆蓋（否則 50%／70% 蓋掉王）；強制失敗退回一般怪時追蹤照常
         let _trkRate = 0.5;
         try {
             for (let _k in player.eq) { let _e = player.eq[_k]; if (_e && DB.items[_e.id] && DB.items[_e.id].trackBoost) { _trkRate = 0.7; break; } }
@@ -2363,6 +2370,7 @@ function spawnMob(idx) {
     let base = _egPickedMob || DB.mobs[mobId];
     if(!base) return;
     mapState.mobs[idx] = _egPickedMob ? _egPickedMob : { ...base, curHp: base.hp, uid: uid(), _born: ++_mobBornSeq, _magCd: {}, justHit: false, st: newMobStatus(), _bornMs: Date.now() };   // 🏛️ _bornMs：生成時間（長老之室 BOSS 3 分鐘節流用）；_born：出生序（鎖定最早出生用）
+    if (_forceBossSpawn && mapState.mobs[idx] && mapState.mobs[idx].boss) { mapState._forceBossUid = mapState.mobs[idx].uid; mapState._forceBossUntil = Date.now() + 10000; }   // 🔧 patch 56：記下剛強制出的王（uid＋10 秒寬限），js/07 自動迴避在寬限內不逃它；uid 唯一，舊紀錄不會誤傷之後出的怪
     // 弓：場上原本沒有任何敵人時，第一個出現的敵人不論主動/被動，都強制視為被動（搭配弓攻擊3秒延遲，可先手放風箏）
     if(!base.boss && player.eq.wpn && DB.items[player.eq.wpn.id] && DB.items[player.eq.wpn.id].isBow && !mapState.mobs.some((m, j) => m && j !== idx)) {
         mapState.mobs[idx].beh = '被動';   // 頭目除外，維持主動
