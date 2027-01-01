@@ -165,8 +165,14 @@ const RELIC_MOB_BOSS_NAMES = new Set();
     console.warn('[relic-stones] 52-tag-registry.js 尚未載入，將降級執行；請確認 index.html 將 52-tag-registry.js 排於 44-relic-stones.js 之前！');
   }
 
-  // 0a. 補回 6 顆曾被後續掉落表覆寫洗掉之遺物石（確保防重複掛回對應怪物，並正確納入階級與掉率正規化）
-  if (typeof MOB_DROPS !== 'undefined' && MOB_DROPS) {
+  // 🟣 珠珠自訂 patch 52：_RESTORE_DROPS 補回必須在 DOMContentLoaded 之後再跑一次。
+  //   根因：js/38 的 registerAdenKenRaid() 在載入時跑一次 init()，又在 DOMContentLoaded 時再跑一次，
+  //   第二次 Object.assign 會把【闇魂】三王整張掉落表蓋掉，洗掉 js/44 載入時補回的盾／珠／印。
+  //   本函式冪等（已存在就不重複 push）；js/44 比 js/38 晚載入，監聽器註冊順序在後，
+  //   保證補回發生在 js/38 第二次 init 之後。
+  function _rsReapplyRestoreDrops() {
+    if (typeof MOB_DROPS === 'undefined' || !MOB_DROPS) return;
+    if (typeof DB === 'undefined' || !DB || !DB.items) return;
     const _RESTORE_DROPS = [
       ['被侵蝕的瘋狂安塔瑞斯', 'relic_antharas_mad_fang'],
       ['恐怖的火炎蛋', 'relic_fireegg_orb'],
@@ -200,6 +206,9 @@ const RELIC_MOB_BOSS_NAMES = new Set();
       }
     }
   }
+
+  // 0a. 補回 6 顆曾被後續掉落表覆寫洗掉之遺物石（確保防重複掛回對應怪物，並正確納入階級與掉率正規化）
+  _rsReapplyRestoreDrops();
 
   // 0. 由 DB.mobs 與 MOB_DROPS 建立怪物等級／BOSS 反查表（判定遺物石真實掉落來源）
   const mobStatsByName = {};
@@ -492,6 +501,16 @@ const RELIC_MOB_BOSS_NAMES = new Set();
         id: 'npc_relic_artisan', n: '遺物工匠 · 歐林', title: '遺物鑲嵌與洗練',
         type: 'craft', spr: '1768'
       });
+    }
+  }
+  // 🟣 珠珠自訂 patch 52：見上方 _rsReapplyRestoreDrops 說明——頁面載入完成後再補一次，
+  //   蓋過 js/38 第二次 init 的覆寫；若本檔在 DOMContentLoaded 之後才載入則立即補一次。
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', _rsReapplyRestoreDrops);
+      if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('load', _rsReapplyRestoreDrops);
+    } else {
+      _rsReapplyRestoreDrops();
     }
   }
 })();
