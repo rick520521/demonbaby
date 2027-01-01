@@ -18,7 +18,7 @@ let _qualityUseCatalyst = false;
 // 升階步驟：index = 目前階級（0~3），升到 index+1。材料為「累加制」——完美/大師需要的圖騰/水晶數量已包含前面所有階段的份量。
 const QUALITY_UPGRADE_STEPS = [
   {   // 普通(0) → 優良(1)
-    successRate: 0.50, gold: 2000000,
+    successRate: 1.00, gold: 2000000,
     materials: [
       { id: 'new_item_145', name: '阿吐巴圖騰', count: 15 },
       { id: 'new_item_146', name: '那魯加圖騰', count: 15 },
@@ -28,7 +28,7 @@ const QUALITY_UPGRADE_STEPS = [
     ]
   },
   {   // 優良(1) → 精良(2)
-    successRate: 0.45, gold: 8000000,
+    successRate: 1.00, gold: 8000000,
     materials: [
       { id: 'new_item_145', name: '阿吐巴圖騰', count: 25 },
       { id: 'new_item_146', name: '那魯加圖騰', count: 25 },
@@ -42,7 +42,7 @@ const QUALITY_UPGRADE_STEPS = [
     ]
   },
   {   // 精良(2) → 完美(3)
-    successRate: 0.35, gold: 30000000,
+    successRate: 1.00, gold: 30000000,
     materials: [
       { id: 'new_item_145', name: '阿吐巴圖騰', count: 40 },
       { id: 'new_item_146', name: '那魯加圖騰', count: 40 },
@@ -58,7 +58,7 @@ const QUALITY_UPGRADE_STEPS = [
     ]
   },
   {   // 完美(3) → 大師(4)
-    successRate: 0.25, gold: 100000000,
+    successRate: 1.00, gold: 100000000,
     materials: [
       { id: 'new_item_145', name: '阿吐巴圖騰', count: 60 },
       { id: 'new_item_146', name: '那魯加圖騰', count: 60 },
