@@ -594,6 +594,19 @@ function applyPlayerHitstun() {
     state.pDmgTick = (state.pDmgTick || 0) - hs;   // 攻擊累加器倒退 → 下次攻擊延後 hs tick
     state._pStunCycle = true;
 }
+// 🩸 patch 60：tick 錯誤去重記錄（issue 2 在空 catch 下被掩蓋；同一標籤同一訊息 60 秒內只記一次）
+function _logTickErrorOnce(tag, e) {
+    try {
+        let _em = String((e && e.message) || e || '未知錯誤');
+        let _now = Date.now();
+        if (!state._tickErrLog) state._tickErrLog = {};
+        let _last = state._tickErrLog[tag];
+        if (!_last || _last.msg !== _em || (_now - _last.at) > 60000) {
+            state._tickErrLog[tag] = { msg: _em, at: _now };
+            logSys(`<span class="text-red-300">⚠️ ${tag}失敗：${_em}</span>`);
+        }
+    } catch (e2) {}
+}
 function tick() {
     if (typeof storyIsCutsceneLocked === 'function' && storyIsCutsceneLocked()) return;   // 🎬 主線頭目對峙／過場對話鎖定：完全凍結雙方與全隊行動與計時器
     if(!state.running || player.dead) return;
@@ -655,7 +668,7 @@ function tick() {
     if (state._junkSellAt == null) state._junkSellAt = state.ticks + JUNK_AUTOSELL_TICKS;   // 🗑️ 自動賣廢品倒數：預設 10 秒（JUNK_AUTOSELL_TICKS）
     if (state.ticks >= state._junkSellAt) { try { if (typeof autoSellJunk === 'function' && (!player || player.autoSellOn !== false)) autoSellJunk(); } catch (e) {} state._junkSellAt = state.ticks + JUNK_AUTOSELL_TICKS; }   // 🗑️ 倒數到→若「自動賣出」開啟(player.autoSellOn!==false·預設開)則賣出標示為廢品的物品並重新排程 10 秒；停止賣出時只重排程不賣。玩家手動標示廢品會把此時間往後推 10 秒（_bumpJunkSellTimer）。⚠️自動路徑 autoSellJunk() 不 saveGame（效能·靠其他存檔點落地）
     if (state._sacrificeTickAt == null) state._sacrificeTickAt = state.ticks + SACRIFICE_AUTO_TICKS;   // 🩸 patch 59：自動獻祭／自動熔煉倒數：每 10 秒掃描一次（比照廢品 JUNK_AUTOSELL_TICKS；與 autoSellOn 開關無關，獻祭／熔煉各自有簽章／保留量 opt-in 把關）
-    if (state.ticks >= state._sacrificeTickAt) { try { if (typeof runAutoSacrificeTick === 'function') runAutoSacrificeTick(); } catch (e) {} try { if (typeof runAutoFurnaceMeltTick === 'function') runAutoFurnaceMeltTick(); } catch (e) {} state._sacrificeTickAt = state.ticks + SACRIFICE_AUTO_TICKS; }
+    if (state.ticks >= state._sacrificeTickAt) { try { if (typeof runAutoSacrificeTick === 'function') runAutoSacrificeTick(); } catch (e) { _logTickErrorOnce('自動獻祭 tick ', e); } try { if (typeof runAutoFurnaceMeltTick === 'function') runAutoFurnaceMeltTick(); } catch (e) { _logTickErrorOnce('自動熔煉 tick ', e); } state._sacrificeTickAt = state.ticks + SACRIFICE_AUTO_TICKS; }
     if (state._rsAutoDismantleAt == null) state._rsAutoDismantleAt = state.ticks + 3000;   // ♻️ v4.57 遺物石自動分解：每 5 分鐘（3000 ticks）定期掃描背包一次（保留檢視／上鎖緩衝）
     if (state.ticks >= state._rsAutoDismantleAt) { try { if (typeof rsAutoDismantleSweep === 'function') rsAutoDismantleSweep(); } catch (e) {} state._rsAutoDismantleAt = state.ticks + 3000; }
     

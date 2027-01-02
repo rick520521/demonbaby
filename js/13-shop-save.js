@@ -2630,6 +2630,18 @@ function _itemTransactionCount(value) {
     if (!Number.isSafeInteger(count) || count <= 0) _itemTransactionAbort('物品數量無法安全計算');
     return count;
 }
+// 🩸 patch 60：交易內的數量安全取值（寬鬆版：不合法不 abort，由呼叫端清理）。
+//   根因（issue 2）：背包任一物品 cnt 損壞（0／字串／負數／小數），上方的嚴格版就 abort 整筆
+//   交易，獻祭／熔煉／製作全部被取消，且 tick 回報成功、每 10 秒無聲重試，物品永遠留在背包。
+//   undefined／null→1；可轉為正整數的字串／小數→取整；0／負數／無法解析／超過安全整數→null。
+function _itemTransactionSafeCount(value) {
+    if (value === undefined || value === null) return 1;
+    let n = (typeof value === 'number') ? value : Number(value);
+    if (!Number.isFinite(n)) return null;
+    n = Math.floor(n);
+    if (n <= 0 || !Number.isSafeInteger(n)) return null;
+    return n;
+}
 // 記錄原物件及原欄位，回復時保留 uid 物件、裝備引用與循環引用的身分。
 // 僅複製可變欄位表，不做 JSON 深拷貝，不把 DOM 或原型物件納入。
 function _snapshotItemTransactionObjects(roots) {
@@ -2674,7 +2686,18 @@ function runItemTransaction(label, action) {
         // 同時將角色身分讀取納入衝突檢查；不能對已刪除或已換人的存檔位扣料。
         if (!_roleSaveAllowed()) _itemTransactionAbort('角色存檔位已變更');
         // 合法舊存檔的缺省數量為 1；統一後再計算材料池，避免 undefined/字串參與加減。
-        for (let item of player.inv) item.cnt = _itemTransactionCount(item.cnt);
+        // 🩸 patch 60：改為就地清理而非 abort（issue 2 根因）：數量損壞的殘件（cnt 0／負數／
+        //   非數字）直接移除，字串／小數取整；快照在正規化前已建立，後續 abort 仍會還原殘件。
+        //   嚴格版 _itemTransactionCount 保留給單件合併路徑（js/01／js/08）使用。
+        for (let _i = 0; _i < player.inv.length; _i++) {
+            let _it = player.inv[_i]; if (!_it || !_it.id) continue;
+            let _safe = _itemTransactionSafeCount(_it.cnt);
+            if (_safe === null) {
+                let _nm = (typeof DB !== 'undefined' && DB.items && DB.items[_it.id] && DB.items[_it.id].n) || _it.id;
+                player.inv.splice(_i, 1); _i--;
+                try { logSys(`<span class="text-amber-300">⚠️ 已移除損壞的背包殘件：${_nm}（數量異常），不影響本次交易。</span>`); } catch (e) {}
+            } else if (_safe !== _it.cnt) { _it.cnt = _safe; }
+        }
         if (typeof _lkInvalidateWhCache === 'function') _lkInvalidateWhCache();
         result = action();
         if (tx.error) throw tx.error;

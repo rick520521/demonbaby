@@ -377,6 +377,18 @@ function setSacrificeKeepByIdx(idx, rawVal) {
 function _bumpSacrificeTimer() {
   if (typeof state !== 'undefined' && state) state._sacrificeTickAt = (state.ticks || 0) + (typeof SACRIFICE_AUTO_TICKS !== 'undefined' ? SACRIFICE_AUTO_TICKS : 100);
 }
+// 🩸 patch 60：自動獻祭失敗去重記錄（issue 2 在空 catch＋tick 回報成功下被掩蓋；同一訊息 60 秒內只記一次）
+//   獨立驗證指出：舊寫法用全域單一時間戳，不同訊息 60 秒內也會被壓掉——改為按訊息去重。
+let _sacTickFailLoggedAt = 0;
+let _sacTickFailLoggedMsg = '';
+function _logSacTickFailOnce(msg) {
+  if (typeof logSys !== 'function') return;
+  let _now = Date.now();
+  if (_now - _sacTickFailLoggedAt < 60000 && _sacTickFailLoggedMsg === msg) return;
+  _sacTickFailLoggedAt = _now;
+  _sacTickFailLoggedMsg = msg;
+  logSys(`<span class="text-red-300">🩸 ${msg}</span>`);
+}
 function runAutoSacrificeTick() {
   if (_sacrificeAutoRunning) return false;
   if (typeof player === 'undefined' || !player || !Array.isArray(player.inv)) return false;
@@ -413,7 +425,16 @@ function runAutoSacrificeTick() {
   if (!plan.length) return false;
   _sacrificeAutoRunning = true;
   try {
-    return !!_executeBloodSacrificePlan(plan, totalBlood, totalPieces, true);
+    // 🩸 patch 60：_executeBloodSacrificePlan 經交易鎖回傳 Promise 時，舊寫法 `!!promise` 永遠為真，
+    //   交易 abort 也被當成成功。改為依 promise 結果回報：失敗時留一條獻祭專屬訊息（60 秒去重）。
+    let _r = _executeBloodSacrificePlan(plan, totalBlood, totalPieces, true);
+    if (_r && typeof _r.then === 'function') {
+      _r.then(function (ok) { if (!ok) _logSacTickFailOnce('自動獻祭未完成：交易被取消（原因見上方訊息），10 秒後會再試一次。'); })
+        .catch(function (e) { _logSacTickFailOnce('自動獻祭失敗：' + (e && e.message ? String(e.message) : '未知錯誤') + '。'); });
+      return true;
+    }
+    if (!_r) _logSacTickFailOnce('自動獻祭未完成：交易被取消（原因見上方訊息），10 秒後會再試一次。');
+    return !!_r;
   } finally {
     _sacrificeAutoRunning = false;
   }

@@ -728,14 +728,12 @@ function _matchInvEquipCat(type, item, d, cat) {
 // 🔍 v4.42 A8：背包（武器／防具／道具）名稱搜尋狀態（輸入框位於 #tab-content-panel 層，renderTabs 不失焦）
 let _invSearchTerm = '';
 let _invSearchComposing = false;
-// 🗑️ patch 58：背包「只看廢品」篩選（武器／防具／道具三頁共用；開啟時三頁都只列已標廢品的物品）
-let _invJunkOnly = false;
-function toggleInvJunkOnly() { _invJunkOnly = !_invJunkOnly; renderTabs(true); }
-// 🗑️ patch 58：該分頁已標廢品的件數（顯示在「只看廢品」按鈕上）
-function _junkCountByType(type) {
+// 🩸 patch 60：該分頁已標獻祭的件數（顯示在「快速獻祭」按鈕上；比照 patch 58 的 _junkCountByType）
+//   patch 58 的「只看廢品」篩選（_invJunkOnly／toggleInvJunkOnly／_junkCountByType）已隨按鈕移除。
+function _sacrificeCountByType(type) {
     if (!player || !Array.isArray(player.inv)) return 0;
     return player.inv.filter(i => {
-        if (!i || !i.junk) return false;
+        if (!i || !i.sacrifice) return false;
         let d = DB.items[i.id]; if (!d) return false;
         if (type === 'wpn') return d.type === 'wpn';
         if (type === 'arm') return d.type === 'arm' || d.type === 'acc';
@@ -790,7 +788,6 @@ if (typeof document !== 'undefined' && document.addEventListener && !document._i
 }
 
 function matchInvEquipFilter(type, item, d) {
-    if (_invJunkOnly && !item.junk) return false;   // 🗑️ patch 58：只看廢品開啟時，非廢品不列出
     let cat = type === 'wpn' ? _invWpnCat : _invArmCat;
     let qual = type === 'wpn' ? _invWpnQual : _invArmQual;
     if (!_matchInvEquipCat(type, item, d, cat)) return false;
@@ -888,7 +885,7 @@ function renderTabs(force) {
         let _it = player.inv[_ii];
         if (!_it || !DB.items[_it.id]) continue;
         let _t = DB.items[_it.id].type;
-        let _s = itemSig(_it) + '.' + (_it.cnt||1) + '.' + (_it.lock?1:0) + '.' + (_it.junk?1:0);
+        let _s = itemSig(_it) + '.' + (_it.cnt||1) + '.' + (_it.lock?1:0) + '.' + (_it.junk?1:0) + '.' + (_it.sacrifice?1:0);   // 🩸 patch 60：獻祭旗標納入簽章，否則打勾後格子不重繪、標籤不出來
         if (_t === 'wpn') _wpnParts.push(_s);
         else if (_t === 'arm' || _t === 'acc') _armParts.push(_s);
         else _itemParts.push(_s);
@@ -898,11 +895,14 @@ function renderTabs(force) {
     let _qjWpnSig = (typeof quickJunk !== 'undefined' && quickJunk.wpn) ? (quickJunk.wpn.active ? '1:' + Object.keys(quickJunk.wpn.sel||{}).join(',') : '0') : '0';
     let _qjArmSig = (typeof quickJunk !== 'undefined' && quickJunk.arm) ? (quickJunk.arm.active ? '1:' + Object.keys(quickJunk.arm.sel||{}).join(',') : '0') : '0';
     let _qjItmSig = (typeof quickJunk !== 'undefined' && quickJunk.item) ? (quickJunk.item.active ? '1:' + Object.keys(quickJunk.item.sel||{}).join(',') : '0') : '0';
+    let _qsWpnSig = (typeof quickSacrifice !== 'undefined' && quickSacrifice.wpn) ? (quickSacrifice.wpn.active ? '1:' + Object.keys(quickSacrifice.wpn.sel||{}).join(',') : '0') : '0';   // 🩸 patch 60
+    let _qsArmSig = (typeof quickSacrifice !== 'undefined' && quickSacrifice.arm) ? (quickSacrifice.arm.active ? '1:' + Object.keys(quickSacrifice.arm.sel||{}).join(',') : '0') : '0';   // 🩸 patch 60
+    let _qsItmSig = (typeof quickSacrifice !== 'undefined' && quickSacrifice.item) ? (quickSacrifice.item.active ? '1:' + Object.keys(quickSacrifice.item.sel||{}).join(',') : '0') : '0';   // 🩸 patch 60
     let _sub = {
         equip: `${_eqSig}#${player.cls}#${player.lv}#${player.classicMode?1:0}#${(player.skills||[]).includes('sk_warrior_dualaxe')?1:0}#${_dd.weightPct||0}.${_dd.loadTier||0}`,
-        wpn:   `${_wpnParts.join(';')}#${player.cls}#${player.lv}#${_skSig}#${_statSum}#${_invWpnCat}.${_invWpnQual}#${_invSearchTerm}#${_qeWpnSig}#${_qjWpnSig}#${_invJunkOnly ? 1 : 0}`,
-        arm:   `${_armParts.join(';')}#${player.cls}#${player.lv}#${_skSig}#${_statSum}#${_invArmCat}.${_invArmQual}#${_invSearchTerm}#${_qeArmSig}#${_qjArmSig}#${_invJunkOnly ? 1 : 0}`,
-        item:  `${_itemParts.join(';')}#${player.cls}#${player.lv}#${_skSig}#${_invItemCat}.${_invRelicTier}.${_invRelicSlot}.${_invRelicPart}.${_invRelicExcl ? 1 : 0}#${_invSearchTerm}#${_qjItmSig}#${_invJunkOnly ? 1 : 0}`,
+        wpn:   `${_wpnParts.join(';')}#${player.cls}#${player.lv}#${_skSig}#${_statSum}#${_invWpnCat}.${_invWpnQual}#${_invSearchTerm}#${_qeWpnSig}#${_qjWpnSig}#${_qsWpnSig}`,
+        arm:   `${_armParts.join(';')}#${player.cls}#${player.lv}#${_skSig}#${_statSum}#${_invArmCat}.${_invArmQual}#${_invSearchTerm}#${_qeArmSig}#${_qjArmSig}#${_qsArmSig}`,
+        item:  `${_itemParts.join(';')}#${player.cls}#${player.lv}#${_skSig}#${_invItemCat}.${_invRelicTier}.${_invRelicSlot}.${_invRelicPart}.${_invRelicExcl ? 1 : 0}#${_invSearchTerm}#${_qjItmSig}#${_qsItmSig}`,
         skill: `${_skSig}#${(player.grantedSkills||[]).join(',')}#${player.cls}#${player.lv}#${player.elfEle||''}#${player.mastery||''}#${Math.round(_dd.magicDmg||0)}.${Math.round(_dd.mr||0)}`
     };
     let _prevSub = renderTabs._subSig || {};
@@ -1155,7 +1155,7 @@ if (_dirtyWpn || _dirtyArm || _dirtyItem) player.inv.forEach(i => {
         ? `<span style="position:absolute;top:1px;right:2px;font-size:10px;line-height:1;font-weight:700;color:#fef08a;text-shadow:0 1px 2px #000,0 0 2px #000;pointer-events:none;z-index:3;">×${i.cnt > 999 ? '999+' : i.cnt}</span>`
         : '';
     // 內容組合 (加入了 statusTag)
-    let _rowInner = `<div class="classic-item-main"><div class="classic-icon-box">${imgHtml}${_invCornerTier}${_invTopSlot}${_invRelicStack}${_invCornerValue}</div><div class="classic-name-box"><span class="${getItemColor(i)} font-bold">${getItemFullName(i)}</span><span class="classic-item-flags">${statusTag}</span></div>${i.lock ? '<span class="classic-item-lock-badge" aria-hidden="true">🔒</span>' : ''}${(i.junk && !i.lock) ? '<span class="classic-item-junk-label">廢品</span>' : ''}</div>`;   // 方格狀態：上鎖右上角；廢品灰階＋底部紅字
+    let _rowInner = `<div class="classic-item-main"><div class="classic-icon-box">${imgHtml}${_invCornerTier}${_invTopSlot}${_invRelicStack}${_invCornerValue}</div><div class="classic-name-box"><span class="${getItemColor(i)} font-bold">${getItemFullName(i)}</span><span class="classic-item-flags">${statusTag}</span></div>${i.lock ? '<span class="classic-item-lock-badge" aria-hidden="true">🔒</span>' : ''}${(i.junk && !i.lock) ? '<span class="classic-item-junk-label">廢品</span>' : ''}${(i.sacrifice && !i.lock) ? `<span class="classic-item-sacrifice-label" style="${(i.junk && !i.lock) ? 'bottom:11px;' : ''}">獻祭</span>` : ''}</div>`;   // 方格狀態：上鎖右上角；廢品灰階＋底部紅字；🩸 patch 60：獻祭同樣底部紅字，廢品＋獻祭並存時獻祭在上層
 
     // ⚡ 快速強化模式：對應分頁啟用且為可強化裝備（未鎖定）時，右側顯示勾選欄，點整列切換勾選
     let _qeType = (d.type === 'wpn' && !d.isArrow) ? 'wpn' : ((d.type === 'arm' || d.type === 'acc') ? 'arm' : null);
@@ -1170,6 +1170,15 @@ if (_dirtyWpn || _dirtyArm || _dirtyItem) player.inv.forEach(i => {
         el.innerHTML = `<div class="flex items-center justify-between gap-2">${_rowInner}<input type="checkbox" class="pointer-events-none w-4 h-4 mr-1 flex-shrink-0" ${_checked ? 'checked' : ''}></div>`;
         if (_checked) el.className += ' ring-2 ring-amber-500/70';
         el.onclick = () => toggleQuickJunkItem(_qjType, i.uid);
+    } else if (typeof quickSacrifice !== 'undefined' && quickSacrifice[_qjType].active && _qsCanSelect(d, i, _qjType)) {   // 🩸 patch 60：快速獻祭勾選欄（比照快速廢品；右側顯示可得血滴＝單件血滴×（持有−保留量））
+        let _checked = !!quickSacrifice[_qjType].sel[i.uid];
+        let _bv = (typeof calcBloodSacrificeValue === 'function') ? calcBloodSacrificeValue(i) : 0;
+        let _bq = (typeof _bloodItemMaxCnt === 'function') ? _bloodItemMaxCnt(i) : (i.cnt || 1);
+        let _bk = (typeof getSacrificeKeepForSig === 'function' && typeof itemSig === 'function') ? getSacrificeKeepForSig(itemSig(i)) : 0;
+        let _bTot = Math.max(0, _bv * Math.max(0, _bq - _bk));
+        el.innerHTML = `<div class="flex items-center justify-between gap-2">${_rowInner}<span class="text-red-300 text-xs font-bold whitespace-nowrap flex-shrink-0">🩸${_bTot}滴</span><input type="checkbox" class="pointer-events-none w-4 h-4 mr-1 flex-shrink-0" ${_checked ? 'checked' : ''}></div>`;
+        if (_checked) el.className += ' ring-2 ring-red-500/70';
+        el.onclick = () => toggleQuickSacrificeItem(_qjType, i.uid);
     } else {
         el.innerHTML = _rowInner;
         // 🖱️ v3.0.38 雙擊快速操作（用戶要求）：可使用型道具（藥水/卷軸/技能書/有效果的 misc）雙擊直接使用、
@@ -1215,7 +1224,7 @@ if (_dirtyWpn || _dirtyArm || _dirtyItem) player.inv.forEach(i => {
         let _cat = getInvItemCategory(i.id, d);
         _invCatCounts.all++;
         _invCatCounts[_cat] = (_invCatCounts[_cat] || 0) + 1;
-        if ((_invItemCat === 'all' || _cat === _invItemCat) && _matchInvRelicFilter(i, d) && _invMatchSearch(i, d) && (!_invJunkOnly || i.junk)) iDiv.appendChild(el);   // 🗑️ patch 58：只看廢品開啟時，非廢品不列出
+        if ((_invItemCat === 'all' || _cat === _invItemCat) && _matchInvRelicFilter(i, d) && _invMatchSearch(i, d)) iDiv.appendChild(el);
     }
 });
     // 🎨 v3.0.40 1.8 物品介面：僅對有重建的分頁搬入八格皮膚的可捲動區。
@@ -2814,6 +2823,16 @@ function openModal(item, isEq, slot) {
         }
     }
 
+    // 🩸 patch 60：熔煉爐白名單材料的背包彈窗保留量設定（設定入口搬到背包；判定不變：
+    //   只有已個別設定保留量的材料，超過保留量的部分才每 10 秒自動熔煉（runAutoFurnaceMeltTick））
+    if (!isEq && typeof isFurnaceMeltableId === 'function' && isFurnaceMeltableId(item.id)) {
+        let _fk = (typeof getFurnaceKeepFor === 'function') ? getFurnaceKeepFor(item.id) : 50;
+        let _fkSet = !!(player && player.furnace && player.furnace.keepById && Object.prototype.hasOwnProperty.call(player.furnace.keepById, item.id));
+        act += `<div class="col-span-2 w-full border border-orange-800 bg-orange-950/60 rounded px-2 py-2 mt-2">`
+             + `<label class="flex items-center justify-center gap-2 text-sm font-bold text-orange-200">熔煉保留量 <input type="number" min="0" max="99999" step="1" value="${_fk}" class="w-20 bg-slate-900 border border-orange-700 rounded px-1 py-0.5 text-center text-orange-100" onchange="setFurnaceKeepFromPopup('${item.id}', this.value)"> 件</label>`
+             + `<div class="text-xs text-orange-200/80 text-center mt-1">設了保留量，超過的部分每 10 秒自動熔煉（不用進熔煉爐）；保留量與預設 50 相同時視為未設定。${_fkSet ? '目前：已設定，超過保留量的部分會自動熔煉。' : '目前：未設定，不會自動熔煉。'}</div></div>`;
+    }
+
     document.getElementById('modal-actions').innerHTML = act;
 
     // === 旁邊顯示「目前裝備中」對應欄位，方便比對（僅背包中的武器/防具/飾品，箭矢除外）===
@@ -3354,7 +3373,7 @@ function buildQuickEnhanceHeader(type) {
 
 // 注意：renderTabs 有「背包/裝備內容簽章」快取，內容未變會提早 return。快速強化只改 quickEnh 狀態（不在簽章內），
 //       故這些切換一律用 renderTabs(true) 強制重建，否則畫面不會更新。
-function toggleQuickEnhance(type) { if (quickJunk[type] && quickJunk[type].active) { quickJunk[type].active = false; quickJunk[type].sel = {}; } let st = quickEnh[type]; st.active = true; if (st.target == null) st.target = 6; st.sel = {}; renderTabs(true); }
+function toggleQuickEnhance(type) { if (quickJunk[type] && quickJunk[type].active) { quickJunk[type].active = false; quickJunk[type].sel = {}; } if (typeof quickSacrifice !== 'undefined' && quickSacrifice[type] && quickSacrifice[type].active) { quickSacrifice[type].active = false; quickSacrifice[type].sel = {}; quickSacrifice[type].known = {}; } let st = quickEnh[type]; st.active = true; if (st.target == null) st.target = 6; st.sel = {}; renderTabs(true); }
 function cancelQuickEnhance(type) { let st = quickEnh[type]; st.active = false; st.sel = {}; renderTabs(true); }
 function quickEnhanceSelectAll(type, checked) { let st = quickEnh[type]; st.sel = {}; if (checked) _qeEligibleItems(type).forEach(i => st.sel[i.uid] = true); renderTabs(true); }
 function toggleQuickItem(type, uid) { let st = quickEnh[type]; if (st.sel[uid]) delete st.sel[uid]; else st.sel[uid] = true; renderTabs(true); }
@@ -3425,7 +3444,6 @@ function runQuickEnhance(type) {
 //    保留供日後出現 type:'misc'/藥水卷軸類的 noJunk 物品使用。
 function _qjCanSelect(d, i, type) {
     if (!d || i.lock || d.noJunk) return false;   // 🎴 noJunk(收集冊等)不納入快速廢品
-    if (_invJunkOnly && !i.junk) return false;   // 🗑️ patch 58：只看廢品開啟時，快速廢品面板只列已標廢品者（解除專用清單）
     if (type === 'wpn') return d.type === 'wpn' && matchInvEquipFilter('wpn', i, d);
     if (type === 'arm') return (d.type === 'arm' || d.type === 'acc') && matchInvEquipFilter('arm', i, d);
     if (d.type === 'wpn' || d.type === 'arm' || d.type === 'acc') return false;
@@ -3490,6 +3508,8 @@ function buildQuickHeader(type) {
     if (hasEnh && quickEnh[type].active) return buildQuickEnhanceHeader(type);   // 強化進行中：沿用原強化表頭
     let jnk = quickJunk[type];
     if (jnk.active) _qjSync(type);   // 🔧 渲染前先同步新掉落物品到面板狀態（新廢品預先勾選），確認時才不會誤取消其標記
+    let qsc = quickSacrifice[type];   // 🩸 patch 60
+    if (qsc.active) _qsSync(type);   // 🩸 patch 60：同上，渲染前先同步新掉落物品（已獻祭者預先勾選）
     let hdr = document.createElement('div');
     hdr.className = 'sticky top-0 z-10 bg-slate-800 pb-2';   // 🔧 遮擋條改用與框底色(.panel=#1e293b=slate-800)相同色→融入面板不突兀；仍為不透明：滾動時物品不會從按鈕上/下方透出
     // 🔧 表頭上緣亦覆蓋容器的 12px 上內距(p-3)：往上拉時 sticky 黏在裁切邊(top/margin-top:-12)、paddingTop:12 維持按鈕原位 → 物品也不會從按鈕「上方」透出（滾動後＝滾動前）。用 inline style（Tailwind CDN JIT 不保證新 class 即時生成）
@@ -3499,32 +3519,52 @@ function buildQuickHeader(type) {
         let eligible = _qjEligibleItems(type);
         let allSel = eligible.length > 0 && eligible.every(i => jnk.sel[i.uid]);
         let someSel = eligible.some(i => jnk.sel[i.uid]);
+        // 🩸 patch 60：一鍵全部解除廢品改放快速廢品面板（原在「只看廢品」列；只看廢品已移除，功能保留）
+        //   面板開啟就顯示（比照原列：篩選開啟即顯示，不論當下有無廢品），件數為全部背包的廢品總數。
+        let _junkTotal = (player && Array.isArray(player.inv)) ? player.inv.filter(_ji => _ji && _ji.junk).length : 0;
+        let _junkRow = `<div class="flex items-center gap-2 bg-slate-900/80 border border-amber-800/60 rounded p-1 mt-1"><span class="text-xs text-amber-200 whitespace-nowrap">已標廢品（${_junkTotal} 件）</span><label class="flex items-center gap-1 text-xs text-slate-300 cursor-pointer select-none whitespace-nowrap ml-auto"><input type="checkbox" class="junk-only-clear-prefs w-4 h-4" checked> 同時取消以後同類自動標記</label><button onclick="unmarkAllJunk(this)" class="btn border-red-700 bg-red-900 hover:bg-red-800 px-2 py-1 text-xs font-bold text-red-100 rounded whitespace-nowrap">✖ 全部解除</button></div>`;
         hdr.innerHTML = `<div class="flex items-center gap-1 bg-slate-900/80 border border-amber-800/60 rounded p-1">
             <button onclick="cancelQuickJunk('${type}')" class="btn border-slate-600 bg-slate-700 hover:bg-slate-600 px-2 py-1 text-xs font-bold text-white rounded">取消</button>
             <button onclick="runQuickJunk('${type}')" class="btn border-amber-600 bg-amber-800 hover:bg-amber-700 px-2 py-1 text-xs font-bold text-amber-100 rounded">確認</button>
             <label class="flex items-center gap-1 text-xs text-slate-300 cursor-pointer select-none whitespace-nowrap ml-auto"><input type="checkbox" ${allSel ? 'checked' : ''} onchange="quickJunkSelectAll('${type}', this.checked)"> 全選</label>
-        </div>${qBar}`;
+        </div>${_junkRow}${qBar}`;
         let cb = hdr.querySelector('label input'); if (cb) cb.indeterminate = someSel && !allSel;
         return hdr;
     }
-    // 皆未啟用：顯示按鈕（武器/防具有強化＋廢品；道具僅廢品）
+    if (qsc.active) {   // 🩸 patch 60：快速獻祭進行中：取消／確認／全選＋即時總血滴（確認時列出件數與總血滴）
+        let eligible = _qsEligibleItems(type);
+        let allSel = eligible.length > 0 && eligible.every(i => qsc.sel[i.uid]);
+        let someSel = eligible.some(i => qsc.sel[i.uid]);
+        let _selN = Object.keys(qsc.sel || {}).length;
+        let _blood = _qsSelectedBlood(type);
+        let _note = (type === 'item') ? `<div class="text-xs text-slate-400 mt-1 px-1">此分頁沒有可獻祭的裝備（武器／防具／飾品）；材料請在物品詳情設定保留量自動熔煉。</div>` : '';
+        hdr.innerHTML = `<div class="flex items-center gap-1 bg-slate-900/80 border border-red-800/60 rounded p-1">
+            <button onclick="cancelQuickSacrifice('${type}')" class="btn border-slate-600 bg-slate-700 hover:bg-slate-600 px-2 py-1 text-xs font-bold text-white rounded">取消</button>
+            <button onclick="runQuickSacrifice('${type}')" class="btn border-red-600 bg-red-800 hover:bg-red-700 px-2 py-1 text-xs font-bold text-red-100 rounded">確認獻祭（${_selN} 件・${_blood} 滴）</button>
+            <label class="flex items-center gap-1 text-xs text-slate-300 cursor-pointer select-none whitespace-nowrap ml-auto"><input type="checkbox" ${allSel ? 'checked' : ''} onchange="quickSacrificeSelectAll('${type}', this.checked)"> 全選</label>
+        </div>${_note}${qBar}`;
+        let cb = hdr.querySelector('label input'); if (cb) cb.indeterminate = someSel && !allSel;
+        return hdr;
+    }
+    // 皆未啟用：顯示按鈕（武器/防具有強化＋廢品＋獻祭；道具僅廢品＋獻祭）
     let btns = '';
     if (hasEnh) btns += `<button onclick="toggleQuickEnhance('${type}')" class="flex-1 btn border-blue-700 bg-blue-900/70 hover:bg-blue-800 py-1.5 text-sm font-bold text-blue-200 rounded shadow">⚡ 快速強化</button>`;
     btns += `<button onclick="toggleQuickJunk('${type}')" class="flex-1 btn border-amber-700 bg-amber-900/60 hover:bg-amber-800 py-1.5 text-sm font-bold text-amber-200 rounded shadow">🗑️ 快速廢品</button>`;
-    // 🗑️ patch 58：只看廢品篩選（按鈕顯示該分頁廢品件數；開啟時三頁都只列廢品，解除後不用翻分頁找）
-    let _jc = _junkCountByType(type);
-    btns += `<button onclick="toggleInvJunkOnly()" class="flex-1 btn ${_invJunkOnly ? 'border-amber-400 bg-amber-700 hover:bg-amber-600 text-amber-50' : 'border-amber-700 bg-amber-900/60 hover:bg-amber-800 text-amber-200'} py-1.5 text-sm font-bold rounded shadow">${_invJunkOnly ? '✓ ' : ''}🗑️ 只看廢品${_jc > 0 ? `（${_jc}）` : ''}</button>`;
-    // 🗑️ patch 58：篩選開啟時顯示一鍵全部解除列（預設同時刪記憶，可取消勾選只清旗標；解除後自動回到全部顯示）
-    let _junkRow = '';
-    if (_invJunkOnly) {
-        _junkRow = `<div class="flex items-center gap-2 bg-slate-900/80 border border-amber-800/60 rounded p-1 mt-1"><span class="text-xs text-amber-200 whitespace-nowrap">只顯示廢品（${_jc} 件）</span><label class="flex items-center gap-1 text-xs text-slate-300 cursor-pointer select-none whitespace-nowrap ml-auto"><input type="checkbox" class="junk-only-clear-prefs w-4 h-4" checked> 同時取消以後同類自動標記</label><button onclick="unmarkAllJunk(this)" class="btn border-red-700 bg-red-900 hover:bg-red-800 px-2 py-1 text-xs font-bold text-red-100 rounded whitespace-nowrap">✖ 全部解除</button></div>`;
+    // 🩸 patch 60：只看廢品改成快速獻祭（按鈕顯示該分頁已標獻祭件數；未攻下妖魔堡時灰掉提示）
+    let _sc = _sacrificeCountByType(type);
+    let _qsOwns = (typeof clanOwnsCastle === 'function') ? clanOwnsCastle('orc_fortress') : false;
+    if (_qsOwns) {
+        btns += `<button onclick="toggleQuickSacrifice('${type}')" class="flex-1 btn border-red-800 bg-red-950 hover:bg-red-900 py-1.5 text-sm font-bold text-red-200 rounded shadow">🩸 快速獻祭${_sc > 0 ? `（${_sc}）` : ''}</button>`;
+    } else {
+        btns += `<button disabled title="攻下妖魔堡後開放" class="flex-1 btn border-slate-700 bg-slate-800/60 py-1.5 text-sm font-bold text-slate-500 rounded shadow cursor-not-allowed">🩸 快速獻祭（攻下妖魔堡後開放）</button>`;
     }
-    hdr.innerHTML = `<div class="flex gap-1">${btns}</div>${_junkRow}${qBar}`;
+    hdr.innerHTML = `<div class="flex gap-1">${btns}</div>${qBar}`;
     return hdr;
 }
 // 啟用快速廢品：取消同分頁快速強化＋預先勾選「已是廢品」者（用戶要求：廢品一開始就是勾選中）
 function toggleQuickJunk(type) {
     if ((type === 'wpn' || type === 'arm') && quickEnh[type].active) { quickEnh[type].active = false; quickEnh[type].sel = {}; }
+    if (typeof quickSacrifice !== 'undefined' && quickSacrifice[type].active) { quickSacrifice[type].active = false; quickSacrifice[type].sel = {}; quickSacrifice[type].known = {}; }   // 🩸 patch 60：快速獻祭與快速廢品互斥
     let st = quickJunk[type]; st.active = true; st.sel = {}; st.known = {};
     _qjEligibleItems(type).forEach(i => { st.known[i.uid] = true; if (i.junk) st.sel[i.uid] = true; });   // 開啟當下：全部納入 known，已是廢品者預先勾選
     renderTabs(true);
@@ -3559,6 +3599,88 @@ function runQuickJunk(type) {
     saveGame();
 }
 
+// ========== 🩸 patch 60：快速獻祭（批次標記獻祭；比照快速廢品面板）==========
+//   資格判定（單一真相）：渲染端（背包列勾選框）與執行端（_qsEligibleItems）都用它。
+//   僅武器／防具／飾品（未鎖定、非 noJunk／非遺物）；道具分頁沒有可獻祭的裝備。
+function _qsCanSelect(d, i, type) {
+    if (!d || !i || i.lock) return false;
+    if (typeof isBloodSacrificeEligibleItem === 'function') {
+        if (!isBloodSacrificeEligibleItem(i)) return false;
+    } else if (!(d.type === 'wpn' || d.type === 'arm' || d.type === 'acc') || d.noJunk || d.relic) return false;
+    if (type === 'wpn') return d.type === 'wpn' && matchInvEquipFilter('wpn', i, d);
+    if (type === 'arm') return (d.type === 'arm' || d.type === 'acc') && matchInvEquipFilter('arm', i, d);
+    return false;   // 道具分頁：無可獻祭裝備
+}
+// 該分頁可批次標記獻祭的背包物品（未鎖定）：wpn=武器、arm=防具/飾品、item=無
+function _qsEligibleItems(type) {
+    if (!player || !Array.isArray(player.inv)) return [];
+    return player.inv.filter(i => { let d = DB.items[i.id]; return d && _qsCanSelect(d, i, type); });
+}
+// 面板開啟後才掉落／新增的可獻祭物品：比照 _qjSync 納入面板——標記 known，且「已是獻祭」者預先勾選
+function _qsSync(type) {
+    let st = quickSacrifice[type]; if (!st.active) return;
+    if (!st.known) st.known = {};
+    _qsEligibleItems(type).forEach(i => { if (!st.known[i.uid]) { st.known[i.uid] = true; if (i.sacrifice) st.sel[i.uid] = true; } });
+}
+// 勾選中的獻祭預計總血滴（單件血滴 ×（持有 − 保留量），比照 runAutoSacrificeTick 的算法）
+function _qsSelectedBlood(type) {
+    let st = quickSacrifice[type]; if (!st || !st.sel) return 0;
+    let tot = 0;
+    _qsEligibleItems(type).forEach(i => {
+        if (!st.sel[i.uid]) return;
+        let bv = (typeof calcBloodSacrificeValue === 'function') ? calcBloodSacrificeValue(i) : 0;
+        let mq = (typeof _bloodItemMaxCnt === 'function') ? _bloodItemMaxCnt(i) : (i.cnt || 1);
+        let keep = (typeof getSacrificeKeepForSig === 'function' && typeof itemSig === 'function') ? getSacrificeKeepForSig(itemSig(i)) : 0;
+        tot += Math.max(0, bv * Math.max(0, mq - keep));
+    });
+    return tot;
+}
+// 啟用快速獻祭：取消同分頁快速強化／快速廢品＋預先勾選「已是獻祭」者
+function toggleQuickSacrifice(type) {
+    if (typeof clanOwnsCastle === 'function' && !clanOwnsCastle('orc_fortress')) return;   // 未攻下妖魔堡不開放
+    if ((type === 'wpn' || type === 'arm') && quickEnh[type].active) { quickEnh[type].active = false; quickEnh[type].sel = {}; }
+    if (quickJunk[type].active) { quickJunk[type].active = false; quickJunk[type].sel = {}; quickJunk[type].known = {}; }
+    let st = quickSacrifice[type]; st.active = true; st.sel = {}; st.known = {};
+    _qsEligibleItems(type).forEach(i => { st.known[i.uid] = true; if (i.sacrifice) st.sel[i.uid] = true; });   // 開啟當下：全部納入 known，已是獻祭者預先勾選
+    renderTabs(true);
+}
+function cancelQuickSacrifice(type) { let st = quickSacrifice[type]; st.active = false; st.sel = {}; st.known = {}; renderTabs(true); }
+function quickSacrificeSelectAll(type, checked) { let st = quickSacrifice[type]; st.sel = {}; if (checked) _qsEligibleItems(type).forEach(i => st.sel[i.uid] = true); renderTabs(true); }
+function toggleQuickSacrificeItem(type, uid) { let st = quickSacrifice[type]; if (st.sel[uid]) delete st.sel[uid]; else st.sel[uid] = true; renderTabs(true); }
+// 確認：依勾選最終狀態設定每件 sacrifice（勾＝獻祭、未勾＝取消獻祭），同步 sacrificePrefs；
+//   新標記者設 sacrificeSince＝現在，走同一個 60 秒寬限＋自動獻祭迴圈（runAutoSacrificeTick）
+function runQuickSacrifice(type) {
+    let st = quickSacrifice[type];
+    _qsSync(type);   // 確認前再同步一次：戰鬥節流期間剛掉落的獻祭裝備也納入並預先勾選，避免被當未勾選誤取消標記
+    if (!player.sacrificePrefs) player.sacrificePrefs = {};
+    let marked = 0, unmarked = 0, blood = 0;
+    _qsEligibleItems(type).forEach(i => {
+        let want = !!st.sel[i.uid];
+        if (want === !!i.sacrifice) return;   // 無變動
+        if (want) {
+            i.sacrifice = true;
+            player.sacrificePrefs[itemSig(i)] = true;
+            i.sacrificeSince = Date.now();
+            delete i._userKeepSacrifice;
+            marked++;
+            let bv = (typeof calcBloodSacrificeValue === 'function') ? calcBloodSacrificeValue(i) : 0;
+            let mq = (typeof _bloodItemMaxCnt === 'function') ? _bloodItemMaxCnt(i) : (i.cnt || 1);
+            let keep = (typeof getSacrificeKeepForSig === 'function') ? getSacrificeKeepForSig(itemSig(i)) : 0;
+            blood += Math.max(0, bv * Math.max(0, mq - keep));
+        } else {
+            i.sacrifice = false;
+            delete i.sacrificeSince;
+            delete player.sacrificePrefs[itemSig(i)];
+            if (player.sacrificeKeepBySig) delete player.sacrificeKeepBySig[itemSig(i)];
+            unmarked++;
+        }
+    });
+    st.active = false; st.sel = {}; st.known = {};
+    logSys(`<span class="text-red-300 font-bold">快速獻祭完成：</span>標記 ${marked} 件（預計 ${blood} 滴血）、取消 ${unmarked} 件。60 秒後自動獻祭。`);
+    renderTabs(true);
+    saveGame();
+}
+
 // 🗑️ patch 58：一鍵全部解除廢品（「只看廢品」篩選開啟時顯示）：清掉背包內全部 junk 旗標。
 //    預設同時刪除對應簽章的廢品記憶（以後掉到完全相同的東西不再自動標記）；取消勾選則只清旗標、記憶保留。
 //    規則標記者比照單件取消設 _userKeep 豁免（儲存規則前不再重標）。解除後自動關掉篩選、回到全部顯示。
@@ -3574,7 +3696,6 @@ function unmarkAllJunk(btn) {
         if (i._ruleJunk) { i._userKeep = true; i._ruleJunk = false; }
         i.junk = false; delete i.junkSince; delete i._autoSellQty; n++;
     });
-    _invJunkOnly = false;
     logSys(`<span class="text-amber-300 font-bold">全部解除廢品：</span>已解除 ${n} 件${clearPrefs ? `，同時刪除 ${mem} 條廢品記憶（以後同類不再自動標記）` : '（廢品記憶保留，以後掉到相同的仍會自動標記）'}。`);
     renderTabs(true);
     saveGame();
@@ -3634,6 +3755,16 @@ function toggleSacrifice(uid) {
     else { let _cp = true; let _cb = (typeof document !== 'undefined') ? document.getElementById('sacrifice-clear-pref') : null; if (_cb) _cp = _cb.checked; if (_cp) { delete player.sacrificePrefs[itemSig(item)]; delete player.sacrificeKeepBySig[itemSig(item)]; } delete item.sacrificeSince; }   // 🩸 patch 59：解除時可選是否同時刪記憶（預設刪；彈窗「同時取消以後同類自動標記」未勾＝只清旗標、記憶保留）
     openModal(item, false);
     renderTabs();
+}
+
+// 🩸 patch 60：背包彈窗改熔煉保留量（寫入 player.furnace.keepById；與預設相同＝刪除 keepById，
+//   見 js/53 setFurnaceKeepFor），改完重開彈窗顯示最新狀態；setFurnaceKeepFor 內已 saveGame
+function setFurnaceKeepFromPopup(itemId, rawVal) {
+    if (typeof setFurnaceKeepFor !== 'function') return;
+    setFurnaceKeepFor(itemId, rawVal);
+    let it = player.inv.find(i => i && i.id === itemId);
+    if (it) openModal(it, false);
+    renderTabs(true);
 }
 
 // 一鍵排列：依規則重新排序背包（武器 / 防具飾品 / 道具 各自分頁內排序）
