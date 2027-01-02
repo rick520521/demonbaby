@@ -728,6 +728,20 @@ function _matchInvEquipCat(type, item, d, cat) {
 // 🔍 v4.42 A8：背包（武器／防具／道具）名稱搜尋狀態（輸入框位於 #tab-content-panel 層，renderTabs 不失焦）
 let _invSearchTerm = '';
 let _invSearchComposing = false;
+// 🗑️ patch 58：背包「只看廢品」篩選（武器／防具／道具三頁共用；開啟時三頁都只列已標廢品的物品）
+let _invJunkOnly = false;
+function toggleInvJunkOnly() { _invJunkOnly = !_invJunkOnly; renderTabs(true); }
+// 🗑️ patch 58：該分頁已標廢品的件數（顯示在「只看廢品」按鈕上）
+function _junkCountByType(type) {
+    if (!player || !Array.isArray(player.inv)) return 0;
+    return player.inv.filter(i => {
+        if (!i || !i.junk) return false;
+        let d = DB.items[i.id]; if (!d) return false;
+        if (type === 'wpn') return d.type === 'wpn';
+        if (type === 'arm') return d.type === 'arm' || d.type === 'acc';
+        return d.type !== 'wpn' && d.type !== 'arm' && d.type !== 'acc';
+    }).length;
+}
 function _invSearchNorm(s) {
     return String(s || '').toLowerCase().replace(/[\s\u3000\-_\/\\'"`~!@#$%^&*()[\]{}|:;,.，。！？、＋+=＝<>《》「」『』【】（）]/g, '');
 }
@@ -776,6 +790,7 @@ if (typeof document !== 'undefined' && document.addEventListener && !document._i
 }
 
 function matchInvEquipFilter(type, item, d) {
+    if (_invJunkOnly && !item.junk) return false;   // 🗑️ patch 58：只看廢品開啟時，非廢品不列出
     let cat = type === 'wpn' ? _invWpnCat : _invArmCat;
     let qual = type === 'wpn' ? _invWpnQual : _invArmQual;
     if (!_matchInvEquipCat(type, item, d, cat)) return false;
@@ -885,9 +900,9 @@ function renderTabs(force) {
     let _qjItmSig = (typeof quickJunk !== 'undefined' && quickJunk.item) ? (quickJunk.item.active ? '1:' + Object.keys(quickJunk.item.sel||{}).join(',') : '0') : '0';
     let _sub = {
         equip: `${_eqSig}#${player.cls}#${player.lv}#${player.classicMode?1:0}#${(player.skills||[]).includes('sk_warrior_dualaxe')?1:0}#${_dd.weightPct||0}.${_dd.loadTier||0}`,
-        wpn:   `${_wpnParts.join(';')}#${player.cls}#${player.lv}#${_skSig}#${_statSum}#${_invWpnCat}.${_invWpnQual}#${_invSearchTerm}#${_qeWpnSig}#${_qjWpnSig}`,
-        arm:   `${_armParts.join(';')}#${player.cls}#${player.lv}#${_skSig}#${_statSum}#${_invArmCat}.${_invArmQual}#${_invSearchTerm}#${_qeArmSig}#${_qjArmSig}`,
-        item:  `${_itemParts.join(';')}#${player.cls}#${player.lv}#${_skSig}#${_invItemCat}.${_invRelicTier}.${_invRelicSlot}.${_invRelicPart}.${_invRelicExcl ? 1 : 0}#${_invSearchTerm}#${_qjItmSig}`,
+        wpn:   `${_wpnParts.join(';')}#${player.cls}#${player.lv}#${_skSig}#${_statSum}#${_invWpnCat}.${_invWpnQual}#${_invSearchTerm}#${_qeWpnSig}#${_qjWpnSig}#${_invJunkOnly ? 1 : 0}`,
+        arm:   `${_armParts.join(';')}#${player.cls}#${player.lv}#${_skSig}#${_statSum}#${_invArmCat}.${_invArmQual}#${_invSearchTerm}#${_qeArmSig}#${_qjArmSig}#${_invJunkOnly ? 1 : 0}`,
+        item:  `${_itemParts.join(';')}#${player.cls}#${player.lv}#${_skSig}#${_invItemCat}.${_invRelicTier}.${_invRelicSlot}.${_invRelicPart}.${_invRelicExcl ? 1 : 0}#${_invSearchTerm}#${_qjItmSig}#${_invJunkOnly ? 1 : 0}`,
         skill: `${_skSig}#${(player.grantedSkills||[]).join(',')}#${player.cls}#${player.lv}#${player.elfEle||''}#${player.mastery||''}#${Math.round(_dd.magicDmg||0)}.${Math.round(_dd.mr||0)}`
     };
     let _prevSub = renderTabs._subSig || {};
@@ -1200,7 +1215,7 @@ if (_dirtyWpn || _dirtyArm || _dirtyItem) player.inv.forEach(i => {
         let _cat = getInvItemCategory(i.id, d);
         _invCatCounts.all++;
         _invCatCounts[_cat] = (_invCatCounts[_cat] || 0) + 1;
-        if ((_invItemCat === 'all' || _cat === _invItemCat) && _matchInvRelicFilter(i, d) && _invMatchSearch(i, d)) iDiv.appendChild(el);
+        if ((_invItemCat === 'all' || _cat === _invItemCat) && _matchInvRelicFilter(i, d) && _invMatchSearch(i, d) && (!_invJunkOnly || i.junk)) iDiv.appendChild(el);   // 🗑️ patch 58：只看廢品開啟時，非廢品不列出
     }
 });
     // 🎨 v3.0.40 1.8 物品介面：僅對有重建的分頁搬入八格皮膚的可捲動區。
@@ -2775,6 +2790,8 @@ function openModal(item, isEq, slot) {
         act += `<label class="col-span-2 w-full btn ${locked ? 'border-slate-700 bg-slate-800/50 opacity-50 cursor-not-allowed' : 'border-amber-700 bg-amber-950 hover:bg-amber-900 cursor-pointer'} py-2 text-base font-bold flex items-center justify-center gap-2 mt-2">`
              + `<input type="checkbox" class="w-4 h-4" ${checked} ${locked ? 'disabled' : ''} onchange="toggleJunk('${item.uid}')">`
              + `<span class="text-amber-200">標記為廢品${locked ? '（鎖定中無法標記）' : ''}</span></label>`;
+        // 🗑️ patch 58：已是廢品時，解除勾選可選「同時取消以後同類自動標記」（預設勾選＝連同簽章記憶一起刪；取消勾選＝只清這件的旗標，記憶保留，以後掉到相同的仍會自動標記）
+        if (item.junk && !locked) act += `<label class="col-span-2 w-full btn border-amber-800 bg-slate-900/70 hover:bg-slate-800 cursor-pointer py-1.5 text-sm font-bold flex items-center justify-center gap-2"><input id="junk-clear-pref" type="checkbox" class="w-4 h-4" checked><span class="text-amber-200/90">同時取消以後同類自動標記</span></label>`;
     }
 
     document.getElementById('modal-actions').innerHTML = act;
@@ -3388,6 +3405,7 @@ function runQuickEnhance(type) {
 //    保留供日後出現 type:'misc'/藥水卷軸類的 noJunk 物品使用。
 function _qjCanSelect(d, i, type) {
     if (!d || i.lock || d.noJunk) return false;   // 🎴 noJunk(收集冊等)不納入快速廢品
+    if (_invJunkOnly && !i.junk) return false;   // 🗑️ patch 58：只看廢品開啟時，快速廢品面板只列已標廢品者（解除專用清單）
     if (type === 'wpn') return d.type === 'wpn' && matchInvEquipFilter('wpn', i, d);
     if (type === 'arm') return (d.type === 'arm' || d.type === 'acc') && matchInvEquipFilter('arm', i, d);
     if (d.type === 'wpn' || d.type === 'arm' || d.type === 'acc') return false;
@@ -3473,7 +3491,15 @@ function buildQuickHeader(type) {
     let btns = '';
     if (hasEnh) btns += `<button onclick="toggleQuickEnhance('${type}')" class="flex-1 btn border-blue-700 bg-blue-900/70 hover:bg-blue-800 py-1.5 text-sm font-bold text-blue-200 rounded shadow">⚡ 快速強化</button>`;
     btns += `<button onclick="toggleQuickJunk('${type}')" class="flex-1 btn border-amber-700 bg-amber-900/60 hover:bg-amber-800 py-1.5 text-sm font-bold text-amber-200 rounded shadow">🗑️ 快速廢品</button>`;
-    hdr.innerHTML = `<div class="flex gap-1">${btns}</div>${qBar}`;
+    // 🗑️ patch 58：只看廢品篩選（按鈕顯示該分頁廢品件數；開啟時三頁都只列廢品，解除後不用翻分頁找）
+    let _jc = _junkCountByType(type);
+    btns += `<button onclick="toggleInvJunkOnly()" class="flex-1 btn ${_invJunkOnly ? 'border-amber-400 bg-amber-700 hover:bg-amber-600 text-amber-50' : 'border-amber-700 bg-amber-900/60 hover:bg-amber-800 text-amber-200'} py-1.5 text-sm font-bold rounded shadow">${_invJunkOnly ? '✓ ' : ''}🗑️ 只看廢品${_jc > 0 ? `（${_jc}）` : ''}</button>`;
+    // 🗑️ patch 58：篩選開啟時顯示一鍵全部解除列（預設同時刪記憶，可取消勾選只清旗標；解除後自動回到全部顯示）
+    let _junkRow = '';
+    if (_invJunkOnly) {
+        _junkRow = `<div class="flex items-center gap-2 bg-slate-900/80 border border-amber-800/60 rounded p-1 mt-1"><span class="text-xs text-amber-200 whitespace-nowrap">只顯示廢品（${_jc} 件）</span><label class="flex items-center gap-1 text-xs text-slate-300 cursor-pointer select-none whitespace-nowrap ml-auto"><input type="checkbox" class="junk-only-clear-prefs w-4 h-4" checked> 同時取消以後同類自動標記</label><button onclick="unmarkAllJunk(this)" class="btn border-red-700 bg-red-900 hover:bg-red-800 px-2 py-1 text-xs font-bold text-red-100 rounded whitespace-nowrap">✖ 全部解除</button></div>`;
+    }
+    hdr.innerHTML = `<div class="flex gap-1">${btns}</div>${_junkRow}${qBar}`;
     return hdr;
 }
 // 啟用快速廢品：取消同分頁快速強化＋預先勾選「已是廢品」者（用戶要求：廢品一開始就是勾選中）
@@ -3513,6 +3539,27 @@ function runQuickJunk(type) {
     saveGame();
 }
 
+// 🗑️ patch 58：一鍵全部解除廢品（「只看廢品」篩選開啟時顯示）：清掉背包內全部 junk 旗標。
+//    預設同時刪除對應簽章的廢品記憶（以後掉到完全相同的東西不再自動標記）；取消勾選則只清旗標、記憶保留。
+//    規則標記者比照單件取消設 _userKeep 豁免（儲存規則前不再重標）。解除後自動關掉篩選、回到全部顯示。
+function unmarkAllJunk(btn) {
+    if (!player || !Array.isArray(player.inv)) return;
+    let clearPrefs = true;
+    if (btn && btn.closest) { let row = btn.closest('div'); let cb = row && row.querySelector('input[type=checkbox]'); if (cb) clearPrefs = cb.checked; }
+    if (!player.junkPrefs) player.junkPrefs = {};
+    let n = 0, mem = 0;
+    player.inv.forEach(i => {
+        if (!i || !i.junk) return;
+        if (clearPrefs) { let sig = itemSig(i); if (Object.prototype.hasOwnProperty.call(player.junkPrefs, sig)) { delete player.junkPrefs[sig]; mem++; } }
+        if (i._ruleJunk) { i._userKeep = true; i._ruleJunk = false; }
+        i.junk = false; delete i.junkSince; delete i._autoSellQty; n++;
+    });
+    _invJunkOnly = false;
+    logSys(`<span class="text-amber-300 font-bold">全部解除廢品：</span>已解除 ${n} 件${clearPrefs ? `，同時刪除 ${mem} 條廢品記憶（以後同類不再自動標記）` : '（廢品記憶保留，以後掉到相同的仍會自動標記）'}。`);
+    renderTabs(true);
+    saveGame();
+}
+
 // 計算物品賣價（含詞綴疊乘）：與物品面板顯示價一致
 function getSellPrice(item) {
     let d = DB.items[item.id];
@@ -3543,7 +3590,7 @@ function toggleJunk(uid) {
     item.junk = !item.junk;
     // 🔧 記憶廢品勾選（依完整簽章 id＋詞綴）：之後獲得「完全相同詞綴」的同種物品自動標記，直到玩家取消勾選為止
     if (item.junk) { player.junkPrefs[itemSig(item)] = true; delete item._userKeep; _bumpJunkSellTimer(); }   // 🗑️ 標為廢品→重置自動賣出倒數（標完 10 秒（掃描節奏；真正的寬限期是 autoSellRules.delaySec，預設 60 秒）才賣）
-    else { delete player.junkPrefs[itemSig(item)]; if (item._ruleJunk) { item._userKeep = true; item._ruleJunk = false; delete item.junkSince; delete item._autoSellQty; } }   // 🛡️ v2.6.69 審計#10：取消「規則標記」→ 記住玩家意圖，applyAutoSellRules 不再重標（防呆說明「可取消廢品標記」自此屬實）
+    else { let _cp = true; let _cb = (typeof document !== 'undefined') ? document.getElementById('junk-clear-pref') : null; if (_cb) _cp = _cb.checked; if (_cp) delete player.junkPrefs[itemSig(item)]; if (item._ruleJunk) { item._userKeep = true; item._ruleJunk = false; delete item.junkSince; delete item._autoSellQty; } }   // 🛡️ v2.6.69 審計#10：取消「規則標記」→ 記住玩家意圖，applyAutoSellRules 不再重標（防呆說明「可取消廢品標記」自此屬實）// 🗑️ patch 58：解除時可選是否同時刪記憶（預設刪；彈窗「同時取消以後同類自動標記」未勾＝只清旗標、記憶保留）
     openModal(item, false);
     renderTabs();
 }
@@ -3887,6 +3934,10 @@ function openAutoSellRules() {
     let itemRows = ids.map(id => `<option value="${id}">${DB.items[id]?.n || id}</option>`).join('');
     let exceptionTypeRows = exceptionTypes.map(t => `<option value="${t}">${_asTypeLabel(t)}</option>`).join('');
     let rules = Object.entries(r.overrides).map(([id,v]) => `<div class="as-ex"><span>${DB.items[id]?.n || id}</span><b>${v==='keep'?'永遠保留':'永遠販賣'}</b><button onclick="deleteAutoSellOverride('${id}')">刪除</button></div>`).join('') || '<div class="as-muted">目前沒有個別例外</div>';
+    // 🗑️ patch 58：廢品記憶管理——列出 junkPrefs 全部簽章（賣掉的東西不在背包裡，記憶仍可在此逐條刪除）
+    let _jpKeys = _junkPrefKeys();
+    let _jpRows = _jpKeys.map((sig, idx) => `<div class="as-ex"><span>${_junkPrefLabel(sig)}</span><button onclick="deleteJunkPref(${idx})">刪除</button></div>`).join('') || '<div class="as-muted">目前沒有廢品記憶</div>';
+    let _jpSection = `<div class="as-sec"><div class="as-title">廢品記憶（${_jpKeys.length} 條）</div><div class="as-help">曾經標記為廢品的物品種類：以後掉到完全相同的東西會自動標記為廢品、再賣掉。東西賣掉後記憶仍在，可在這裡逐條刪除；刪掉後以後掉到相同的就不再自動標記。刪除時背包內同類物品的廢品旗標也會一併解除。</div><div id="as-junkprefs">${_jpRows}</div><div class="as-ex-tools" style="margin-top:8px"><button onclick="clearAllJunkPrefs()">全部清除廢品記憶</button></div></div>`;
     let el=document.createElement('div'); el.id='autosell-rule-modal'; el.innerHTML=`<style>
       #autosell-rule-modal{position:fixed;inset:0;background:#020617aa;z-index:10050;display:flex;align-items:center;justify-content:center;color:#e2e8f0}
       .as-box{width:min(720px,92vw);max-height:88vh;overflow:auto;background:#172033;border:2px solid #b7791f;border-radius:14px;padding:18px;box-shadow:0 18px 60px #000}
@@ -3896,6 +3947,7 @@ function openAutoSellRules() {
       <div class="as-sec"><div class="as-title">裝備條件</div>${equipRows}<label class="as-row"><input id="as-pb" type="checkbox" ${r.protectBless?'checked':''}> 保護祝福裝備</label><label class="as-row"><input id="as-pa" type="checkbox" ${r.protectAnc?'checked':''}> 保護古代裝備</label><label class="as-row"><input id="as-pt" type="checkbox" ${r.protectAttr?'checked':''}> 保護屬性裝備</label><label class="as-row"><input id="as-ps" type="checkbox" ${r.protectSet?'checked':''}> 保護套裝詞綴裝備</label><label class="as-row"><input id="as-pl" type="checkbox" ${r.protectLegend?'checked':''}> 保護傳說裝備</label><label class="as-row"><input id="as-prelic" type="checkbox" ${r.protectRelic!==false?'checked':''}> 保護遺物</label><label class="as-row"><input id="as-pold" type="checkbox" ${r.protectOldSeries?'checked':''}> 保護解封後的「古老的」系列裝備</label><div class="as-help">解除封印完成後立即保護古老的劍、巨劍、弩槍、鱗甲、皮盔甲、長袍及金屬盔甲，避免成品在取得瞬間被規則標為廢品。</div><label class="as-row"><input id="as-pcraft" type="checkbox" ${r.protectCraftEquip?'checked':''}> 保護製作素材裝備；保留可製作 <input id="as-craftsets" type="number" min="1" max="99" value="${r.craftSets}"> 次的數量</label><div class="as-help">系統會掃描全部製作配方，例如配方需要「暗殺軍王之痕 ×1」，保留 1 次就至少留 1 件，多餘數量才依武器規則處理。</div></div>
       <div class="as-sec"><div class="as-title">材料與一般物品</div>${miscRows}<div class="as-help">任務物品、不可販賣物品與系統保護物品不會被處理。</div></div>
       <div class="as-sec"><div class="as-title">個別例外（全遊戲物品）</div><div class="as-ex-tools"><input id="as-item-search" type="search" placeholder="輸入物品名稱搜尋" oninput="refreshAutoSellItemOptions()"><select id="as-item-type" onchange="refreshAutoSellItemOptions()"><option value="all">全部分類</option>${exceptionTypeRows}</select><select id="as-item-scope" onchange="refreshAutoSellItemOptions()"><option value="all">全部物品</option><option value="held">目前持有</option></select></div><div class="as-override-actions"><select id="as-item">${itemRows}</select><button class="as-keep-btn" onclick="setAutoSellOverride('keep')">永遠保留</button><button class="as-sell-btn" onclick="setAutoSellOverride('sell')">永遠販賣</button></div><div class="as-help">例外依物品本體全局套用，包含未取得物品及其所有強化、祝福、屬性與套裝版本。</div><div id="as-overrides">${rules}</div></div>
+      ${_jpSection}
       <div class="as-actions"><button onclick="previewAutoSellRules()">預覽符合物品</button><button class="primary" onclick="saveAutoSellRules()">儲存規則</button></div></div>`;
     document.body.appendChild(el);
 }
@@ -3953,6 +4005,58 @@ function refreshAutoSellItemOptions(){
 }
 function setAutoSellOverride(v){let id=document.getElementById('as-item').value;if(!id)return;_readAutoSellForm();getAutoSellRules().overrides[id]=v;openAutoSellRules()}
 function deleteAutoSellOverride(id){_readAutoSellForm();delete getAutoSellRules().overrides[id];openAutoSellRules()}
+// 🗑️ patch 58：廢品記憶管理——列出 player.junkPrefs 全部簽章（依簽章排序），可逐條刪除。
+//    簽章是 itemSig（id＋強化＋詞綴＋品質＋遺物石指紋）；賣掉的東西不在背包裡，記憶仍可在此刪除。
+//    按鈕用序號（非簽章字串）當參數，避免簽章內特殊字元拼進 inline onclick。
+function _junkPrefKeys() { return Object.keys(player.junkPrefs || {}).sort(); }
+// 🗑️ patch 58：簽章轉成人看得懂的名稱（id→物品名，＋強化／祝福／古代／屬性／套裝詞綴，其餘段原樣附註）
+function _junkPrefLabel(sig) {
+    let parts = String(sig || '').split('|');
+    let id = parts[0] || '';
+    let d = (typeof DB !== 'undefined' && DB.items) ? DB.items[id] : null;
+    let name = (d && d.n) || id;
+    let bits = [];
+    let en = Number(parts[1]) || 0; if (en > 0) bits.push('+' + en);
+    if (parts[2] === 'B') bits.push('祝福'); else if (parts[2] === 'C') bits.push('詛咒');
+    if (parts[3] === 'A') bits.push('古代'); else if (parts[3] && parts[3] !== '0') bits.push(parts[3]);
+    if (parts[4]) bits.push(parts[4]);
+    if (parts[5]) bits.push(parts[5]);
+    let extra = parts.slice(6).filter(Boolean);
+    if (extra.length) bits.push(extra.join('・'));
+    return bits.length ? name + '（' + bits.join('・') + '）' : name;
+}
+// 🗑️ patch 58：刪記憶時一併清掉背包裡同簽章物品的廢品旗標（與單件取消勾選同口徑；規則標記者設 _userKeep 豁免）
+function _junkPrefUnmarkMatching(sigSet) {
+    if (!player || !Array.isArray(player.inv)) return 0;
+    let n = 0;
+    player.inv.forEach(i => {
+        if (!i || !i.junk) return;
+        if (!sigSet.has(itemSig(i))) return;
+        if (i._ruleJunk) { i._userKeep = true; i._ruleJunk = false; }
+        i.junk = false; delete i.junkSince; delete i._autoSellQty; n++;
+    });
+    return n;
+}
+function deleteJunkPref(idx) {
+    let keys = _junkPrefKeys();
+    let sig = keys[Number(idx)];
+    if (sig == null) return;
+    if (typeof document !== 'undefined' && document.getElementById('autosell-rule-modal')) _readAutoSellForm();   // 視窗開著才讀表單（草稿不丟失）；harness 等無 DOM 呼叫時跳過
+    let label = _junkPrefLabel(sig);
+    delete player.junkPrefs[sig];
+    let n = _junkPrefUnmarkMatching(new Set([sig]));
+    openAutoSellRules();
+    logSys(`<span class="text-amber-300">已刪除廢品記憶：${label}${n > 0 ? `（背包內 ${n} 件同類已同步解除廢品）` : '（該物品已不在背包，以後掉到相同的將不再自動標記）'}。</span>`);
+}
+function clearAllJunkPrefs() {
+    if (typeof document !== 'undefined' && document.getElementById('autosell-rule-modal')) _readAutoSellForm();
+    let keys = _junkPrefKeys();
+    if (!keys.length) return;
+    player.junkPrefs = {};
+    let n = _junkPrefUnmarkMatching(new Set(keys));
+    openAutoSellRules();
+    logSys(`<span class="text-amber-300">已清除全部廢品記憶（${keys.length} 條）${n > 0 ? `，背包內 ${n} 件同類已同步解除廢品` : ''}；以後掉到相同的將不再自動標記。</span>`);
+}
 function toggleLock(uid) {
     let item = player.inv.find(i => i.uid === uid);
     if (item) {

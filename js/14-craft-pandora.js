@@ -2681,7 +2681,7 @@ function cancelEditName() {
 window.onload = () => {
     migrateSaves();
     try { _applyVfxPref(); } catch (e) {}   // 🎚️ 套用標題畫面的「戰鬥特效開關」偏好（持久化於 localStorage）
-    try { let _v = document.getElementById('login-version'); if (_v && typeof GAME_VERSION !== 'undefined') _v.textContent = String(GAME_VERSION).replace(/-神話開端$/, '') + '・珠珠 patch 57'; } catch (e) {}   // 🏷️ 登入頁面版本號：以 GAME_VERSION 為單一真相來源（畫面隱藏後綴 -神話開端）；🟣 珠珠自訂 patch 51：附上 fork 補丁號，截圖即可判斷載入版本；patch 57 同步數字
+    try { let _v = document.getElementById('login-version'); if (_v && typeof GAME_VERSION !== 'undefined') _v.textContent = String(GAME_VERSION).replace(/-神話開端$/, '') + '・珠珠 patch 58'; } catch (e) {}   // 🏷️ 登入頁面版本號：以 GAME_VERSION 為單一真相來源（畫面隱藏後綴 -神話開端）；🟣 珠珠自訂 patch 51：附上 fork 補丁號，截圖即可判斷載入版本；patch 58 同步數字
     try { if (typeof wireBuffEnders === 'function') wireBuffEnders(); } catch (e) {}   // 🔧 藥水/卷軸維持型增益勾選框：取消打勾即立即結束
 };
 
