@@ -171,7 +171,8 @@ function gainItem(id, cnt=1, silent=false, forceNormal=false, affixOld=false, de
         : player.inv.find(i => !i.gw && (!_lockMergeOff || !i.lock) && sameItemSig(i, _probe)));   // 🔧 架構#3：統一簽章比對（itemSig 已含 en→+0 只併 +0、+3 只併 +3，永不誤併不同強化值）；⚠️ 巨靈願望戒指(gw)每只獨立·簽章不含 gw 故顯式排除
     if(ex) ex.cnt = (typeof _itemTransaction !== 'undefined' && _itemTransaction)
         ? _itemTransactionCount(_itemTransactionCount(ex.cnt) + cnt) : ex.cnt + cnt;   // 舊存檔缺 cnt 視為 1；交易不得合併出 NaN、字串或溢位
-    else { let _push = { id: id, uid: uid(), cnt: cnt, en: _tEn, bless: bless, anc: anc, attr: attr, seteff: seteff, lock: false, junk: !!(player.junkPrefs && player.junkPrefs[itemSig(_probe)]) && !(d && d.noJunk) }; if (_qTier > 0) _push.qualityTier = _qTier; if (_gw) _push.gw = _gw; player.inv.push(_push); if (_fastGainIndex) _rememberCatchupGainItemStack(_push); }   // 🔧 廢品記憶改以完整簽章比對：詞綴物品也可自動標記，但僅限「完全相同詞綴」者；🎴 noJunk(收集冊)永不自動標記
+    else { let _push = { id: id, uid: uid(), cnt: cnt, en: _tEn, bless: bless, anc: anc, attr: attr, seteff: seteff, lock: false, junk: !!(player.junkPrefs && player.junkPrefs[itemSig(_probe)]) && !(d && d.noJunk) }; if (_qTier > 0) _push.qualityTier = _qTier; if (_gw) _push.gw = _gw; player.inv.push(_push); if (typeof _autoMarkSacrificeEntry === 'function') _autoMarkSacrificeEntry(_push); if (_fastGainIndex) _rememberCatchupGainItemStack(_push); }   // 🔧 廢品記憶改以完整簽章比對：詞綴物品也可自動標記，但僅限「完全相同詞綴」者；🎴 noJunk(收集冊)永不自動標記；🩸 patch 59：獻祭簽章命中同款自動標記
+    if (ex && typeof _autoMarkSacrificeEntry === 'function') _autoMarkSacrificeEntry(ex);   // 🩸 patch 59：併入既有堆疊時也補標記（簽章命中＋未豁免）
 
     // 紀錄這次產生的物品屬性
     let itemInfo = { id: id, cnt: cnt, en: _tEn, bless: bless, anc: anc, attr: attr, seteff: seteff };

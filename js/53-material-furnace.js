@@ -1,7 +1,7 @@
 // ============================================================
 // js/53-material-furnace.js — 🔥 鍛造爐火 × ♻️ 廢棄材料熔煉爐（第一波 MVP）
-//   • 獨立角色能源：player.furnace = { version:1, fuel(0..100000), essence, starterGranted, keepDefault, locked }
-//   • 數學閉環白名單：僅收錄「非任何配方產物、非商店販售、非兌換產出」之純葉節點材料（爐火:精粹 = 5:1）
+//   • 獨立角色能源：player.furnace = { version:1, fuel(0..100000), essence, starterGranted, keepDefault, locked, keepById, tiers }
+//   • 數學閉環白名單：僅收錄「非任何配方產物、非商店販售、非兌換產出」之純葉節點材料（名目換算 爐火:精粹 = 5:1；patch 59 起熔煉與龍骸淬鍊不再扣爐火）
 //   • 雙重防套利：純葉節點白名單 ＋ 硬性黑名單 ＋ runItemTransaction 原子交易（失敗整筆回滾爐火／精粹／背包）
 //   • 與妖魔堡血祭祭壇整合為第 2 分頁（[🩸 裝備獻祭] / [♻️ 材料熔煉]），兼顧桌機雙欄與 390×844 手機單欄
 // ============================================================
@@ -341,12 +341,8 @@ function executeDragonFuelCraft(idx, rawQty) {
   let r = DRAGON_FUEL_RECIPES[idx];
   if (!r || !DB || !DB.items || !DB.items[r.result]) return false;
   let qty = Math.max(1, Math.min(99, Math.floor(Number(rawQty) || 1)));
-  let needFuel = (r.fuelCost || 0) * qty;
+  let needFuel = (r.fuelCost || 0) * qty;   // 🩸 patch 59：爐火無限——needFuel 僅留作名目顯示，不再檢查、不扣除
   let needGold = (r.gold || 0) * qty;
-  if (getFurnaceFuel(player) < needFuel) {
-    if (typeof alertSysMsg === 'function') alertSysMsg(`🔥 爐火不足！需要 🔥 ${needFuel.toLocaleString()}（目前持有：🔥 ${getFurnaceFuel(player).toLocaleString()}）。`);
-    return false;
-  }
   if ((player.gold || 0) < needGold) {
     if (typeof alertSysMsg === 'function') alertSysMsg(`金幣不足！需要 ${needGold.toLocaleString()} 金幣。`);
     return false;
@@ -386,10 +382,7 @@ function executeDragonFuelCraft(idx, rawQty) {
       if (typeof _itemTransactionAbort === 'function') _itemTransactionAbort('金幣不足，淬鍊已取消。');
       return false;
     }
-    if (!consumeFurnaceFuel(needFuel, player)) {
-      if (typeof _itemTransactionAbort === 'function') _itemTransactionAbort('爐火不足，淬鍊已取消。');
-      return false;
-    }
+    // 🩸 patch 59：爐火無限——淬鍊不扣爐火（原 consumeFurnaceFuel 檢查移除）
     player.gold -= needGold;
     // 🛡️ P0-4：鎖內前後差額嚴格驗料，任何材料不足或扣除異常立即整筆回滾；anyOf 優先從持有最多者扣除（P1-6）
     for (let q of r.req) {
@@ -423,7 +416,7 @@ function executeDragonFuelCraft(idx, rawQty) {
       }
     }
     if (typeof logSys === 'function') {
-      logSys(`<span class="text-amber-300 font-bold">🔥【龍骸淬鍊】</span>消耗 🔥 爐火 ${needFuel.toLocaleString()}${needGold > 0 ? ` 與 ${needGold.toLocaleString()} 金幣` : ''}，成功煉製 <span class="${DB.items[r.result].c || 'text-amber-200'} font-bold">${DB.items[r.result].n} ×${totalOut}</span>！`);
+      logSys(`<span class="text-amber-300 font-bold">🔥【龍骸淬鍊】</span>（爐火不消耗${needGold > 0 ? `，消耗 ${needGold.toLocaleString()} 金幣` : ''}），成功煉製 <span class="${DB.items[r.result].c || 'text-amber-200'} font-bold">${DB.items[r.result].n} ×${totalOut}</span>！`);
     }
     if (typeof saveGame === 'function') saveGame();
     if (typeof renderTabs === 'function') renderTabs(true);
@@ -464,7 +457,7 @@ function renderKeluyaDragonFuelHTML() {
       let resItem = DB.items[r.result] || { n: r.result };
       let imgUrl = (typeof getIconUrl === 'function') ? getIconUrl(resItem) : (resItem.img || '');
       let matsOk = r.req.every(q => _dfCountReq(q) >= q.cnt);
-      let fuelOk = fuel >= (r.fuelCost || 0);
+      let fuelOk = true;   // 🩸 patch 59：爐火無限，淬鍊不檢查爐火
       let goldOk = (player.gold || 0) >= (r.gold || 0);
       let canMake = matsOk && fuelOk && goldOk;
       let reqTags = r.req.map(q => {
@@ -472,7 +465,7 @@ function renderKeluyaDragonFuelHTML() {
         let nm = q.label || (DB.items[q.id] && DB.items[q.id].n) || q.id;
         return `<span style="color:${hv >= q.cnt ? '#86efac' : '#f87171'};font-size:11.5px;">${nm} ${hv}/${q.cnt}</span>`;
       });
-      reqTags.push(`<span style="color:${fuelOk ? '#fdba74' : '#f87171'};font-size:11.5px;">🔥 爐火 ${r.fuelCost.toLocaleString()}</span>`);
+      reqTags.push(`<span style="color:#fdba74;font-size:11.5px;">🔥 爐火 ${r.fuelCost.toLocaleString()}（不耗）</span>`);
       if (r.gold > 0) reqTags.push(`<span style="color:${goldOk ? '#fde047' : '#f87171'};font-size:11.5px;">💰 ${r.gold.toLocaleString()}</span>`);
       html += `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:rgba(30,41,59,0.72);border:1px solid ${canMake ? '#d97706' : '#334155'};border-radius:6px;padding:9px 10px;margin-bottom:7px;">
@@ -559,6 +552,20 @@ function ensureFurnaceState(p, opts) {
   f.keepDefault = Math.max(0, Math.min(99999, Math.floor(fin(Number(f.keepDefault), 50))));
   if (!Array.isArray(f.locked)) f.locked = [];
   else f.locked = Array.from(new Set(f.locked.filter(id => typeof id === 'string' && id.length > 0)));
+  // 🩸 patch 59：每種材料個別保留量 keepById（未設定者 fallback 到 keepDefault）與分級開關持久化 tiers
+  if (!f.keepById || typeof f.keepById !== 'object' || Array.isArray(f.keepById)) f.keepById = {};
+  else {
+    for (let k in f.keepById) {
+      let n = Math.floor(Number(f.keepById[k]) || 0);
+      if (!Number.isFinite(n) || n < 0) delete f.keepById[k];
+      else f.keepById[k] = Math.min(99999, n);
+    }
+  }
+  if (!f.tiers || typeof f.tiers !== 'object' || Array.isArray(f.tiers)) {
+    f.tiers = { t1: true, t1p: true, t2: true, t2p: true, t2h: false, t3: false };
+  } else {
+    FURNACE_TIERS_META.forEach(m => { if (typeof f.tiers[m.key] !== 'boolean') f.tiers[m.key] = m.defaultOn; });
+  }
   if (typeof f.starterGranted !== 'boolean') f.starterGranted = false;
   if (opts.isNewChar) f.starterGranted = true;
 
@@ -685,6 +692,13 @@ function _syncFurnaceUiOwner() {
     _furnaceExchangeMaxMode = false;
   }
   _furnaceUiSeed = seed;
+  // 🩸 patch 59：分級開關持久化（player.furnace.tiers）——切角色／重開後不再回復預設
+  if (typeof player !== 'undefined' && player) {
+    let _fs = ensureFurnaceState(player);
+    if (_fs && _fs.tiers) {
+      FURNACE_TIERS_META.forEach(m => { if (typeof _fs.tiers[m.key] === 'boolean') _furnaceTiersEnabled[m.key] = _fs.tiers[m.key]; });
+    }
+  }
 }
 
 function _furnaceTx(label, fn) {
@@ -722,14 +736,12 @@ function getFurnaceBagMeltableCounts() {
   return counts;
 }
 
-// 計算本次批次熔煉計畫（依 T1 → T3 順序，爐火不足自動做部分熔煉）
+// 計算本次批次熔煉計畫（依 T1 → T3 順序；🩸 patch 59：爐火無限——不再受爐火量限制、也不扣火；totalFuel 仍計名目耗火供顯示）
 function computeFurnaceMeltPlan() {
   let f = ensureFurnaceState();
   if (!f) return { rows: [], totalItems: 0, totalEssence: 0, totalFuel: 0, fuelShortfall: false, byTier: {} };
   let lockedSet = new Set(f.locked || []);
-  let keep = Math.max(0, f.keepDefault || 0);
   let bagCounts = getFurnaceBagMeltableCounts();
-  let fuelLeft = f.fuel;
   let rows = [];
   let byTier = {};
   let totalItems = 0, totalEssence = 0, totalFuel = 0;
@@ -748,16 +760,14 @@ function computeFurnaceMeltPlan() {
       let isLocked = lockedSet.has(id);
       let d = (typeof DB !== 'undefined' && DB.items && DB.items[id]) || {};
       let dispName = d.n || spec.name || id;
+      let keep = _furnaceKeepOf(f, id);   // 🩸 patch 59：每種材料保留量（個別設定優先，未設定 fallback 到 keepDefault）
       let eligible = (!isLocked && enabled) ? Math.max(0, have - keep) : 0;
       let actualMelt = 0;
       if (eligible > 0) {
-        let maxByFuel = Math.floor(fuelLeft / spec.fuel);
-        actualMelt = Math.min(eligible, maxByFuel);
-        if (actualMelt < eligible) fuelShortfall = true;
+        actualMelt = eligible;
         if (actualMelt > 0) {
           let eGain = actualMelt * spec.essence;
-          let fCost = actualMelt * spec.fuel;
-          fuelLeft -= fCost;
+          let fCost = actualMelt * spec.fuel;   // 名目耗火（僅顯示，不扣除）
           totalItems += actualMelt;
           totalEssence += eGain;
           totalFuel += fCost;
@@ -770,7 +780,7 @@ function computeFurnaceMeltPlan() {
       tierSummary.heldKinds++;
       tierSummary.heldQty += have;
       tierSummary.eligibleQty += eligible;
-      tierSummary.items.push({ id, name: dispName, have, eligible, meltQty: actualMelt, locked: isLocked, essence: spec.essence, fuel: spec.fuel });
+      tierSummary.items.push({ id, name: dispName, have, keep, eligible, meltQty: actualMelt, locked: isLocked, essence: spec.essence, fuel: spec.fuel });
     }
     byTier[tMeta.key] = tierSummary;
   }
@@ -801,19 +811,15 @@ function executeFurnaceBatchMelt() {
   let plan = computeFurnaceMeltPlan();
   if (plan.totalItems <= 0 || plan.totalEssence <= 0) {
     if (typeof alertSysMsg === 'function') {
-      let msg = plan.fuelShortfall
-        ? '🔥 爐火不足！請前往進度區狩獵怪物或頭目累積爐火後再熔煉。'
-        : '目前沒有符合條件的可熔煉材料（請檢查勾選分級、鎖定狀態或安全保留數量）。';
-      alertSysMsg(msg);
+      alertSysMsg('目前沒有符合條件的可熔煉材料（請檢查勾選分級、鎖定狀態或安全保留數量）。');
     }
     return false;
   }
-  let previewLines = plan.rows.slice(0, 8).map(r => `• ${r.name} ×${r.qty.toLocaleString()} → ◆${r.essence.toLocaleString()}（🔥${r.fuel.toLocaleString()}）`);
+  let previewLines = plan.rows.slice(0, 8).map(r => `• ${r.name} ×${r.qty.toLocaleString()} → ◆${r.essence.toLocaleString()}（🔥${r.fuel.toLocaleString()}，不消耗）`);
   if (plan.rows.length > 8) previewLines.push(`…另含 ${plan.rows.length - 8} 項材料`);
   let confirmMsg = `確定要熔煉以下 ${plan.rows.length} 種（共 ${plan.totalItems.toLocaleString()} 個）背包材料嗎？\n`
     + previewLines.join('\n')
-    + `\n\n總消耗：🔥 爐火 ${plan.totalFuel.toLocaleString()}\n總獲得：◆ 鍛造精粹 +${plan.totalEssence.toLocaleString()}`
-    + (plan.fuelShortfall ? '\n（註：因爐火不足，已依 T1→T3 優先順序做部分熔煉）' : '')
+    + `\n\n爐火：🔥 ${plan.totalFuel.toLocaleString()}（不消耗，爐火無限）\n總獲得：◆ 鍛造精粹 +${plan.totalEssence.toLocaleString()}`
     + '\n\n⚠️ 此操作不可復原！';
   if (typeof confirm === 'function' && !confirm(confirmMsg)) return false;
 
@@ -829,16 +835,13 @@ function executeFurnaceBatchMelt() {
     let counts = getFurnaceBagMeltableCounts();
     let lockedSet = new Set((st && st.locked) || []);
     let stale = !st || curSeed !== ownerSeed || confirmed.some(r =>
-      !isFurnaceMeltableId(r.id) || lockedSet.has(r.id) || ((counts[r.id] || 0) - st.keepDefault < r.qty)
+      !isFurnaceMeltableId(r.id) || lockedSet.has(r.id) || ((counts[r.id] || 0) - _furnaceKeepOf(st, r.id) < r.qty)
     );
     if (stale) {
       if (typeof _itemTransactionAbort === 'function') _itemTransactionAbort('背包、角色或保護設定已變更，請重新確認熔煉。');
       return false;
     }
-    if (!consumeFurnaceFuel(confirmedTotals.totalFuel, player)) {
-      if (typeof _itemTransactionAbort === 'function') _itemTransactionAbort('爐火不足，熔煉已取消。');
-      return false;
-    }
+    // 🩸 patch 59：爐火無限——熔煉不扣爐火（原 consumeFurnaceFuel 檢查移除）
     for (let i = 0; i < confirmed.length; i++) {
       let r = confirmed[i];
       if (!_consumeBagItemNonLocked(r.id, r.qty)) {
@@ -854,13 +857,69 @@ function executeFurnaceBatchMelt() {
       }
     }
     if (typeof logSys === 'function') {
-      logSys(`<span class="text-amber-300 font-bold">♻️【材料熔煉爐】</span>熔煉 ${confirmed.length} 種（共 ${confirmedTotals.totalItems.toLocaleString()} 個）材料，消耗 🔥 爐火 ${confirmedTotals.totalFuel.toLocaleString()}，獲得 <span class="text-cyan-300 font-bold">◆ 鍛造精粹 +${confirmedTotals.totalEssence.toLocaleString()}</span>（現有 ◆ ${st.essence.toLocaleString()}）。`);
+      logSys(`<span class="text-amber-300 font-bold">♻️【材料熔煉爐】</span>熔煉 ${confirmed.length} 種（共 ${confirmedTotals.totalItems.toLocaleString()} 個）材料，獲得 <span class="text-cyan-300 font-bold">◆ 鍛造精粹 +${confirmedTotals.totalEssence.toLocaleString()}</span>（現有 ◆ ${st.essence.toLocaleString()}；爐火不消耗）。`);
     }
     if (typeof saveGame === 'function') saveGame();
     if (typeof renderTabs === 'function') renderTabs(true);
     if (typeof updateUI === 'function') updateUI();
     return true;
   });
+}
+
+// 🩸 patch 59：材料自動熔煉（gameLoop 每 10 秒呼叫一次，比照廢品 autoSellJunk；與自動獻祭同一節奏）
+//   只熔「已個別設定保留量」的材料（明確 opt-in：設定好的才自動熔，沒設定的維持手動批次熔煉）。
+//   遵守保留量（只熔超過保留量的部分）、鎖定與分級開關；爐火無限，不扣火、不檢查火。
+//   不經 confirm、不重繪祭壇（避免蓋掉其他 NPC 畫面）、不 saveGame（比照 autoSellJunk 自動路徑，靠其他存檔點落地）。
+let _furnaceAutoRunning = false;
+function runAutoFurnaceMeltTick() {
+  if (_furnaceAutoRunning || _furnaceBusy) return false;
+  if (typeof player === 'undefined' || !player || !Array.isArray(player.inv)) return false;
+  if (typeof _itemTransaction !== 'undefined' && _itemTransaction) return false;   // 交易進行中，跳過本輪
+  _syncFurnaceUiOwner();   // 載入持久化的分級開關（未開過熔煉爐也取得到）
+  let f = ensureFurnaceState(player);
+  if (!f || !f.keepById || !Object.keys(f.keepById).length) return false;
+  let plan = computeFurnaceMeltPlan();
+  let autoRows = plan.rows.filter(r => Object.prototype.hasOwnProperty.call(f.keepById, r.id));
+  if (!autoRows.length) return false;
+  let totalItems = 0, totalEssence = 0;
+  autoRows.forEach(r => { totalItems += r.qty; totalEssence += r.essence; });
+  if (totalItems <= 0 || totalEssence <= 0) return false;
+  const confirmed = autoRows.map(r => Object.assign({}, r));
+  const ownerSeed = (player && (player.enSeed || player.name || player.cls)) || '';
+  _furnaceAutoRunning = true;
+  try {
+    let runTx = (typeof runItemTransaction === 'function')
+      ? runItemTransaction('材料自動熔煉', () => {
+          let curSeed = (player && (player.enSeed || player.name || player.cls)) || '';
+          let st = ensureFurnaceState(player);
+          let counts = getFurnaceBagMeltableCounts();
+          let lockedSet = new Set((st && st.locked) || []);
+          let stale = !st || curSeed !== ownerSeed || confirmed.some(r =>
+            !isFurnaceMeltableId(r.id) || lockedSet.has(r.id) || ((counts[r.id] || 0) - _furnaceKeepOf(st, r.id) < r.qty)
+          );
+          if (stale) {
+            if (typeof _itemTransactionAbort === 'function') _itemTransactionAbort('背包、角色或保護設定已變更，自動熔煉已取消。');
+            return false;
+          }
+          for (let i = 0; i < confirmed.length; i++) {
+            if (!_consumeBagItemNonLocked(confirmed[i].id, confirmed[i].qty)) {
+              if (typeof _itemTransactionAbort === 'function') _itemTransactionAbort(`扣除材料 ${confirmed[i].name} 失敗，自動熔煉已回滾。`);
+              return false;
+            }
+          }
+          st.essence = Math.min(Number.MAX_SAFE_INTEGER, st.essence + totalEssence);
+          if (typeof logSys === 'function') {
+            logSys(`<span class="text-amber-300 font-bold">♻️【自動熔煉】</span>熔煉 ${confirmed.length} 種（共 ${totalItems.toLocaleString()} 個）材料，獲得 <span class="text-cyan-300 font-bold">◆ 鍛造精粹 +${totalEssence.toLocaleString()}</span>（現有 ◆ ${st.essence.toLocaleString()}；爐火不消耗）。`);
+          }
+          if (typeof renderTabs === 'function') renderTabs(true);
+          if (typeof updateUI === 'function') updateUI();
+          return true;
+        })
+      : false;
+    return !!runTx;
+  } finally {
+    _furnaceAutoRunning = false;
+  }
 }
 
 function executeFurnaceExchange(itemId) {
@@ -931,6 +990,12 @@ function setFurnaceSubTab(tab) {
 }
 function toggleFurnaceTierEnable(tierKey) {
   _furnaceTiersEnabled[tierKey] = !_furnaceTiersEnabled[tierKey];
+  // 🩸 patch 59：分級開關寫進 player.furnace.tiers 持久化
+  let f = ensureFurnaceState(player);
+  if (f) {
+    f.tiers = Object.assign({}, _furnaceTiersEnabled);
+    if (typeof saveGame === 'function') saveGame();
+  }
   if (typeof renderBloodAltarUI === 'function') renderBloodAltarUI();
 }
 function toggleFurnaceTierExpand(tierKey) {
@@ -956,6 +1021,46 @@ function setFurnaceKeepDefault(val) {
   }
   let n = Math.max(0, Math.min(99999, Math.floor(Number(val) || 0)));
   f.keepDefault = n;
+  if (typeof saveGame === 'function') saveGame();
+  if (typeof renderBloodAltarUI === 'function') renderBloodAltarUI();
+}
+
+// 🩸 patch 59：每種材料個別保留量（未個別設定者 fallback 到 keepDefault；與預設相同視為未個別設定，改預設時跟著走）
+function _furnaceKeepOf(f, itemId) {
+  if (f && f.keepById && Object.prototype.hasOwnProperty.call(f.keepById, itemId)) {
+    return Math.max(0, Math.min(99999, Math.floor(Number(f.keepById[itemId]) || 0)));
+  }
+  return Math.max(0, (f && f.keepDefault) || 0);
+}
+function getFurnaceKeepFor(itemId) {
+  let f = ensureFurnaceState(player);
+  if (!f) return 50;
+  return _furnaceKeepOf(f, itemId);
+}
+function setFurnaceKeepFor(itemId, rawVal) {
+  let f = ensureFurnaceState(player);
+  if (!f || !isFurnaceMeltableId(itemId)) return;
+  if (rawVal === null || rawVal === undefined || String(rawVal).trim() === '') {
+    if (typeof renderBloodAltarUI === 'function') renderBloodAltarUI();
+    return;
+  }
+  let n = Math.max(0, Math.min(99999, Math.floor(Number(rawVal) || 0)));
+  if (n === f.keepDefault) delete f.keepById[itemId];
+  else f.keepById[itemId] = n;
+  if (typeof saveGame === 'function') saveGame();
+  if (typeof renderBloodAltarUI === 'function') renderBloodAltarUI();
+}
+function resetFurnaceKeepFor(itemId) {
+  let f = ensureFurnaceState(player);
+  if (!f || !f.keepById) return;
+  delete f.keepById[itemId];
+  if (typeof saveGame === 'function') saveGame();
+  if (typeof renderBloodAltarUI === 'function') renderBloodAltarUI();
+}
+function resetAllFurnaceKeeps() {
+  let f = ensureFurnaceState(player);
+  if (!f) return;
+  f.keepById = {};
   if (typeof saveGame === 'function') saveGame();
   if (typeof renderBloodAltarUI === 'function') renderBloodAltarUI();
 }
@@ -993,7 +1098,7 @@ function renderMaterialFurnaceTabHTML() {
       <div style="height:6px;background:#1f2937;border-radius:999px;overflow:hidden;border:1px solid #374151;margin-bottom:6px;">
         <div style="width:${fuelPct}%;height:100%;background:linear-gradient(90deg,#ea580c,#f59e0b,#fde047);"></div>
       </div>
-      <div style="font-size:11px;color:#9ca3af;line-height:1.4;">擊殺怪物／頭目（含離線掛機）自動累積爐火；熔煉過時葉節點材料固定消耗 <b>5 爐火 ＝ 1 精粹</b>（商店品、配方產物與已鎖定／倉庫物品自動保護不熔）。</div>
+      <div style="font-size:11px;color:#9ca3af;line-height:1.4;">擊殺怪物／頭目（含離線掛機）自動累積爐火；熔煉不再消耗爐火（爐火無限），每材料固定產出精粹（名目換算 5 爐火 ＝ 1 精粹）。已個別設定保留量的材料，超過保留量的部分每 10 秒自動熔煉（不用進熔煉爐）；商店品、配方產物與已鎖定／倉庫物品自動保護不熔。</div>
     </div>
     <div style="display:flex;gap:8px;margin-bottom:10px;">
       ${subTabBtn('melt', `♻️ 批次熔煉（可熔 ${plan.totalItems.toLocaleString()}）`)}
@@ -1057,7 +1162,8 @@ function renderMaterialFurnaceTabHTML() {
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:5px 7px;border-radius:4px;background:rgba(15,23,42,0.72);border:1px solid ${it.locked ? '#78350f' : '#334155'};">
             <div style="min-width:0;flex:1;">
               <div style="font-size:12.5px;color:${it.locked ? '#94a3b8' : '#f1f5f9'};font-weight:bold;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${it.locked ? '🔒 ' : ''}${it.name} <span style="color:#9ca3af;font-weight:normal;">×${it.have.toLocaleString()}</span></div>
-              <div style="font-size:11px;color:#94a3b8;">單個 ◆${it.essence}（🔥${it.fuel}）${it.meltQty > 0 ? ` ｜ <span style="color:#67e8f9;">本次熔 ${it.meltQty.toLocaleString()} → ◆${(it.meltQty * it.essence).toLocaleString()}</span>` : (it.locked ? ' ｜ 已鎖定保護' : ` ｜ 保留 ${keep} 後不熔`)}</div>
+              <div style="font-size:11px;color:#94a3b8;">單個 ◆${it.essence}（🔥${it.fuel}，不耗）${it.meltQty > 0 ? ` ｜ <span style="color:#67e8f9;">本次熔 ${it.meltQty.toLocaleString()} → ◆${(it.meltQty * it.essence).toLocaleString()}</span>` : (it.locked ? ' ｜ 已鎖定保護' : ` ｜ 保留 ${it.keep} 後不熔`)}</div>
+              <div style="font-size:11px;color:#94a3b8;margin-top:3px;">保留 <input type="number" min="0" max="99999" value="${it.keep}" title="此材料的保留量（預設 ${keep}；設為預設值即取消個別設定）" onchange="setFurnaceKeepFor('${it.id}', this.value)" style="width:56px;height:22px;padding:0 4px;text-align:center;border-radius:3px;border:1px solid #475569;background:#111827;color:#f9fafb;font-size:11px;outline:none;"> 件（超過才熔；有設保留量者每 10 秒自動熔）</div>
             </div>
             <button type="button" onclick="toggleFurnaceItemLock('${it.id}')" style="min-height:40px;padding:4px 10px;border-radius:4px;cursor:pointer;font-size:12px;font-weight:bold;flex-shrink:0;border:1px solid ${it.locked ? '#f59e0b' : '#475569'};background:${it.locked ? 'rgba(120,53,15,0.7)' : '#1e293b'};color:${it.locked ? '#fde68a' : '#cbd5e1'};">${it.locked ? '🔒 已鎖定' : '🔓 鎖定'}</button>
           </div>
@@ -1082,6 +1188,36 @@ function renderMaterialFurnaceTabHTML() {
   }).join('');
 
   let canMelt = plan.totalItems > 0 && plan.totalEssence > 0;
+  // 🩸 patch 59：保留設定一覽——列出所有已個別設定保留量的材料，逐條重設回預設＋一鍵全部重設
+  let _keepIds = (f && f.keepById) ? Object.keys(f.keepById).filter(id => isFurnaceMeltableId(id)).sort() : [];
+  let _bagCounts = getFurnaceBagMeltableCounts();
+  let keepListHtml = '';
+  if (_keepIds.length) {
+    let _keepRows = _keepIds.map(id => {
+      let spec = FURNACE_MELT_TABLE[id] || {};
+      let d = (typeof DB !== 'undefined' && DB.items && DB.items[id]) || {};
+      let nm = d.n || spec.name || id;
+      let kv = _furnaceKeepOf(f, id);
+      let hv = _bagCounts[id] || 0;
+      return `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:5px 7px;border-radius:4px;background:rgba(15,23,42,0.72);border:1px solid #334155;margin-bottom:4px;">
+        <div style="min-width:0;flex:1;">
+          <div style="font-size:12.5px;color:#f1f5f9;font-weight:bold;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${nm}</div>
+          <div style="font-size:11px;color:#94a3b8;">保留 ${kv.toLocaleString()} 件 ｜ 持有 ${hv.toLocaleString()} 件${hv > kv ? ` ｜ <span style="color:#67e8f9;">自動熔 ${hv - kv} 件</span>` : ''}</div>
+        </div>
+        <button type="button" onclick="resetFurnaceKeepFor('${id}')" style="min-height:32px;padding:4px 10px;border-radius:4px;cursor:pointer;font-size:11px;flex-shrink:0;border:1px solid #475569;background:#1e293b;color:#e2e8f0;">重設回預設</button>
+      </div>`;
+    }).join('');
+    keepListHtml = `
+    <div style="background:rgba(20,18,28,0.85);border:1px solid #4b5563;border-radius:6px;padding:9px 10px;margin-bottom:10px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">
+        <span style="font-size:12.5px;font-weight:bold;color:#fde68a;">🛡️ 保留設定一覽（${_keepIds.length} 種個別設定）</span>
+        <button type="button" onclick="resetAllFurnaceKeeps()" style="min-height:32px;padding:4px 10px;border-radius:4px;cursor:pointer;font-size:11px;border:1px solid #78350f;background:rgba(120,53,15,0.7);color:#fde68a;">全部重設回預設</button>
+      </div>
+      <div style="font-size:11px;color:#9ca3af;margin-bottom:6px;">未列出的材料使用上方統一保留量（目前 ${keep}）。有個別設定的材料，超過保留量的部分每 10 秒自動熔煉。</div>
+      <div style="max-height:180px;overflow-y:auto;">${_keepRows}</div>
+    </div>`;
+  }
   return `
     ${headerBar}
     <div style="background:rgba(20,18,28,0.85);border:1px solid #4b5563;border-radius:6px;padding:9px 10px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
@@ -1097,13 +1233,14 @@ function renderMaterialFurnaceTabHTML() {
           style="width:74px;height:40px;padding:0 5px;text-align:center;border-radius:4px;border:1px solid #6b7280;background:#111827;color:#f9fafb;font-size:16px;">
       </div>
     </div>
+    ${keepListHtml}
 
     <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:10px;">${tiersHtml}</div>
 
     <div style="background:rgba(15,23,42,0.95);border:1px solid ${canMelt ? '#f59e0b' : '#475569'};border-radius:6px;padding:10px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
       <div style="font-size:12.5px;color:#e2e8f0;line-height:1.5;">
         <div>本次可熔：<b style="color:#fde047;">${plan.totalItems.toLocaleString()}</b> 個（${plan.rows.length} 種） → 獲得 <b style="color:#67e8f9;">◆ ${plan.totalEssence.toLocaleString()} 精粹</b></div>
-        <div style="font-size:11.5px;color:#94a3b8;">消耗 🔥 爐火 <b style="color:#fdba74;">${plan.totalFuel.toLocaleString()}</b>${plan.fuelShortfall ? ' <span style="color:#f87171;">（爐火不足，已依 T1→T3 優先部分熔煉）</span>' : ''}</div>
+        <div style="font-size:11.5px;color:#94a3b8;">🔥 爐火 <b style="color:#fdba74;">${plan.totalFuel.toLocaleString()}</b>（不消耗，爐火無限）</div>
       </div>
       <button type="button" onclick="executeFurnaceBatchMelt()" ${canMelt ? '' : 'disabled'} style="min-height:44px;padding:10px 18px;border-radius:6px;cursor:${canMelt ? 'pointer' : 'not-allowed'};background:${canMelt ? 'linear-gradient(135deg,#d97706,#b45309)' : '#374151'};border:1px solid ${canMelt ? '#fde68a' : '#4b5563'};color:#fff;font-weight:bold;font-size:14px;">
         🔥 確認批次熔煉
@@ -1128,6 +1265,11 @@ if (typeof window !== 'undefined') {
   window.ensureFurnaceState = ensureFurnaceState;
   window.getFurnaceFuel = getFurnaceFuel;
   window.getFurnaceEssence = getFurnaceEssence;
+  window.getFurnaceKeepFor = getFurnaceKeepFor;
+  window.setFurnaceKeepFor = setFurnaceKeepFor;
+  window.resetFurnaceKeepFor = resetFurnaceKeepFor;
+  window.resetAllFurnaceKeeps = resetAllFurnaceKeeps;
+  window.runAutoFurnaceMeltTick = runAutoFurnaceMeltTick;
   window.addFurnaceFuel = addFurnaceFuel;
   window.consumeFurnaceFuel = consumeFurnaceFuel;
   window.calcMobFurnaceFuel = calcMobFurnaceFuel;

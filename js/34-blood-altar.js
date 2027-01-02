@@ -69,6 +69,13 @@ let _bloodExchangeQty = 1;
 let _bloodExchangeMaxMode = false;
 let _bloodAltarTab = 'sacrifice';   // 'sacrifice' | 'furnace'（第 2 分頁：♻️ 廢棄材料熔煉爐）
 
+// 🩸 patch 59：獻祭自動化——簽章記憶 player.sacrificePrefs（比照廢品 junkPrefs）、每簽章保留量
+//   player.sacrificeKeepBySig（sig -> 保留件數，0／無＝全部獻祭）、自動獻祭迴圈（gameLoop 每 10 秒掃描，
+//   標記滿 60 秒寬限期才真正獻祭；寬限內取消標記或鎖定可反悔）。保留量是獻祭數量的補數：保留 N＝獻祭 have−N，
+//   祭壇的數量輸入框就是獻祭件數，改數量會同步寫回保留量，不另設第二個數字欄位。
+const SACRIFICE_GRACE_MS = 60000;
+let _sacrificeAutoRunning = false;
+
 function setBloodAltarTab(tab) {
   if (tab === 'sacrifice' || tab === 'furnace') _bloodAltarTab = tab;
   renderBloodAltarUI();
@@ -100,16 +107,44 @@ function _bloodFormatItemName(it) {
   return parts.join(' ');
 }
 
+// 🩸 patch 59：單件可獻祭判定（不含鎖定——鎖定由呼叫端另外處理，祭壇清單排除鎖定、背包彈窗顯示為無法勾選）
+function isBloodSacrificeEligibleItem(item) {
+  if (!item || !item.id || typeof DB === 'undefined' || !DB.items) return false;
+  let d = DB.items[item.id];
+  if (!d || (d.type !== 'wpn' && d.type !== 'arm' && d.type !== 'acc')) return false;
+  if (d.noJunk || d.relic) return false;   // 遺物與收藏冊禁售品：不可獻祭（比照廢品系統 noJunk 規則）
+  return true;
+}
+
 function getBloodSacrificeEligibleItems() {
   if (typeof player === 'undefined' || !player || !player.inv) return [];
   return player.inv.filter(it => {
     if (!it || !it.id) return false;
     if (it.lock) return false;   // 🔒 鎖定物品不可獻祭，防止手滑誤獻祭重要裝備
-    let d = DB.items[it.id];
-    if (!d || (d.type !== 'wpn' && d.type !== 'arm' && d.type !== 'acc')) return false;
-    if (d.noJunk || d.relic) return false;   // 遺物與收藏冊禁售品：不可獻祭（比照廢品系統 noJunk 規則）
-    return true;
+    return isBloodSacrificeEligibleItem(it);
   });
+}
+
+// 🩸 patch 59：每簽章保留量（sig -> 保留件數；無紀錄／0＝全部獻祭；上限 99999）
+function getSacrificeKeepForSig(sig) {
+  if (typeof player === 'undefined' || !player || !player.sacrificeKeepBySig || !sig) return 0;
+  let n = Math.floor(Number(player.sacrificeKeepBySig[sig]) || 0);
+  return Math.max(0, Math.min(99999, n));
+}
+function setSacrificeKeepForSig(sig, rawVal, doSave) {
+  if (typeof player === 'undefined' || !player || !sig) return 0;
+  if (!player.sacrificeKeepBySig || typeof player.sacrificeKeepBySig !== 'object') player.sacrificeKeepBySig = {};
+  let n = Math.floor(Number(rawVal));
+  if (!Number.isFinite(n) || n < 0) n = 0;
+  n = Math.min(99999, n);
+  if (n <= 0) delete player.sacrificeKeepBySig[sig];
+  else player.sacrificeKeepBySig[sig] = n;
+  if (doSave !== false && typeof saveGame === 'function') saveGame();
+  return n;
+}
+function _sacrificeKeepForItem(it) {
+  if (typeof itemSig !== 'function') return 0;
+  return getSacrificeKeepForSig(itemSig(it));
 }
 
 function toggleBloodSacrificeItem(uid) {
@@ -119,8 +154,15 @@ function toggleBloodSacrificeItem(uid) {
     renderBloodAltarUI();
     return;
   }
-  if (_bloodSelectedCountFor(it) > 0) delete _bloodSelectedQty[uid];
-  else _bloodSelectedQty[uid] = _bloodItemMaxCnt(it);
+  if (_bloodSelectedCountFor(it) > 0) {
+    delete _bloodSelectedQty[uid];
+    // 🩸 patch 59：祭壇內取消已標記裝備＝這疊暫不獻祭（記憶保留，見獻祭清單解除）；自動迴圈不再重標它
+    if (it.sacrifice) { it.sacrifice = false; delete it.sacrificeSince; it._userKeepSacrifice = true; }
+  } else {
+    let keep = _sacrificeKeepForItem(it);
+    let qty = _bloodItemMaxCnt(it) - keep;
+    if (qty > 0) _bloodSelectedQty[uid] = qty;   // 🩸 patch 59：預選數量＝持有−保留量（保留量是獻祭數的補數）
+  }
   renderBloodAltarUI();
 }
 
@@ -168,9 +210,24 @@ function onBloodSacrificeQtyInput(uid, rawVal) {
   if (!it) return;
   let maxCnt = _bloodItemMaxCnt(it);
   let n = Math.floor(Number(rawVal));
-  if (!Number.isFinite(n) || n <= 0) delete _bloodSelectedQty[uid];
-  else _bloodSelectedQty[uid] = Math.min(maxCnt, n);
+  if (!Number.isFinite(n) || n <= 0) {
+    delete _bloodSelectedQty[uid];
+    // 🩸 patch 59：已標記裝備的獻祭數歸 0＝這疊暫不獻祭（同 toggle 取消口徑）
+    if (it.sacrifice) { it.sacrifice = false; delete it.sacrificeSince; it._userKeepSacrifice = true; }
+  } else {
+    _bloodSelectedQty[uid] = Math.min(maxCnt, n);
+    _bloodSyncSacrificeKeep(it);
+  }
   _bloodSyncLivePreview(items);
+}
+
+// 🩸 patch 59：祭壇數量輸入＝獻祭件數，保留量是它的補數（保留＝持有−獻祭件數），只對已標記裝備寫回
+function _bloodSyncSacrificeKeep(it) {
+  if (!it || typeof itemSig !== 'function') return;
+  let marked = !!it.sacrifice || !!(typeof player !== 'undefined' && player && player.sacrificePrefs && player.sacrificePrefs[itemSig(it)]);
+  if (!marked) return;
+  let qty = _bloodSelectedCountFor(it);
+  setSacrificeKeepForSig(itemSig(it), _bloodItemMaxCnt(it) - qty, false);   // 輸入中不存檔，待 onchange／執行時落地
 }
 
 function setBloodSacrificeQty(uid, rawVal) {
@@ -178,8 +235,14 @@ function setBloodSacrificeQty(uid, rawVal) {
   if (!it) { delete _bloodSelectedQty[uid]; renderBloodAltarUI(); return; }
   let maxCnt = _bloodItemMaxCnt(it);
   let n = Math.floor(Number(rawVal));
-  if (!Number.isFinite(n) || n <= 0) delete _bloodSelectedQty[uid];
-  else _bloodSelectedQty[uid] = Math.min(maxCnt, n);
+  if (!Number.isFinite(n) || n <= 0) {
+    delete _bloodSelectedQty[uid];
+    if (it.sacrifice) { it.sacrifice = false; delete it.sacrificeSince; it._userKeepSacrifice = true; }   // 🩸 patch 59：同 toggle 取消口徑
+  } else {
+    _bloodSelectedQty[uid] = Math.min(maxCnt, n);
+    _bloodSyncSacrificeKeep(it);
+    if (typeof saveGame === 'function') saveGame();   // 🩸 patch 59：數量定案時保留量落地
+  }
   renderBloodAltarUI();
 }
 
@@ -189,14 +252,24 @@ function adjustBloodSacrificeQty(uid, delta) {
   let maxCnt = _bloodItemMaxCnt(it);
   let cur = _bloodSelectedCountFor(it);
   let next = cur + Math.floor(Number(delta) || 0);
-  if (next <= 0) delete _bloodSelectedQty[uid];
-  else _bloodSelectedQty[uid] = Math.min(maxCnt, next);
+  if (next <= 0) {
+    delete _bloodSelectedQty[uid];
+    if (it.sacrifice) { it.sacrifice = false; delete it.sacrificeSince; it._userKeepSacrifice = true; }   // 🩸 patch 59：同 toggle 取消口徑
+  } else {
+    _bloodSelectedQty[uid] = Math.min(maxCnt, next);
+    _bloodSyncSacrificeKeep(it);
+    if (typeof saveGame === 'function') saveGame();   // 🩸 patch 59：數量定案時保留量落地
+  }
   renderBloodAltarUI();
 }
 
 function bloodSacrificeSelectAll(checked) {
   _bloodSelectedQty = {};
-  if (checked) getBloodSacrificeEligibleItems().forEach(it => { _bloodSelectedQty[it.uid] = _bloodItemMaxCnt(it); });
+  // 🩸 patch 59：全選數量＝持有−保留量（保留量是獻祭數的補數）；保留量 ≥ 持有者不選
+  if (checked) getBloodSacrificeEligibleItems().forEach(it => {
+    let qty = _bloodItemMaxCnt(it) - _sacrificeKeepForItem(it);
+    if (qty > 0) _bloodSelectedQty[it.uid] = qty;
+  });
   renderBloodAltarUI();
 }
 
@@ -216,8 +289,9 @@ function bloodSacrificeSelectFilter(mode) {
       hit = !d.legend && !d.mythic && !it.anc && it.bless !== true;
     }
     if (hit) {
-      _bloodSelectedQty[it.uid] = _bloodItemMaxCnt(it);
-      matched++;
+      // 🩸 patch 59：篩選全選數量＝持有−保留量；保留量 ≥ 持有者不選
+      let qty = _bloodItemMaxCnt(it) - _sacrificeKeepForItem(it);
+      if (qty > 0) { _bloodSelectedQty[it.uid] = qty; matched++; }
     }
   });
   renderBloodAltarUI();
@@ -236,11 +310,118 @@ function setBloodExchangeMaxMode(enabled) {
   renderBloodAltarUI();
 }
 
-// ---------- 三、執行獻祭（依輸入數量精準扣除並發放「單件所得 × 獻祭數量」妖魔之血）----------
-function executeBloodSacrifice() {
-  if (typeof runItemTransaction === 'function' && (typeof _itemTransaction === 'undefined' || !_itemTransaction)) {
-    return runItemTransaction('妖魔堡血祭獻祭', () => executeBloodSacrifice());
+// ---------- 🩸 patch 59：獻祭清單管理（sacrificePrefs 全部簽章；比照 patch 58 廢品記憶管理寫法）----------
+function _sacrificePrefKeys() {
+  if (typeof player === 'undefined' || !player || !player.sacrificePrefs) return [];
+  return Object.keys(player.sacrificePrefs).filter(k => player.sacrificePrefs[k]).sort();
+}
+function _sacrificePrefProbe(sig) {
+  let parts = String(sig || '').split('|');
+  let bless = parts[2] === 'B' ? true : (parts[2] === 'C' ? 'cursed' : false);
+  let anc = parts[3] === 'A' ? true : false;
+  return { id: parts[0] || '', en: Math.floor(Number(parts[1]) || 0), bless: bless, anc: anc, attr: parts[4] || '' };
+}
+function _sacrificePrefLabel(sig) {
+  return _bloodFormatItemName(_sacrificePrefProbe(sig));
+}
+function _sacrificePrefRowInfo(sig) {
+  // 背包有同簽章實物時以實物計名／血滴（詞綴齊全）；沒有時以簽章還原的 probe 計
+  let probe = _sacrificePrefProbe(sig);
+  let have = 0;
+  let sample = null;
+  if (typeof player !== 'undefined' && player && Array.isArray(player.inv) && typeof itemSig === 'function') {
+    player.inv.forEach(it => {
+      if (!it || !it.id) return;
+      if (itemSig(it) === sig) { have += _bloodItemMaxCnt(it); if (!sample) sample = it; }
+    });
   }
+  let ref = sample || probe;
+  return { label: _bloodFormatItemName(ref), have: have, unit: calcBloodSacrificeValue(ref) };
+}
+function _sacrificePrefUnmarkMatching(sig) {
+  if (typeof player === 'undefined' || !player || !Array.isArray(player.inv) || typeof itemSig !== 'function') return;
+  player.inv.forEach(it => {
+    if (it && itemSig(it) === sig && it.sacrifice) { it.sacrifice = false; delete it.sacrificeSince; }
+  });
+}
+function deleteSacrificePref(idx) {
+  let keys = _sacrificePrefKeys();
+  let sig = keys[Math.floor(Number(idx))];
+  if (!sig) return;
+  delete player.sacrificePrefs[sig];
+  if (player.sacrificeKeepBySig) delete player.sacrificeKeepBySig[sig];
+  _sacrificePrefUnmarkMatching(sig);   // 刪記憶時背包內同簽章物品的獻祭旗標同步解除
+  if (typeof saveGame === 'function') saveGame();
+  renderBloodAltarUI();
+}
+function clearAllSacrificePrefs() {
+  let keys = _sacrificePrefKeys();
+  keys.forEach(sig => {
+    delete player.sacrificePrefs[sig];
+    if (player.sacrificeKeepBySig) delete player.sacrificeKeepBySig[sig];
+    _sacrificePrefUnmarkMatching(sig);
+  });
+  if (typeof saveGame === 'function') saveGame();
+  renderBloodAltarUI();
+}
+function setSacrificeKeepByIdx(idx, rawVal) {
+  let keys = _sacrificePrefKeys();
+  let sig = keys[Math.floor(Number(idx))];
+  if (!sig) return 0;
+  let n = setSacrificeKeepForSig(sig, rawVal);
+  renderBloodAltarUI();
+  return n;
+}
+
+// ---------- 🩸 patch 59：自動獻祭迴圈（gameLoop 每 10 秒呼叫一次，比照廢品 autoSellJunk）----------
+function _bumpSacrificeTimer() {
+  if (typeof state !== 'undefined' && state) state._sacrificeTickAt = (state.ticks || 0) + (typeof SACRIFICE_AUTO_TICKS !== 'undefined' ? SACRIFICE_AUTO_TICKS : 100);
+}
+function runAutoSacrificeTick() {
+  if (_sacrificeAutoRunning) return false;
+  if (typeof player === 'undefined' || !player || !Array.isArray(player.inv)) return false;
+  if (typeof _itemTransaction !== 'undefined' && _itemTransaction) return false;   // 交易進行中，跳過本輪
+  if (typeof clanOwnsCastle === 'function' && !clanOwnsCastle('orc_fortress')) return false;   // 未攻下妖魔堡不自動獻祭
+  if (!player.sacrificePrefs || !Object.keys(player.sacrificePrefs).length) return false;
+  let now = Date.now();
+  // (1) 補標記：簽章命中且未鎖定、未被玩家豁免的裝備補上獻祭旗標（拾取時 js/01／js/08 已標；這裡補漏，例如標記前已在背包的）
+  if (typeof itemSig === 'function') {
+    player.inv.forEach(it => {
+      if (!it || it.sacrifice || it._userKeepSacrifice || it.lock) return;
+      if (!player.sacrificePrefs[itemSig(it)]) return;
+      if (!isBloodSacrificeEligibleItem(it)) return;
+      it.sacrifice = true;
+      it.sacrificeSince = now;
+    });
+  }
+  // (2) 獻祭：旗標已滿 60 秒寬限期的，獻祭超過保留量的部分
+  let plan = [];
+  let totalBlood = 0;
+  let totalPieces = 0;
+  getBloodSacrificeEligibleItems().forEach(it => {
+    if (!it.sacrifice) return;
+    if (!it.sacrificeSince) it.sacrificeSince = now;
+    if (now - it.sacrificeSince < SACRIFICE_GRACE_MS) return;
+    let keep = (typeof itemSig === 'function') ? getSacrificeKeepForSig(itemSig(it)) : 0;
+    let qty = Math.max(0, _bloodItemMaxCnt(it) - keep);
+    if (qty <= 0) return;
+    let unit = calcBloodSacrificeValue(it);
+    totalBlood += unit * qty;
+    totalPieces += qty;
+    plan.push({ item: it, qty: qty, maxCnt: _bloodItemMaxCnt(it) });
+  });
+  if (!plan.length) return false;
+  _sacrificeAutoRunning = true;
+  try {
+    return !!_executeBloodSacrificePlan(plan, totalBlood, totalPieces, true);
+  } finally {
+    _sacrificeAutoRunning = false;
+  }
+}
+
+// ---------- 三、執行獻祭（依輸入數量精準扣除並發放「單件所得 × 獻祭數量」妖魔之血）----------
+// 🩸 patch 59：手動執行加 confirm（熔煉爐同款，列出件數與總血滴）；確認後與自動獻祭共用同一扣物核心
+function _bloodBuildSacrificePlan() {
   let eligible = getBloodSacrificeEligibleItems();
   let plan = [];
   let totalBlood = 0;
@@ -255,14 +436,28 @@ function executeBloodSacrifice() {
     totalPieces += clampedQty;
     plan.push({ item: it, qty: clampedQty, maxCnt: maxCnt });
   });
-  if (!plan.length || totalPieces <= 0) {
+  return { plan: plan, totalBlood: totalBlood, totalPieces: totalPieces };
+}
+function executeBloodSacrifice() {
+  let built = _bloodBuildSacrificePlan();
+  if (!built.plan.length || built.totalPieces <= 0) {
     if (typeof alertSysMsg === 'function') alertSysMsg('請先選擇要獻祭的裝備與數量！');
     return false;
+  }
+  if (typeof confirm === 'function' && !confirm(`確定要獻祭 ${built.totalPieces} 件裝備（${built.plan.length} 項），獲得 🩸 ${built.totalBlood.toLocaleString()} 滴妖魔之血嗎？\n\n⚠️ 此操作不可復原！`)) return false;
+  return _executeBloodSacrificePlan(built.plan, built.totalBlood, built.totalPieces, false);
+}
+function _executeBloodSacrificePlan(plan, totalBlood, totalPieces, isAuto) {
+  if (typeof runItemTransaction === 'function' && (typeof _itemTransaction === 'undefined' || !_itemTransaction)) {
+    return runItemTransaction('妖魔堡血祭獻祭', () => _executeBloodSacrificePlan(plan, totalBlood, totalPieces, isAuto));
   }
   let removeUids = new Set();
   plan.forEach(row => {
     if (row.maxCnt > row.qty) {
       row.item.cnt = row.maxCnt - row.qty;
+      // 🩸 patch 59：部分獻祭後剩下的就是保留量，旗標解除（之後持有量再超過保留量，自動迴圈會重新標記）
+      row.item.sacrifice = false;
+      delete row.item.sacrificeSince;
     } else {
       removeUids.add(row.item.uid);
     }
@@ -277,12 +472,13 @@ function executeBloodSacrifice() {
     return false;
   }
   if (typeof logSys === 'function') {
-    logSys(`<span class="text-red-400 font-bold">🩸 獻祭了 ${totalPieces} 件裝備（${plan.length} 項），獲得 ${totalBlood.toLocaleString()} 滴妖魔之血。</span>`);
+    logSys(`<span class="text-red-400 font-bold">🩸 ${isAuto ? '自動獻祭' : '獻祭'}了 ${totalPieces} 件裝備（${plan.length} 項），獲得 ${totalBlood.toLocaleString()} 滴妖魔之血。</span>`);
   }
   if (typeof saveGame === 'function') saveGame();
   if (typeof renderTabs === 'function') renderTabs();
   if (typeof updateUI === 'function') updateUI();
-  renderBloodAltarUI();
+  // 🩸 patch 59：自動獻祭時只有祭壇正開著才重繪祭壇（避免蓋掉其他 NPC 畫面）；手動獻祭一定開著，直接重繪
+  if (!isAuto || (typeof document !== 'undefined' && document.getElementById('blood-btn-sacrifice'))) renderBloodAltarUI();
   return true;
 }
 
@@ -338,6 +534,20 @@ function renderBloodAltarUI(targetContainer) {
   if (typeof player === 'undefined' || !player) return;
 
   let items = getBloodSacrificeEligibleItems();
+  // 🩸 patch 59：祭壇開啟時，已標記獻祭的裝備自動預選（獻祭數量＝持有−保留量）。
+  //   只在「全新開啟」時做（獻祭按鈕尚未在畫面上），且先清空上次的 session 勾選，避免重繪蓋掉玩家手動取消。
+  let _bloodFreshOpen = (typeof document !== 'undefined') && !document.getElementById('blood-btn-sacrifice');
+  if (_bloodFreshOpen) {
+    _bloodSelectedQty = {};
+    items.forEach(it => {
+      if (it._userKeepSacrifice) return;
+      let prefHit = !!it.sacrifice || (typeof itemSig === 'function' && typeof player !== 'undefined' && player && player.sacrificePrefs && player.sacrificePrefs[itemSig(it)]);
+      if (!prefHit) return;
+      if (!it.sacrifice) { it.sacrifice = true; if (!it.sacrificeSince) it.sacrificeSince = Date.now(); }
+      let qty = Math.max(0, _bloodItemMaxCnt(it) - _sacrificeKeepForItem(it));
+      if (qty > 0) _bloodSelectedQty[it.uid] = qty;
+    });
+  }
   let selectedRows = [];
   let totalPieces = 0;
   let previewBlood = 0;
@@ -407,6 +617,44 @@ function renderBloodAltarUI(targetContainer) {
   let qBtnStyle = active => `padding:2px 7px;border-radius:4px;font-size:11px;font-weight:bold;cursor:pointer;border:1px solid ${active ? '#ef4444' : '#4b5563'};background:${active ? 'rgba(185,28,28,0.65)' : '#1f2937'};color:${active ? '#fecaca' : '#cbd5e1'};`;
   let fBtnStyle = 'padding:2px 7px;border-radius:4px;font-size:11px;cursor:pointer;border:1px solid #4b5563;background:#1f2937;color:#e5e7eb;';
 
+  // 🩸 patch 59：獻祭清單——列出 sacrificePrefs 全部簽章（名稱、持有數、每件血滴、保留量），逐條解除＋一鍵全部解除
+  let _sacKeys = _sacrificePrefKeys();
+  let sacrificeListHtml = '';
+  if (_sacKeys.length) {
+    let _sacRows = _sacKeys.map((sig, idx) => {
+      let info = _sacrificePrefRowInfo(sig);
+      let keep = getSacrificeKeepForSig(sig);
+      return `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:6px 8px;border-radius:4px;background:rgba(31,41,55,0.5);border:1px solid #374151;margin-bottom:4px;">
+        <div style="min-width:0;flex:1;">
+          <div style="font-size:13px;color:#fca5a5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${info.label}</div>
+          <div style="font-size:11px;color:#9ca3af;">持有 ${info.have.toLocaleString()} 件 ｜ 每件 🩸${info.unit.toLocaleString()}</div>
+        </div>
+        <label style="font-size:11px;color:#9ca3af;flex-shrink:0;">保留
+          <input type="number" min="0" max="99999" value="${keep}" title="保留幾件不獻祭（自動獻祭只獻祭超過保留量的部分）"
+            onchange="setSacrificeKeepByIdx(${idx}, this.value)"
+            style="width:52px;height:26px;padding:0 4px;text-align:center;border-radius:3px;border:1px solid #4b5563;background:#111827;color:#f9fafb;font-size:12px;outline:none;">
+        </label>
+        <button type="button" onclick="deleteSacrificePref(${idx})" style="height:26px;padding:0 8px;border-radius:3px;border:1px solid #7f1d1d;background:rgba(127,29,29,0.55);color:#fecaca;font-size:11px;cursor:pointer;flex-shrink:0;">解除</button>
+      </div>`;
+    }).join('');
+    sacrificeListHtml = `
+    <div style="background:rgba(20,18,25,0.8);border:1px solid #7f1d1d;border-radius:6px;padding:10px;margin-top:12px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">
+        <span style="font-size:13px;font-weight:bold;color:#fca5a5;">🩸 獻祭清單（${_sacKeys.length} 條）</span>
+        <button type="button" onclick="clearAllSacrificePrefs()" style="padding:4px 10px;border-radius:4px;font-size:11px;cursor:pointer;border:1px solid #7f1d1d;background:rgba(127,29,29,0.55);color:#fecaca;">✖ 全部解除</button>
+      </div>
+      <div style="font-size:11px;color:#9ca3af;margin-bottom:8px;line-height:1.5;">已標記的裝備：不用跑來祭壇，滿 60 秒後自動獻祭換血滴（保留量以上的部分）。以後打到完全相同的裝備也會自動標記。解除後不再自動標記。</div>
+      <div style="max-height:220px;overflow-y:auto;">${_sacRows}</div>
+    </div>`;
+  } else {
+    sacrificeListHtml = `
+    <div style="background:rgba(20,18,25,0.8);border:1px solid #4b5563;border-radius:6px;padding:10px;margin-top:12px;">
+      <span style="font-size:13px;font-weight:bold;color:#fca5a5;">🩸 獻祭清單（0 條）</span>
+      <div style="font-size:11px;color:#9ca3af;margin-top:4px;line-height:1.5;">尚未標記任何裝備。在背包物品詳情勾選「標記為獻祭」，滿 60 秒後會自動獻祭換血滴，不用跑來祭壇。</div>
+    </div>`;
+  }
+
   let hasFurnace = (typeof renderMaterialFurnaceTabHTML === 'function');
   let curFuel = (typeof getFurnaceFuel === 'function') ? getFurnaceFuel() : 0;
   let tabBtnStyle = (active, color) => `flex:1;min-height:42px;padding:8px 10px;border-radius:6px;cursor:pointer;font-size:13.5px;font-weight:bold;border:1px solid ${active ? color : '#4b5563'};background:${active ? (color === '#f59e0b' ? 'linear-gradient(135deg,rgba(180,83,9,0.75),rgba(120,53,15,0.88))' : 'linear-gradient(135deg,rgba(185,28,28,0.75),rgba(127,29,29,0.88))') : 'rgba(31,41,55,0.75)'};color:${active ? '#fff' : '#cbd5e1'};`;
@@ -472,6 +720,7 @@ function renderBloodAltarUI(targetContainer) {
         </div>
       </div>
     </div>
+    ${sacrificeListHtml}
     `}
   </div>
   `;
@@ -497,6 +746,13 @@ if (typeof window !== 'undefined') {
   window.setBloodExchangeQty = setBloodExchangeQty;
   window.setBloodExchangeMaxMode = setBloodExchangeMaxMode;
   window.calcBloodSacrificeValue = calcBloodSacrificeValue;
+  window.isBloodSacrificeEligibleItem = isBloodSacrificeEligibleItem;
+  window.getSacrificeKeepForSig = getSacrificeKeepForSig;
+  window.setSacrificeKeepForSig = setSacrificeKeepForSig;
+  window.setSacrificeKeepByIdx = setSacrificeKeepByIdx;
+  window.deleteSacrificePref = deleteSacrificePref;
+  window.clearAllSacrificePrefs = clearAllSacrificePrefs;
+  window.runAutoSacrificeTick = runAutoSacrificeTick;
 }
 
 

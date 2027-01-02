@@ -2794,6 +2794,26 @@ function openModal(item, isEq, slot) {
         if (item.junk && !locked) act += `<label class="col-span-2 w-full btn border-amber-800 bg-slate-900/70 hover:bg-slate-800 cursor-pointer py-1.5 text-sm font-bold flex items-center justify-center gap-2"><input id="junk-clear-pref" type="checkbox" class="w-4 h-4" checked><span class="text-amber-200/90">同時取消以後同類自動標記</span></label>`;
     }
 
+    // 🩸 patch 59：獻祭勾選（僅可獻祭裝備：武器／防具／飾品，排除 noJunk／遺物；比照廢品勾選寫法）
+    //   未攻下妖魔堡時顯示灰掉的提示「攻下妖魔堡後開放」（不要直接隱藏，否則玩家不知道有這功能）
+    let _sElig = (typeof isBloodSacrificeEligibleItem === 'function') ? isBloodSacrificeEligibleItem(item) : (d && (d.type === 'wpn' || d.type === 'arm' || d.type === 'acc') && !d.noJunk && !d.relic);
+    if (!isEq && _sElig) {
+        let _sLocked = !!item.lock;
+        let _ownsOrc = (typeof clanOwnsCastle === 'function') ? clanOwnsCastle('orc_fortress') : false;
+        if (_ownsOrc) {
+            let _sChecked = (item.sacrifice && !_sLocked) ? 'checked' : '';
+            act += `<label class="col-span-2 w-full btn ${ _sLocked ? 'border-slate-700 bg-slate-800/50 opacity-50 cursor-not-allowed' : 'border-red-800 bg-red-950 hover:bg-red-900 cursor-pointer'} py-2 text-base font-bold flex items-center justify-center gap-2 mt-2">`
+                 + `<input type="checkbox" class="w-4 h-4" ${_sChecked} ${_sLocked ? 'disabled' : ''} onchange="toggleSacrifice('${item.uid}')">`
+                 + `<span class="text-red-200">標記為獻祭${_sLocked ? '（鎖定中無法標記）' : ''}</span></label>`;
+            // 🩸 patch 59：已是獻祭時，解除勾選可選「同時取消以後同類自動標記」（預設勾選＝連同簽章記憶與保留量一起刪）
+            if (item.sacrifice && !_sLocked) act += `<label class="col-span-2 w-full btn border-red-800 bg-slate-900/70 hover:bg-slate-800 cursor-pointer py-1.5 text-sm font-bold flex items-center justify-center gap-2"><input id="sacrifice-clear-pref" type="checkbox" class="w-4 h-4" checked><span class="text-red-200/90">同時取消以後同類自動標記</span></label>`;
+        } else {
+            act += `<label class="col-span-2 w-full btn border-slate-700 bg-slate-800/50 opacity-50 cursor-not-allowed py-2 text-base font-bold flex items-center justify-center gap-2 mt-2">`
+                 + `<input type="checkbox" class="w-4 h-4" disabled>`
+                 + `<span class="text-slate-400">標記為獻祭（攻下妖魔堡後開放）</span></label>`;
+        }
+    }
+
     document.getElementById('modal-actions').innerHTML = act;
 
     // === 旁邊顯示「目前裝備中」對應欄位，方便比對（僅背包中的武器/防具/飾品，箭矢除外）===
@@ -3591,6 +3611,27 @@ function toggleJunk(uid) {
     // 🔧 記憶廢品勾選（依完整簽章 id＋詞綴）：之後獲得「完全相同詞綴」的同種物品自動標記，直到玩家取消勾選為止
     if (item.junk) { player.junkPrefs[itemSig(item)] = true; delete item._userKeep; _bumpJunkSellTimer(); }   // 🗑️ 標為廢品→重置自動賣出倒數（標完 10 秒（掃描節奏；真正的寬限期是 autoSellRules.delaySec，預設 60 秒）才賣）
     else { let _cp = true; let _cb = (typeof document !== 'undefined') ? document.getElementById('junk-clear-pref') : null; if (_cb) _cp = _cb.checked; if (_cp) delete player.junkPrefs[itemSig(item)]; if (item._ruleJunk) { item._userKeep = true; item._ruleJunk = false; delete item.junkSince; delete item._autoSellQty; } }   // 🛡️ v2.6.69 審計#10：取消「規則標記」→ 記住玩家意圖，applyAutoSellRules 不再重標（防呆說明「可取消廢品標記」自此屬實）// 🗑️ patch 58：解除時可選是否同時刪記憶（預設刪；彈窗「同時取消以後同類自動標記」未勾＝只清旗標、記憶保留）
+    openModal(item, false);
+    renderTabs();
+}
+
+// 🩸 patch 59：切換「獻祭」勾選（僅可獻祭裝備；比照 toggleJunk；須已攻下妖魔堡）
+//   標記後滿 60 秒寬限期自動獻祭（runAutoSacrificeTick）；拾取到同簽章裝備自動標記（js/01／js/08）。
+function toggleSacrifice(uid) {
+    let item = player.inv.find(i => i.uid === uid);
+    if (!item) return;
+    let d = DB.items[item.id];
+    if (!d) return;
+    if (!player.sacrificePrefs) player.sacrificePrefs = {};
+    if (!player.sacrificeKeepBySig) player.sacrificeKeepBySig = {};
+    if (typeof clanOwnsCastle === 'function' && !clanOwnsCastle('orc_fortress')) { item.sacrifice = false; openModal(item, false); return; }   // 未攻下妖魔堡不給標
+    if (item.lock) { item.sacrifice = false; openModal(item, false); return; }
+    if (d.noJunk || d.relic) { item.sacrifice = false; delete player.sacrificePrefs[itemSig(item)]; openModal(item, false); return; }   // 🎴 收集冊／遺物：無法標示為獻祭
+    let _elig = (typeof isBloodSacrificeEligibleItem === 'function') ? isBloodSacrificeEligibleItem(item) : ((d.type === 'wpn' || d.type === 'arm' || d.type === 'acc') && !d.noJunk && !d.relic);
+    if (!_elig) { item.sacrifice = false; openModal(item, false); return; }
+    item.sacrifice = !item.sacrifice;
+    if (item.sacrifice) { player.sacrificePrefs[itemSig(item)] = true; delete item._userKeepSacrifice; item.sacrificeSince = Date.now(); if (typeof _bumpSacrificeTimer === 'function') _bumpSacrificeTimer(); }   // 🩸 標為獻祭→重置自動獻祭倒數（標完 10 秒掃描節奏、滿 60 秒寬限才獻祭）
+    else { let _cp = true; let _cb = (typeof document !== 'undefined') ? document.getElementById('sacrifice-clear-pref') : null; if (_cb) _cp = _cb.checked; if (_cp) { delete player.sacrificePrefs[itemSig(item)]; delete player.sacrificeKeepBySig[itemSig(item)]; } delete item.sacrificeSince; }   // 🩸 patch 59：解除時可選是否同時刪記憶（預設刪；彈窗「同時取消以後同類自動標記」未勾＝只清旗標、記憶保留）
     openModal(item, false);
     renderTabs();
 }

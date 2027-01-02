@@ -774,7 +774,7 @@ function _validatePortableSave(d) {
     // These containers may be absent in old saves, but a present scalar/array cannot
     // safely pass the migrations that precede applySaveDefaults.
     for (let key of ['alloc', 'panacea', 'cds', 'buffs', 'statuses', 'siege', 'config',
-        'junkPrefs', 'cardDex', 'equipDex', 'miscDex', 'relicDex', 'summon', 'charmed']) {
+        'junkPrefs', 'sacrificePrefs', 'sacrificeKeepBySig', 'cardDex', 'equipDex', 'miscDex', 'relicDex', 'summon', 'charmed']) {
         if (p[key] != null && !record(p[key])) fail(key);
     }
     if (p.allies != null && (!Array.isArray(p.allies)
@@ -2379,7 +2379,7 @@ function startGame() {
     let b = createBase[curCreate.cls];
     player.base = { str: b.str+curCreate.str, dex: b.dex+curCreate.dex, con: b.con+curCreate.con, int: b.int+curCreate.int, wis: b.wis+curCreate.wis, cha: b.cha+curCreate.cha };
     player.lv = 1; player.exp = 0; player.gold = 1000;
-    player.inv = []; player.eq = { wpn: null, helm: null, armor: null, shield: null, cloak: null, tshirt: null, gloves: null, boots: null, ring1: null, ring2: null, ring3: null, ring4: null, amulet: null, ear1: null, ear2: null, belt: null, rem_claw: null, rem_eye: null, rem_blood: null, rem_flesh: null, rem_heart: null, rem_bone: null, rem_fang: null, rem_scale: null }; player.junkPrefs = {};   // 🦴 v3.1.68 席琳遺骸 8 欄（舊存檔缺鍵無害：undefined 視同空·裝備時動態建鍵）
+    player.inv = []; player.eq = { wpn: null, helm: null, armor: null, shield: null, cloak: null, tshirt: null, gloves: null, boots: null, ring1: null, ring2: null, ring3: null, ring4: null, amulet: null, ear1: null, ear2: null, belt: null, rem_claw: null, rem_eye: null, rem_blood: null, rem_flesh: null, rem_heart: null, rem_bone: null, rem_fang: null, rem_scale: null }; player.junkPrefs = {}; player.sacrificePrefs = {}; player.sacrificeKeepBySig = {};   // 🦴 v3.1.68 席琳遺骸 8 欄（舊存檔缺鍵無害：undefined 視同空·裝備時動態建鍵）// 🩸 patch 59：獻祭簽章記憶與每簽章保留量（新角色預設皆空）
     player.skills = [];
     player.summon = null; player.charmed = null; player.manualCd = {}; player.hots = {}; player.elfEle = null; player.buffs = { haste: 0, brave: 0, blue: 0, cautious: 0, elfcookie: 0, poly: 0, shield: 0 };   // 🔧 v3.5.94 移除零讀取的舊制孤兒欄位 hot(單數)；團隊 HoT 休眠機制狀態一律存 hots(複數 dict)
     
@@ -2990,6 +2990,12 @@ function loadGame() {
             player.junkPrefs = _np;
         }
         player.inv.forEach(i=>{let _d=DB.items[i.id];if(_d&&(_d.doll||_d.slot==='doll'))delete player.junkPrefs[itemSig(i)];});   // 🔧 v2.6.91 功能1：娃娃移出廢品記憶（未來掉落不再自動標記）
+        // 🩸 patch 59：獻祭簽章記憶與每簽章保留量（舊存檔初始化，並把目前已標記為獻祭的物品轉成記憶）
+        if(!player.sacrificePrefs) {
+            player.sacrificePrefs = {};
+            player.inv.forEach(i => { if(i.sacrifice) player.sacrificePrefs[itemSig(i)] = true; });
+        }
+        if(!player.sacrificeKeepBySig || typeof player.sacrificeKeepBySig !== 'object' || Array.isArray(player.sacrificeKeepBySig)) player.sacrificeKeepBySig = {};
         // 相容舊存檔：新增第六屬性 魅力(cha)，起始 8
         if(player.base && player.base.cha === undefined) player.base.cha = (createBase[player.cls] ? createBase[player.cls].cha : 8);
         if(player.alloc && player.alloc.cha === undefined) player.alloc.cha = 0;

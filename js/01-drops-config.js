@@ -804,6 +804,21 @@ function _invStackFind(e, includeJunk) {
     return player.inv.find(i => !i.gw && !(typeof isRelicStoneItem === 'function' && isRelicStoneItem(i)) && (includeJunk || !i.junk) && sameItemSig(i, e));
 }
 // 新取得的物品統一入口：來源不影響疊加；鎖定只會擴散，不會因合併遺失。
+// 🩸 patch 59：拾取／入包時依獻祭簽章記憶自動標記（比照廢品 junkPrefs 命中；js/04 血盟掉寶與 js/08 製作成果經 invAddOrStack 進背包，js/08 gainItem 直接呼叫本函式）
+//   ⚠️ 拾取自動標記刻意不重置自動獻祭倒數（比照廢品 farming 自動標記不呼叫 _bumpJunkSellTimer，否則持續掉落會讓倒數永遠被重置、永不獻祭）
+function _autoMarkSacrificeEntry(entry) {
+    if (!entry || entry.lock || entry.sacrifice || entry._userKeepSacrifice) return false;
+    if (typeof player === 'undefined' || !player || !player.sacrificePrefs) return false;
+    if (typeof DB === 'undefined' || !DB.items) return false;
+    let d = DB.items[entry.id];
+    if (!d) return false;
+    let _elig = (typeof isBloodSacrificeEligibleItem === 'function') ? isBloodSacrificeEligibleItem(entry) : ((d.type === 'wpn' || d.type === 'arm' || d.type === 'acc') && !d.noJunk && !d.relic);
+    if (!_elig) return false;
+    if (!player.sacrificePrefs[itemSig(entry)]) return false;
+    entry.sacrifice = true;
+    entry.sacrificeSince = Date.now();
+    return true;
+}
 function invAddOrStack(e) {
     if (!e) return null;
     if (!Array.isArray(player.inv)) player.inv = [];
@@ -811,13 +826,15 @@ function invAddOrStack(e) {
     if (typeof _itemTransaction !== 'undefined' && _itemTransaction) {
         let count = _itemTransactionCount(e.cnt);
         if (ex) ex.cnt = _itemTransactionCount(_itemTransactionCount(ex.cnt) + count);
-        else { e.cnt = count; player.inv.push(e); return e; }
-        if (e.lock) { ex.lock = true; ex.junk = false; }
+        else { e.cnt = count; player.inv.push(e); _autoMarkSacrificeEntry(e); return e; }
+        if (e.lock) { ex.lock = true; ex.junk = false; ex.sacrifice = false; delete ex.sacrificeSince; }
+        _autoMarkSacrificeEntry(ex);
         return ex;
     }
-    if (!ex) { player.inv.push(e); return e; }
+    if (!ex) { player.inv.push(e); _autoMarkSacrificeEntry(e); return e; }
     ex.cnt = (ex.cnt || 1) + (e.cnt || 1);
-    if (e.lock) { ex.lock = true; ex.junk = false; }
+    if (e.lock) { ex.lock = true; ex.junk = false; ex.sacrifice = false; delete ex.sacrificeSince; }
+    _autoMarkSacrificeEntry(ex);
     return ex;
 }
 // 回傳 true＝已併入既有堆疊；false＝呼叫端需自行 player.inv.push(e)。
@@ -1376,6 +1393,7 @@ let state = { running: false, ticks: 0, pDmgTick: 0, ff: false, ffSmall: false, 
 //    **真正關閉網頁＝進度完全停止**，重開不再有任何離線結算。
 const TICK_MS = 100;                 // 一個邏輯 tick 代表的真實時間
 const JUNK_AUTOSELL_TICKS = 100;    // 🗑️ 廢品自動賣出間隔：10 秒（100 tick × 100ms·2026-07-01 由 1800/3分鐘改快）；玩家手動標示廢品會把倒數重置為此值（標完 10 秒無新動作才賣）。⚠️自動賣出這條路徑不 saveGame(見 autoSellJunk)，靠其他既有存檔點落地
+const SACRIFICE_AUTO_TICKS = 100;    // 🩸 patch 59：自動獻祭／自動熔煉掃描間隔：10 秒（100 tick × 100ms，比照廢品 JUNK_AUTOSELL_TICKS）；標記後另有 60 秒寬限期（SACRIFICE_GRACE_MS，js/34）才真正獻祭／熔煉
 const MERC_EXP_SHARE = 0.5;          // ⚠️已停用：v3.7.62 起主玩家、未倒地傭兵與寵物各得完整經驗；常數只留給舊外部引用
 // 🤝 Phase4：設為「全體」的怪物攻擊技能名（依 mag.skn 比對·同名全部生效）→ 同時打玩家＋全部非倒地傭兵。其餘怪物傷害/狀態魔法仍可依仇恨權重隨機打單一目標(玩家或某傭兵)。
 const MOB_PARTY_AOE_SKILLS = new Set(['闇黑波動','毒霧','鐮刀波動','火焰之舞','燃燒的火球','火焰之陣','地面震裂','跳躍波動','冰雪暴','震裂術','咆哮','燃燒立方','火焰噴吐','流星雨','火牢','寒冰噴吐','巨水炮','大地怒吼','毒氣風暴','閃電風暴','火焰雨','寒冰吐息','地獄犬噴吐','火風暴','龍捲風','爆炎的火球','噴火','漩渦','防身電擊','震裂踏擊','火焰放射','黑霧','火焰氣息','黑暗流星雨','放射斬','迴旋鞭打','衝擊波動','千刃破軍','靈魂波動','火焰爆發','迴旋斬','龍的一擊','地獄火','黑魔法力場','鐮刀劍氣斬','腐蝕之血','冰錐流星雨','水氣爆裂','集體衝暈','巨石爆裂','地面障礙','邪靈之氣','血夜月彎刀','夜魔飛襲','幻象光線','集體相消','劇毒龍捲風','麻痺蜘蛛網','雷霆風暴','沙塵暴','震裂重擊','冰雪颶風','衝擊之暈','岩漿流星雨','火焰散落','鎌鼬旋風','寒冰氣息','妖狐之火','牛鬼突進','大地崩裂','幽魂怨念','枯竭詛咒','屬性噴吐','劇毒噴吐','毀滅隕石','寒霜震波','深淵寒潮','寒流噴吐','海嘯滅世','封印禁地','電擊','雷霆麻痺','狂風噴吐','蒼穹滅雷','烈焰噴吐','煉獄龍息','暗影斬擊','黑曜震裂','黑炎風暴','暗影鎖鏈','深淵衝擊','闇龍威壓','暗影噴吐','暗影吐息','黑曜震波','深淵黑炎','滅世闇龍咆哮','聖光穿刺','寒光衝擊','星輝雷罰','極光風暴','冰光衝擊','神聖禁言','極光噴吐','淨化光波','天穹極光審判']);   // 🐍 提卡爾杰弗雷庫雙BOSS 全體技能；🌑 v3.3.33 聖地；🌅 枯竭詛咒對每位玩家/傭兵各自以 MR 判定藥水霜化；🐉 v3.9.5 六龍副本全體與負面狀態技能（與 js/00 PARTY_AOE_SKILLS 同步）
