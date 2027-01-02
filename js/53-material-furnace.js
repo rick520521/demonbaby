@@ -136,11 +136,11 @@ function getOverheatCraftProfile(itemId) {
   return {
     kind: 'equip',
     fuelPerUnit: fuelPerUnit,
-    blessRate: 0.15,
-    fluxBlessRate: 0.20,
-    qualityChance: 0.15,
-    fluxQualityChance: 0.20,
-    label: '祝福 15% ＋ 15% 初始【優良】'
+    blessRate: 1,   // 🔥 patch 63：過熱鍛造裝備祝福 100%（助燃材已退役，flux 率同步為 1）
+    fluxBlessRate: 1,
+    qualityChance: 1,   // 🔥 patch 63：過熱鍛造裝備 100% 初始最高品質（上限見 doCraft 的 equipMaxQ）
+    fluxQualityChance: 1,
+    label: '祝福 100% ＋ 100% 初始最高品質'
   };
 }
 
@@ -194,7 +194,7 @@ function getOverheatCraftProfile(itemId) {
     item_dragon_flux: {
       n: '龍焰助燃材', type: 'etc', p: 0, noUse: true, noJunk: true, gachaWeight: 0,
       c: 'c-legend', img: 'assets/icons/items/闇龍的執念.png',
-      d: '【過熱鍛造專材】匯聚四龍精粹與熾烈爐火的秘製助燃材。村莊工坊「過熱鍛造裝備」時勾選投入 1 個，祝福與初始【優良】機率再提升至 20%！'
+      d: '【已退役】過熱鍛造已內建祝福 100%＋100% 初始最高品質（patch 63），助燃材不再有任何加成、也不再被消耗，僅作收藏。匯聚四龍精粹與熾烈爐火的秘製助燃材。'
     },
     item_catalyst_stable: {
       n: '侏儒穩定催化劑', type: 'etc', p: 0, noUse: true, noJunk: true, gachaWeight: 0,
@@ -275,7 +275,7 @@ const DRAGON_FUEL_RECIPES = [
       { id: 'mat_dragon_essence_antharas', cnt: 1 }, { id: 'mat_dragon_essence_fafurion', cnt: 1 },
       { id: 'mat_dragon_essence_lindvior', cnt: 1 }, { id: 'mat_dragon_essence_valakas', cnt: 1 }
     ],
-    note: '過熱鍛造裝備時額外 +5% 祝福與優良率（達 20%）'
+    note: '【已退役】過熱鍛造已內建祝福 100%＋100% 初始最高品質（patch 63），助燃材不再有加成'
   },
   // D. 客盧亞高階催化劑（改善機率，絕不替代必要素材、不上精粹兌換所）
   {

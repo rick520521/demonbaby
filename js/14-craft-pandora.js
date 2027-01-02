@@ -862,19 +862,12 @@ function renderUniversalCraft(div, npcId) {
             let enoughFuel1 = _curFuel >= ohProf.fuelPerUnit;
             let ohChecked = !!ohSt.overheat;
             let ohDisabled = !enoughFuel1 && !ohChecked;
-            let fluxChecked = !!(ohChecked && ohSt.useFlux && ohProf.kind === 'equip');
-            let showFlux = !!(ohChecked && ohProf.kind === 'equip' && (_haveFlux >= 1 || ohSt.useFlux));
-            let fluxDisabled = (_haveFlux < 1 && !fluxChecked);
+            // 🔥 patch 63：助燃材退場——裝備過熱已內建祝福 100%＋100% 初始最高品質，勾選框整個移除（材料類本來就沒有 flux 選項：舊 showFlux 只對 kind==='equip' 為真）
             ohHtml = `<div class="craft-overheat-row" style="margin-top:6px;padding-top:6px;border-top:1px dashed #334155;display:flex;flex-wrap:wrap;align-items:center;gap:8px;width:100%;">
                 <label style="display:inline-flex;align-items:center;gap:6px;min-height:40px;cursor:${ohDisabled ? 'not-allowed' : 'pointer'};font-size:12px;color:${ohChecked ? (enoughFuel1 ? '#fde68a' : '#fca5a5') : (enoughFuel1 ? '#cbd5e1' : '#64748b')};">
                     <input type="checkbox" ${ohChecked ? 'checked' : ''} ${ohDisabled ? 'disabled' : ''} onchange="toggleCraftOverheat('${npcId}', ${idx}, this.checked)" style="width:16px;height:16px;accent-color:#f59e0b;">
                     <span>🔥 過熱鍛造 <b style="color:${enoughFuel1 ? '#fdba74' : '#f87171'};">🔥${ohProf.fuelPerUnit}/件${!enoughFuel1 && ohChecked ? '（爐火不足，請取消勾選）' : ''}</b> · ${ohProf.label}</span>
                 </label>
-                ${showFlux ? `
-                <label style="display:inline-flex;align-items:center;gap:6px;min-height:40px;cursor:${fluxDisabled ? 'not-allowed' : 'pointer'};font-size:12px;color:${fluxChecked ? (_haveFlux >= 1 ? '#f9a8d4' : '#fca5a5') : '#cbd5e1'};">
-                    <input type="checkbox" ${fluxChecked ? 'checked' : ''} ${fluxDisabled ? 'disabled' : ''} onchange="toggleCraftFlux('${npcId}', ${idx}, this.checked)" style="width:16px;height:16px;accent-color:#ec4899;">
-                    <span>🐉 龍焰助燃材 ×1/件（提升至 20%${_haveFlux < 1 && fluxChecked ? '・已用完，請取消勾選' : ''}）</span>
-                </label>` : ''}
             </div>`;
         }
         
@@ -1759,6 +1752,7 @@ function doCraft(npcId, recipeIdx, sherine, craftOpts) {   // 🔮 sherine 參�
         return false;
     }
     if (wantFlux && (!ohProfile || ohProfile.kind !== 'equip')) wantFlux = false;
+    if (ohProfile && ohProfile.kind === 'equip') wantFlux = false;   // 🔥 patch 63：過熱鍛造已內建祝福 100%＋100% 初始最高品質，龍焰助燃材對裝備過熱已退役——強制不扣，防止舊存檔勾選狀態殘留繼續扣料
 
     // 計算最多可製作幾個（遞迴：前置材料足夠即可，會自動補製中間物品）
     if (!RECIPE_BY_RESULT) buildRecipeIndex();
@@ -1838,7 +1832,7 @@ function doCraft(npcId, recipeIdx, sherine, craftOpts) {   // 🔮 sherine 參�
     // 🔮 席琳製作：扣除結晶（每件 1 個；🔧 背包優先、不足扣倉庫）
     if (sherine) consumeMaterialById('sherine_crystal', makeCount);
 
-    // 產出（逐個產生，使每件各自有 10% 機率取得祝福；過熱鍛造提升祝福／優良或 15% 雙倍產出）
+    // 產出（逐個產生，使每件各自有 10% 機率取得祝福；過熱鍛造裝備必定祝福＋100% 初始最高品質，材料類 15% 雙倍產出；patch 63 起助燃材已退役）
     _tradLootCtx = true;   // 🏛️ 傳統模式：製作的武器/防具/飾品/寵物裝備隨機自帶強化值（材料非裝備→不受影響、恆 +0）
     let _isPetGear = !!(DB.items[recipe.result] && ['petwpn', 'petarm'].includes(DB.items[recipe.result].slot));   // 🦴 寵物裝備（之牙 petwpn／防具 petarm）＝白板
     _noAffixCtx = _isPetGear;   // 🦴 寵物裝備＝白板：擋詞綴/套裝效果
@@ -1859,9 +1853,9 @@ function doCraft(npcId, recipeIdx, sherine, craftOpts) {   // 🔮 sherine 參�
                 ohCritCount++;
             }
             if (typeof _craftQualityTier !== 'undefined') {
-                let _ohQualRoll = (typeof lootRng === 'function') ? lootRng('ohquality') : Math.random();
-                if (ohProfile && ohProfile.kind === 'equip' && !_isPetGear && equipMaxQ >= 1 && _ohQualRoll < equipQualityChance) {
-                    _craftQualityTier = 1;
+                // 🔥 patch 63：過熱鍛造裝備 100% 出該裝備的最高品質（equipMaxQ：白武器優良／綠精良／藍完美／英雄以上武器與全部防具飾品大師），不再擲骰、不寫死 tier 1
+                if (ohProfile && ohProfile.kind === 'equip' && !_isPetGear && equipMaxQ >= 1) {
+                    _craftQualityTier = equipMaxQ;
                     ohQualityCount++;
                 } else {
                     _craftQualityTier = 0;
@@ -1882,7 +1876,12 @@ function doCraft(npcId, recipeIdx, sherine, craftOpts) {   // 🔮 sherine 參�
         let ohParts = [`消耗 🔥 爐火 ${totalOhFuel.toLocaleString()}`];
         if (wantFlux) ohParts.push(`🐉 助燃材 ×${makeCount}`);
         if (ohCritCount > 0) ohParts.push(`<b class="text-amber-300">過熱雙倍暴擊 ${ohCritCount} 次！</b>`);
-        if (ohQualityCount > 0) ohParts.push(`<b class="text-emerald-300">初始【優良】×${ohQualityCount} 件！</b>`);
+        if (ohQualityCount > 0) {
+            // 🔥 patch 63：動態階級名（QUALITY_TIER_NAMES 在 js/35，js/14 載入時未定義——比照 js/14:2815 用 typeof 守衛＋fallback 陣列）
+            let _qNamesOh = (typeof QUALITY_TIER_NAMES !== 'undefined') ? QUALITY_TIER_NAMES : ['普通', '優良', '精良', '完美', '大師'];
+            let _qNameOh = _qNamesOh[equipMaxQ] || '大師';
+            ohParts.push(`<b class="text-emerald-300">初始【${_qNameOh}】×${ohQualityCount} 件！</b>`);
+        }
         ohLogTail = `（${ohParts.join('｜')}）`;
     }
     logSys(`${ohProfile ? '<span class="text-orange-300 font-bold">🔥 過熱鍛造</span>' : (sherine ? '<span class="c-sherine font-bold">席琳製作</span>' : '製作')}完成：<span class="${getItemColor({ id: recipe.result })} font-bold">${DB.items[recipe.result].n}</span> ×${totalOut}${ohLogTail}${sherine ? `（消耗 席琳結晶 ×${makeCount}）` : ''}`);
@@ -2681,7 +2680,7 @@ function cancelEditName() {
 window.onload = () => {
     migrateSaves();
     try { _applyVfxPref(); } catch (e) {}   // 🎚️ 套用標題畫面的「戰鬥特效開關」偏好（持久化於 localStorage）
-    try { let _v = document.getElementById('login-version'); if (_v && typeof GAME_VERSION !== 'undefined') _v.textContent = String(GAME_VERSION).replace(/-神話開端$/, '') + '・珠珠 patch 62'; } catch (e) {}   // 🏷️ 登入頁面版本號：以 GAME_VERSION 為單一真相來源（畫面隱藏後綴 -神話開端）；🟣 珠珠自訂 patch 51：附上 fork 補丁號，截圖即可判斷載入版本；patch 62 同步數字
+    try { let _v = document.getElementById('login-version'); if (_v && typeof GAME_VERSION !== 'undefined') _v.textContent = String(GAME_VERSION).replace(/-神話開端$/, '') + '・珠珠 patch 63'; } catch (e) {}   // 🏷️ 登入頁面版本號：以 GAME_VERSION 為單一真相來源（畫面隱藏後綴 -神話開端）；🟣 珠珠自訂 patch 51：附上 fork 補丁號，截圖即可判斷載入版本；patch 63 同步數字
     try { if (typeof wireBuffEnders === 'function') wireBuffEnders(); } catch (e) {}   // 🔧 藥水/卷軸維持型增益勾選框：取消打勾即立即結束
 };
 
