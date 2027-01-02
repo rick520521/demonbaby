@@ -1632,8 +1632,10 @@ function ensureMaterial(id, count, depth, minEn) {
     }
     let need = count - have, y = rec.yield || 1, batches = Math.ceil(need / y);
     let _subReqs = _resolveCraftReq(rec.req);
-    for (let req of _subReqs) ensureMaterial(req.id, req.cnt * batches, depth + 1, req.minEn || 0);
-    for (let req of _subReqs) consumeMaterialById(req.id, req.cnt * batches, req.minEn || 0);
+    // 🔧 patch 64 菱形依賴：逐項「補完即扣」，不可先全部補製再全部扣除——
+    //    後面子鏈的 ensureMaterial 會吃掉前面已備好、尚未扣除的量（神射臂甲 174／羽翼案），
+    //    扣除段再扣就會 abort。逐項扣完後，後面子鏈只能自己現補，帳目與模擬（共用 pool）一致。
+    for (let req of _subReqs) { ensureMaterial(req.id, req.cnt * batches, depth + 1, req.minEn || 0); consumeMaterialById(req.id, req.cnt * batches, req.minEn || 0); }
     // 🔒 v3.6.92 中間物一律落在「未鎖定疊」：gainItem 通則是併入鎖定疊（同簽章只有一格），但這裡產出後
     //    立刻要被父層 consumeMaterialById 扣掉，而扣料/計數口徑（invCountId·buildPool）都排除鎖定件——
     //    若併進鎖定疊就會「底層材料被吃掉、中間物卻沒扣」（v3.5.85 修過的帳目錯亂）。殘量待下次載入合併回去。
@@ -1812,12 +1814,13 @@ function doCraft(npcId, recipeIdx, sherine, craftOpts) {   // 🔮 sherine 參�
     // 前置：自動補製不足的中間物品（maxMakeRecipe 已確認整體可行；遞迴補製永不觸發過熱鍛造）
     _craftBlessCount = 0;   // 🔧 v3.1.27 歸零：本次製作消耗到的「祝福裝備」材料件數（ensureMaterial 中間物消耗＋下方直接消耗都會累加·含倉庫）
     let _resolvedReqs = _resolveCraftReq(recipe.req);
-    for (let r of _resolvedReqs) { if (!r.anyOf) ensureMaterial(r.id, r.cnt * makeCount, 0, r.minEn || 0); }
-
-    // 扣除材料 × makeCount（跨堆疊、白板/低強化優先；🔧 背包不足時自動扣共用倉庫，統一走 consumeMaterialById / consumeAnyOf）
+    // 🔧 patch 64 菱形依賴：逐項「補完即扣」（見 ensureMaterial 同修）——
+    //    先全部補製再全部扣除時，後面需求的子鏈會吃掉前面已備好的量（神射臂甲 174／羽翼案），
+    //    扣除段再扣就會 abort；逐項扣完後，後面需求只能自己現補，帳目與 maxMakeRecipe 模擬一致。
+    //    anyOf 維持只扣不補（不可遞迴合成白板替代，與舊行為相同）。
     for (let r of _resolvedReqs) {
         if (r.anyOf) consumeAnyOf(r.anyOf, r.cnt * makeCount, r.minEn || 0);
-        else consumeMaterialById(r.id, r.cnt * makeCount, r.minEn || 0);
+        else { ensureMaterial(r.id, r.cnt * makeCount, 0, r.minEn || 0); consumeMaterialById(r.id, r.cnt * makeCount, r.minEn || 0); }
     }
 
     // 🔥 扣除過熱鍛造爐火與龍焰助燃材（同交易內原子執行）
@@ -2680,7 +2683,7 @@ function cancelEditName() {
 window.onload = () => {
     migrateSaves();
     try { _applyVfxPref(); } catch (e) {}   // 🎚️ 套用標題畫面的「戰鬥特效開關」偏好（持久化於 localStorage）
-    try { let _v = document.getElementById('login-version'); if (_v && typeof GAME_VERSION !== 'undefined') _v.textContent = String(GAME_VERSION).replace(/-神話開端$/, '') + '・珠珠 patch 63'; } catch (e) {}   // 🏷️ 登入頁面版本號：以 GAME_VERSION 為單一真相來源（畫面隱藏後綴 -神話開端）；🟣 珠珠自訂 patch 51：附上 fork 補丁號，截圖即可判斷載入版本；patch 63 同步數字
+    try { let _v = document.getElementById('login-version'); if (_v && typeof GAME_VERSION !== 'undefined') _v.textContent = String(GAME_VERSION).replace(/-神話開端$/, '') + '・珠珠 patch 64'; } catch (e) {}   // 🏷️ 登入頁面版本號：以 GAME_VERSION 為單一真相來源（畫面隱藏後綴 -神話開端）；🟣 珠珠自訂 patch 51：附上 fork 補丁號，截圖即可判斷載入版本；patch 64 同步數字
     try { if (typeof wireBuffEnders === 'function') wireBuffEnders(); } catch (e) {}   // 🔧 藥水/卷軸維持型增益勾選框：取消打勾即立即結束
 };
 
