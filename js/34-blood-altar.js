@@ -73,7 +73,7 @@ let _bloodAltarTab = 'sacrifice';   // 'sacrifice' | 'furnace'（第 2 分頁：
 //   player.sacrificeKeepBySig（sig -> 保留件數，0／無＝全部獻祭）、自動獻祭迴圈（gameLoop 每 10 秒掃描，
 //   標記滿 60 秒寬限期才真正獻祭；寬限內取消標記或鎖定可反悔）。保留量是獻祭數量的補數：保留 N＝獻祭 have−N，
 //   祭壇的數量輸入框就是獻祭件數，改數量會同步寫回保留量，不另設第二個數字欄位。
-const SACRIFICE_GRACE_MS = 60000;
+const SACRIFICE_GRACE_MS = 5000;
 let _sacrificeAutoRunning = false;
 
 function setBloodAltarTab(tab) {
